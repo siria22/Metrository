@@ -51,6 +51,8 @@ export interface CleanGraph {
   edges: CleanEdge[];
   packages: string[];
   removed: { files: number; edges: number };
+  /** Files left out because their connected group was too small (D-07). */
+  isolated: FileId[];
 }
 
 export interface ModuleNode {
@@ -89,7 +91,10 @@ export interface Line {
 
 export interface City {
   id: string;
+  /** Display name: the package or top folder most of its files share. */
+  name: string;
   lines: LineId[];
+  files: FileId[];
 }
 
 export interface ClusteredGraph {
@@ -104,12 +109,25 @@ export interface FileScore {
   fanIn: number;
   fanOut: number;
   pagerank: number;
+  betweenness: number;
   loc: number;
   crossIn: number;
   crossOut: number;
   linesTouched: number;
+  citiesTouched: number;
+  /** Share of this file's import weight that crosses its line. */
+  externalRatio: number;
   station: number;
   transfer: number;
+}
+
+/** Graph-only centrality. It does not depend on lines, so it survives clustering changes. */
+export interface Centrality {
+  ids: FileId[];
+  fanIn: number[];
+  fanOut: number[];
+  pagerank: number[];
+  betweenness: number[];
 }
 
 export interface ScoredGraph {
@@ -137,6 +155,10 @@ export interface ReducedEdge {
 }
 
 export interface ReductionReport {
+  /** Files in the repository before scoping (§16.4 원본 파일 수). */
+  rawFiles: number;
+  /** Files left out as small isolated groups (D-07). */
+  isolatedFiles: number;
   files: number;
   stations: number;
   modules: number;
@@ -147,6 +169,10 @@ export interface ReductionReport {
   indirectAdded: number;
   interLinePairs: number;
   interLinePairsKept: number;
+  /** stations / files (§16.4 파일 축약 비율). */
+  fileRatio: number;
+  /** drawn relations / clean edges (§16.4 관계 축약 비율). */
+  edgeRatio: number;
 }
 
 export interface ReducedGraph {
@@ -191,12 +217,24 @@ export interface TransferLink {
   provenance: string[];
 }
 
+/** Rail between two cities: one per related city pair, drawn from a real import chain. */
+export interface IntercityLink {
+  cityA: string;
+  cityB: string;
+  a: StationId;
+  b: StationId;
+  provenance: string[];
+  /** Number of clean-graph imports between the two cities. */
+  weight: number;
+}
+
 export interface MetroNetwork {
   meta: RepositoryMetadata;
   cities: City[];
   lines: MetroLine[];
   stations: Station[];
   transfers: TransferLink[];
+  intercity: IntercityLink[];
 }
 
 export interface Point {
@@ -211,6 +249,18 @@ export interface RoutedEdge {
   transfer: boolean;
   /** Grid-space polyline from a to b. Every piece is horizontal, vertical or 45 degrees. */
   grid: Point[];
+  /** Rail between two cities. */
+  intercity?: boolean;
+}
+
+/** Area a city occupies on the map, in pixels (same space as station positions). */
+export interface CityBox {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface LabelBox {
@@ -230,5 +280,7 @@ export interface MetroLayout {
   positions: Record<StationId, Point>;
   edges: RoutedEdge[];
   labels: LabelBox[];
+  /** City areas; empty when the map holds one city. */
+  cities: CityBox[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }

@@ -6,6 +6,8 @@ export interface PackageInfo {
   main?: string;
   module?: string;
   source?: string;
+  /** Flattened `exports`: subpath (`.`, `./client`, `./adapters/*`) -> target path. */
+  exports?: Record<string, string>;
 }
 
 const TRY_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'];
@@ -64,6 +66,30 @@ export function createResolver(files: string[], packages: PackageInfo[]): Resolv
     return null;
   };
 
+  /** Target of an exports subpath, wildcard patterns included. */
+  const exportTarget = (pkg: PackageInfo, subpath: string): string | null => {
+    const map = pkg.exports;
+    if (!map) return null;
+    if (map[subpath]) return map[subpath];
+    let best: { key: string; target: string } | null = null;
+    for (const [k, t] of Object.entries(map)) {
+      const star = k.indexOf('*');
+      if (star < 0) continue;
+      const pre = k.slice(0, star);
+      const post = k.slice(star + 1);
+      if (!subpath.startsWith(pre) || !subpath.endsWith(post) || subpath.length < pre.length + post.length) continue;
+      if (best && pre.length <= best.key.indexOf('*')) continue;
+      best = { key: k, target: t.replace('*', subpath.slice(pre.length, subpath.length - post.length)) };
+    }
+    return best ? best.target : null;
+  };
+
+  const fromExport = (pkg: PackageInfo, subpath: string): string | null => {
+    const target = exportTarget(pkg, subpath);
+    if (!target || target.endsWith('.json')) return null;
+    return tryFile(join(pkg.root, target)) ?? tryFile(join(pkg.root, distToSrc(target))) ?? null;
+  };
+
   return (from, spec) => {
     if (spec.startsWith('./') || spec.startsWith('../') || spec === '.' || spec === '..') {
       return tryFile(join(dirname(from), spec));
@@ -75,10 +101,10 @@ export function createResolver(files: string[], packages: PackageInfo[]): Resolv
     }
     for (const pkg of named) {
       const name = pkg.name!;
-      if (spec === name) return entryOf(pkg);
+      if (spec === name) return fromExport(pkg, '.') ?? entryOf(pkg);
       if (spec.startsWith(`${name}/`)) {
         const sub = spec.slice(name.length + 1);
-        return tryFile(join(pkg.root, sub)) ?? tryFile(join(pkg.root, 'src', sub));
+        return fromExport(pkg, `./${sub}`) ?? tryFile(join(pkg.root, sub)) ?? tryFile(join(pkg.root, 'src', sub));
       }
     }
     return null;

@@ -1,3 +1,5 @@
+import { UNCLASSIFIED_DISTANCE } from '../identity/prototypes';
+
 export interface PreprocessConfig {
   excludeSegments: string[];
   includeTests: boolean;
@@ -5,7 +7,11 @@ export interface PreprocessConfig {
   /** benchmarks, examples, docs and similar folders. Kept anyway when dropping them would leave almost nothing. */
   includeAuxiliary: boolean;
   includeConfig: boolean;
-  includeIsolated: boolean;
+  /**
+   * Isolated-element policy (input doc D-07, Sirius 2026-12-21): connected groups smaller than this
+   * are left out unless they hold a pinned file. 1 keeps everything.
+   */
+  minComponentFiles: number;
 }
 
 export interface AggregationConfig {
@@ -20,12 +26,21 @@ export interface ClusteringConfig {
   maxLines: number;
   minLineFiles: number;
   seed: number;
+  /** 'merge': modules join one by one, smallest first. 'louvain': modularity communities first, then the same capping. */
+  method: 'merge' | 'louvain';
+  /** Most cities a map may hold (input doc §28); never more than maxLines. */
+  maxCities: number;
 }
 
 export interface ScoringConfig {
   pagerankDamping: number;
   pagerankIterations: number;
-  weights: { pagerank: number; fanIn: number; fanOut: number; loc: number };
+  /** Station importance: graph-only metrics, independent of lines. */
+  weights: { pagerank: number; fanIn: number; fanOut: number; loc: number; betweenness: number };
+  /** Transfer importance: needs the lines (and cities). */
+  transferWeights: { cross: number; lines: number; ratio: number; cities: number };
+  betweennessExactLimit: number;
+  betweennessSamples: number;
 }
 
 export interface SelectionConfig {
@@ -45,7 +60,11 @@ export interface NetworkConfig {
   maxLinesPerStation: number;
 }
 
+/** Initial placement before the force model (input doc §25.2 배치 후보). 'auto' follows the archetype. */
+export type LayoutStrategy = 'auto' | 'radial' | 'linear' | 'loop' | 'grid' | 'regions' | 'tree';
+
 export interface LayoutConfig {
+  strategy: LayoutStrategy;
   cell: number;
   targetEdgeCells: number;
   forceIterations: number;
@@ -59,6 +78,15 @@ export interface RenderConfig {
   showLegend: boolean;
 }
 
+export interface IdentityConfig {
+  /** Per-trait weights of the archetype distance; a missing trait weighs 1. */
+  weights: Partial<Record<'centralization' | 'modularity' | 'cyclicity' | 'hierarchy' | 'connectivity' | 'uniformity', number>>;
+  /** A second archetype is named when it is within this ratio of the nearest one. */
+  secondaryRatio: number;
+  /** Farther than this from every prototype means Unclassified (calibrated). */
+  unclassifiedDistance: number;
+}
+
 export interface MetroConfig {
   preprocess: PreprocessConfig;
   aggregation: AggregationConfig;
@@ -69,6 +97,7 @@ export interface MetroConfig {
   network: NetworkConfig;
   layout: LayoutConfig;
   render: RenderConfig;
+  identity: IdentityConfig;
 }
 
 export const DEFAULT_CONFIG: MetroConfig = {
@@ -78,14 +107,17 @@ export const DEFAULT_CONFIG: MetroConfig = {
     includeGenerated: false,
     includeAuxiliary: false,
     includeConfig: false,
-    includeIsolated: true,
+    minComponentFiles: 3,
   },
   aggregation: { depth: 'auto', minModules: 4, maxModuleShare: 0.3 },
-  clustering: { maxLines: 12, minLineFiles: 2, seed: 7 },
+  clustering: { maxLines: 12, minLineFiles: 2, seed: 7, method: 'louvain', maxCities: 6 },
   scoring: {
     pagerankDamping: 0.85,
     pagerankIterations: 60,
-    weights: { pagerank: 0.3, fanIn: 0.3, fanOut: 0.15, loc: 0.25 },
+    weights: { pagerank: 0.25, fanIn: 0.25, fanOut: 0.1, loc: 0.2, betweenness: 0.2 },
+    transferWeights: { cross: 0.4, lines: 0.25, ratio: 0.15, cities: 0.2 },
+    betweennessExactLimit: 1200,
+    betweennessSamples: 256,
   },
   selection: {
     maxStations: 80,
@@ -96,8 +128,9 @@ export const DEFAULT_CONFIG: MetroConfig = {
   },
   reduction: { maxIndirectHops: 3, maxVisitedPerSource: 4000 },
   network: { maxLinesPerStation: 4 },
-  layout: { cell: 44, targetEdgeCells: 2, forceIterations: 350, optimizePasses: 8, seed: 11 },
+  layout: { strategy: 'auto', cell: 44, targetEdgeCells: 2, forceIterations: 350, optimizePasses: 8, seed: 11 },
   render: { theme: 'paper', showLabels: true, showLegend: true },
+  identity: { weights: {}, secondaryRatio: 1.2, unclassifiedDistance: UNCLASSIFIED_DISTANCE },
 };
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
@@ -105,7 +138,13 @@ export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] :
 export function withConfig(partial: DeepPartial<MetroConfig> = {}): MetroConfig {
   const out = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, Record<string, unknown>>;
   for (const [k, v] of Object.entries(partial)) {
-    if (v && typeof v === 'object') out[k] = { ...out[k], ...(v as Record<string, unknown>) };
+    if (!v || typeof v !== 'object') continue;
+    const merged: Record<string, unknown> = { ...out[k] };
+    for (const [kk, vv] of Object.entries(v as Record<string, unknown>)) {
+      const prev = merged[kk];
+      merged[kk] = vv && typeof vv === 'object' && !Array.isArray(vv) && prev && typeof prev === 'object' ? { ...(prev as object), ...(vv as object) } : vv;
+    }
+    out[k] = merged;
   }
   return out as unknown as MetroConfig;
 }

@@ -1,0 +1,68 @@
+// Repository identity: fingerprint, archetype, urban structure and scale, kept apart as §25 asks.
+import type { StructuralMetrics } from '../analyze/metrics';
+import type { IdentityConfig } from '../ir/config';
+import type { CleanGraph, ClusteredGraph } from '../ir/types';
+import { pairKey } from '../ir/util';
+import {
+  classifyArchetype,
+  combinedName,
+  networkScale,
+  urbanStructure,
+  type ArchetypeResult,
+  type NetworkScale,
+  type UrbanStructure,
+} from './archetypes';
+import { fingerprint, type Fingerprint } from './fingerprint';
+import { PROTOTYPES } from './prototypes';
+
+/** Graph-only part: does not change with lines, stations or layout. */
+export interface StructureResult {
+  metrics: StructuralMetrics;
+  fingerprint: Fingerprint;
+}
+
+export interface RepositoryIdentity {
+  fingerprint: Fingerprint;
+  archetype: ArchetypeResult;
+  /** "The Modular Hub", a single archetype name, or "Unclassified". */
+  combined: string;
+  urban: UrbanStructure;
+  scale: NetworkScale;
+}
+
+export function structureOf(clean: CleanGraph, metrics: StructuralMetrics): StructureResult {
+  const idx = new Map(clean.files.map((f, i) => [f.id, i]));
+  const pairs = clean.edges.map((e) => [idx.get(e.source)!, idx.get(e.target)!] as [number, number]);
+  return { metrics, fingerprint: fingerprint(clean.files.length, pairs, metrics, clean.files.length + clean.isolated.length) };
+}
+
+export function identify(clean: CleanGraph, structure: StructureResult, clustered: ClusteredGraph, cfg: IdentityConfig): RepositoryIdentity {
+  const archetype = classifyArchetype(structure.fingerprint, {
+    prototypes: PROTOTYPES,
+    weights: cfg.weights,
+    secondaryRatio: cfg.secondaryRatio,
+    unclassifiedDistance: cfg.unclassifiedDistance,
+  });
+  const cityOf = new Map(clustered.lines.map((l) => [l.id, l.city]));
+  const pairs = new Map<string, [string, string]>();
+  let intercity = 0;
+  for (const e of clean.edges) {
+    const la = clustered.fileLine[e.source];
+    const lb = clustered.fileLine[e.target];
+    if (la === lb) continue;
+    if (cityOf.get(la) !== cityOf.get(lb)) intercity++;
+    else pairs.set(pairKey(la, lb), [la, lb]);
+  }
+  return {
+    fingerprint: structure.fingerprint,
+    archetype,
+    combined: combinedName(archetype),
+    urban: urbanStructure(
+      clustered.cities.length,
+      intercity,
+      [...pairs.values()],
+      clustered.lines.map((l) => l.id),
+    ),
+    scale: networkScale(clean.files.length + clean.isolated.length),
+  };
+}

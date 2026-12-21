@@ -253,7 +253,8 @@ input[type='range'] {
 
 .report dl {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* Labels keep their width; long values (type names with a Korean gloss) wrap instead. */
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 10px 0 0;
   font-size: 13px;
@@ -261,6 +262,7 @@ input[type='range'] {
 
 .report dt {
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .report dd {

@@ -3,6 +3,7 @@ import type {
   ClusteredGraph,
   CleanGraph,
   FileId,
+  IntercityLink,
   LineId,
   MetroLine,
   MetroNetwork,
@@ -223,12 +224,20 @@ export function buildNetwork(
   }
 
   // Cross-line relations: shared interchange for hubs, transfer link otherwise.
+  // Relations between cities become intercity rail instead (never shared stations or transfers).
+  const cityOf = new Map(clustered.lines.map((l) => [l.id, l.city]));
   const crossLines = new Map<FileId, Set<LineId>>();
   const byLinePair = new Map<string, ReducedEdge[]>();
+  const byCityPair = new Map<string, ReducedEdge[]>();
   for (const e of reducedByPair.values()) {
     const la = clustered.fileLine[e.source];
     const lb = clustered.fileLine[e.target];
     if (la === lb) continue;
+    if (cityOf.get(la) !== cityOf.get(lb)) {
+      const key = pairKey(cityOf.get(la)!, cityOf.get(lb)!);
+      byCityPair.set(key, [...(byCityPair.get(key) ?? []), e]);
+      continue;
+    }
     (crossLines.get(e.source) ?? crossLines.set(e.source, new Set()).get(e.source)!).add(lb);
     (crossLines.get(e.target) ?? crossLines.set(e.target, new Set()).get(e.target)!).add(la);
     const key = pairKey(la, lb);
@@ -283,7 +292,24 @@ export function buildNetwork(
     return { id: l.id, index: l.index, name: l.name, nameExtra: l.nameExtra, stations: order.map(sid), segments };
   });
 
-  const transferEnds = new Set(transfers.flatMap((t) => [t.a, t.b]));
+  // One rail per related city pair, drawn on its strongest analysed relation.
+  const cityImports = new Map<string, number>();
+  for (const e of graph.edges) {
+    const ca = cityOf.get(clustered.fileLine[e.source]);
+    const cb = cityOf.get(clustered.fileLine[e.target]);
+    if (ca !== cb) cityImports.set(pairKey(ca!, cb!), (cityImports.get(pairKey(ca!, cb!)) ?? 0) + 1);
+  }
+  const intercity: IntercityLink[] = [...byCityPair.entries()]
+    .sort((x, y) => cmp(x[0], y[0]))
+    .map(([key, list]) => {
+      const e = best(list);
+      const ca = cityOf.get(clustered.fileLine[e.source])!;
+      const cb = cityOf.get(clustered.fileLine[e.target])!;
+      const [cityA, cityB, a, b] = cmp(ca, cb) <= 0 ? [ca, cb, e.source, e.target] : [cb, ca, e.target, e.source];
+      return { cityA, cityB, a: sid(a), b: sid(b), provenance: e.provenance, weight: cityImports.get(key) ?? 0 };
+    });
+
+  const transferEnds = new Set([...transfers, ...intercity].flatMap((t) => [t.a, t.b]));
   for (const s of stations.values()) {
     s.lines.sort(cmp);
     s.interchange = s.lines.length >= 2 || transferEnds.has(s.id);
@@ -294,5 +320,6 @@ export function buildNetwork(
     lines,
     stations: [...stations.values()].sort((a, b) => cmp(a.id, b.id)),
     transfers: transfers.sort((a, b) => cmp(`${a.a}|${a.b}`, `${b.a}|${b.b}`)),
+    intercity,
   };
 }

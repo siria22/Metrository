@@ -2,6 +2,28 @@
 
 const num = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
+/** Korean explanations of the English type names shown on the artwork. */
+const ARCHETYPE_KO: Record<string, string> = {
+  'Hub City': '허브 하나에 연결이 몰린 구조',
+  'Linear Town': '한 줄로 길게 이어진 구조',
+  'Loop Network': '되돌아오는 순환 경로가 많은 구조',
+  'Grid City': '연결이 고르게 퍼진 구조',
+  'Modular Metropolis': '응집된 군집 여러 개로 나뉜 구조',
+  'Branching City': '위에서 아래로 갈라지는 계층 구조',
+};
+const URBAN_KO: Record<string, string> = {
+  'Single City': '중심 구조가 하나인 도시',
+  'Metropolitan Area': '중심 노선 하나에 주변 노선이 모인 도시',
+  'Intercity Network': '도시 여러 개가 광역 철도로 이어진 구성',
+  Archipelago: '서로 이어지지 않은 도시 여러 개',
+};
+const SCALE_KO: Record<string, string> = {
+  Village: '파일 50개 미만',
+  Town: '파일 300개 미만',
+  City: '파일 1,500개 미만',
+  Metropolis: '파일 1,500개 이상',
+};
+
 export const copy = {
   brand: 'Metrository',
   slogan: 'Every repository has its own world.',
@@ -68,6 +90,21 @@ export const copy = {
     indirect: '축약한 간접 관계',
     pairs: '노선 사이 관계 보존',
     pairsValue: (kept: number, total: number) => `${num(kept)}/${num(total)}`,
+    isolated: '생략한 작은 그룹 파일',
+    archetype: '도시 유형',
+    archetypeValue: (combined: string, primary: string | null, secondary: string | null, nearest: string) => {
+      if (!primary) return `미분류, 가장 가까운 유형은 ${nearest}`;
+      if (!secondary) return `${primary}, ${ARCHETYPE_KO[primary] ?? ''}`;
+      return `${combined}, ${primary}에 ${secondary} 성격이 섞인 구조`;
+    },
+    urban: '도시 구성',
+    urbanValue: (urban: string) => `${urban}, ${URBAN_KO[urban] ?? ''}`,
+    scale: '규모',
+    scaleValue: (scale: string) => `${scale}, ${SCALE_KO[scale] ?? ''}`,
+    ncs: '노선망 복잡도',
+    ncsValue: (score: number) => `${Math.round(score)}/100`,
+    cycles: '순환 의존 묶음',
+    cyclesValue: (count: number, largest: number) => (count === 0 ? '없음' : `${num(count)}개, 가장 큰 묶음은 파일 ${num(largest)}개`),
   },
 
   emptyPreview: '아직 그린 노선도가 없습니다. 저장소 주소를 넣거나 예시 저장소로 그려 보세요.',
@@ -76,6 +113,8 @@ export const copy = {
     legend: '노선',
     lineName: (name: string, extra: number) => (extra > 0 ? `${name} 외 ${extra}` : name),
     stats: (files: number, stations: number, lines: number) => `파일 ${num(files)}개, 역 ${num(stations)}개, 노선 ${num(lines)}개`,
+    /** Type names stay in English on the artwork (Sirius 2026-12-21); the report panel explains them in Korean. */
+    identity: (combined: string, urban: string, scale: string) => `${combined}, ${urban}, ${scale}`,
   },
 };
 

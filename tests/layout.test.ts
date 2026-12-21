@@ -36,7 +36,7 @@ describe('layout geometry (LA3)', () => {
       expect(passThroughs(res)).toBe(0);
 
       // Interchanges exist only where the analysis found a cross-line relation.
-      const transferEnds = new Set(network.transfers.flatMap((t) => [t.a, t.b]));
+      const transferEnds = new Set([...network.transfers, ...network.intercity].flatMap((t) => [t.a, t.b]));
       const lineOf = new Map(network.lines.map((l) => [l.id, l]));
       for (const s of network.stations) {
         const onLines = network.lines.filter((l) => l.stations.includes(s.id)).map((l) => l.id);
@@ -46,7 +46,7 @@ describe('layout geometry (LA3)', () => {
           expect(transferEnds.has(s.id)).toBe(false);
           continue;
         }
-        const backedByTransfer = network.transfers.some((t) => (t.a === s.id || t.b === s.id) && t.provenance.length > 0);
+        const backedByTransfer = [...network.transfers, ...network.intercity].some((t) => (t.a === s.id || t.b === s.id) && t.provenance.length > 0);
         const backedByShare =
           s.lines.length >= 2 &&
           s.lines

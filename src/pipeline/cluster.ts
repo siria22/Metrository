@@ -1,6 +1,9 @@
 import type { ClusteringConfig } from '../ir/config';
-import type { ClusteredGraph, Line, ModuleGraph, ModuleId } from '../ir/types';
+import type { CleanGraph, ClusteredGraph, Line, ModuleGraph, ModuleId } from '../ir/types';
 import { cmp, pairKey } from '../ir/util';
+import { findCities } from './cities';
+import { louvain } from './louvain';
+import { allocate } from './select';
 
 const TRANSPARENT = new Set(['src', 'lib', 'source']);
 
@@ -81,6 +84,32 @@ export function clusterModules(mg: ModuleGraph, cfg: ClusteringConfig): Clustere
       }
     return best;
   };
+  // Louvain variant: modularity communities of the module graph become the starting groups.
+  if (cfg.method === 'louvain' && groups.size > Math.max(1, cfg.maxLines)) {
+    const ids = mg.modules.map((m) => m.id);
+    const at = new Map(ids.map((id, i) => [id, i]));
+    const wedges = mg.edges.map((e) => ({ a: at.get(e.a)!, b: at.get(e.b)!, w: e.weight }));
+    // Raise the resolution until there are at least as many communities as lines allowed,
+    // so the line slider keeps working; the capping below then merges down.
+    const totalFiles = mg.modules.reduce((s, m) => s + m.files.length, 0) || 1;
+    const enough = (c: number[]) => {
+      const files = new Map<number, number>();
+      c.forEach((k, i) => files.set(k, (files.get(k) ?? 0) + mg.modules[i].files.length));
+      return files.size >= cfg.maxLines && Math.max(...files.values()) / totalFiles <= Math.max(0.2, 2.5 / cfg.maxLines);
+    };
+    let comm = louvain(ids.length, wedges);
+    for (const gamma of [1.5, 2, 3, 5, 8, 13, 21]) {
+      if (enough(comm)) break;
+      comm = louvain(ids.length, wedges, gamma);
+    }
+    const members = new Map<number, string[]>();
+    ids.forEach((id, i) => members.set(comm[i], [...(members.get(comm[i]) ?? []), id]));
+    for (const list of members.values()) {
+      const [keep, ...rest] = [...list].sort((x, y) => (size.get(y) ?? 0) - (size.get(x) ?? 0) || cmp(x, y));
+      for (const gone of rest) merge(keep, gone);
+    }
+  }
+
   while (groups.size > Math.max(1, cfg.maxLines)) {
     const g = smallest()!;
     let best: { id: string; v: number; mods: number; files: number } | null = null;
@@ -145,5 +174,51 @@ export function clusterModules(mg: ModuleGraph, cfg: ClusteringConfig): Clustere
     for (const f of l.files) fileLine[f] = l.id;
     for (const m of l.modules) moduleLine[m] = l.id;
   }
-  return { lines, cities: [{ id: 'C1', lines: lines.map((l) => l.id) }], fileLine, moduleLine };
+  return { lines, cities: [{ id: 'C1', name: '', lines: lines.map((l) => l.id), files: lines.flatMap((l) => l.files).sort(cmp) }], fileLine, moduleLine };
+}
+
+/**
+ * Stage C with cities: splits the repository into cities first, then gives each city lines
+ * (square-root share of maxLines, at least one) and clusters inside it. Lines are numbered
+ * globally by size. With one city this is exactly clusterModules.
+ */
+export function clusterCities(mg: ModuleGraph, clean: CleanGraph, cfg: ClusteringConfig): ClusteredGraph {
+  const plans = findCities(mg, clean, Math.min(cfg.maxCities, cfg.maxLines));
+  if (plans.length <= 1) {
+    const one = clusterModules(mg, cfg);
+    one.cities[0].name = plans[0]?.name ?? clean.meta.name;
+    return one;
+  }
+  const extra = allocate(
+    cfg.maxLines - plans.length,
+    plans.map((p) => Math.sqrt(p.files)),
+    plans.map((p) => p.modules.length - 1),
+  );
+  const parts: { line: Line; city: number }[] = [];
+  plans.forEach((plan, ci) => {
+    const inside = new Set(plan.modules);
+    const sub: ModuleGraph = {
+      modules: mg.modules.filter((m) => inside.has(m.id)),
+      edges: mg.edges.filter((e) => inside.has(e.a) && inside.has(e.b)),
+      fileModule: Object.fromEntries(Object.entries(mg.fileModule).filter(([, m]) => inside.has(m))),
+      strategy: mg.strategy,
+    };
+    for (const line of clusterModules(sub, { ...cfg, maxLines: 1 + extra[ci] }).lines) parts.push({ line, city: ci });
+  });
+  parts.sort((x, y) => y.line.files.length - x.line.files.length || cmp(x.line.modules[0], y.line.modules[0]));
+  const cityId = (ci: number) => `C${ci + 1}`;
+  const lines: Line[] = parts.map(({ line, city }, i) => ({ ...line, id: `L${String(i + 1).padStart(2, '0')}`, index: i, city: cityId(city) }));
+  const fileLine: Record<string, string> = {};
+  const moduleLine: Record<string, string> = {};
+  for (const l of lines) {
+    for (const f of l.files) fileLine[f] = l.id;
+    for (const m of l.modules) moduleLine[m] = l.id;
+  }
+  const cities = plans.map((p, ci) => ({
+    id: cityId(ci),
+    name: p.name,
+    lines: lines.filter((l) => l.city === cityId(ci)).map((l) => l.id),
+    files: lines.filter((l) => l.city === cityId(ci)).flatMap((l) => l.files).sort(cmp),
+  }));
+  return { lines, cities, fileLine, moduleLine };
 }

@@ -2,9 +2,10 @@ import './style.css';
 import { CollectError, fetchRepository, type CollectStats } from '../analyze/github';
 import { copy, formatNumber } from '../copy';
 import { withConfig, type MetroConfig } from '../ir/config';
-import type { CleanGraph, RawGraph } from '../ir/types';
-import { generateFromClean, type MetroResult } from '../pipeline/generate';
-import { preprocess } from '../pipeline/preprocess';
+import type { RawGraph } from '../ir/types';
+import { complexityReport } from '../analyze/metrics';
+import { createEngine } from '../pipeline/engine';
+import type { MetroResult } from '../pipeline/generate';
 import { SelectionError } from '../pipeline/select';
 import { synthetic } from '../synthetic/graphs';
 
@@ -24,8 +25,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
 
 // ---- state ----
 let raw: RawGraph | null = null;
-let clean: CleanGraph | null = null;
-let cleanKey = '';
+/** Remembers stage results, so changing one setting reruns only the stages after it. */
+const engine = createEngine();
 let result: MetroResult | null = null;
 let busy = false;
 /** Where the current graph came from; tests are downloaded only when the user asks for them. */
@@ -143,13 +144,8 @@ function errorText(e: unknown): string {
 function redraw(capped = 0): boolean {
   if (!raw) return false;
   const config = readConfig();
-  const key = JSON.stringify(config.preprocess);
   try {
-    if (!clean || key !== cleanKey) {
-      clean = preprocess(raw, config.preprocess);
-      cleanKey = key;
-    }
-    result = generateFromClean(clean, config);
+    result = engine.run(raw, config);
   } catch (e) {
     setStatus(errorText(e), 'error');
     return false;
@@ -167,6 +163,19 @@ function redraw(capped = 0): boolean {
     [copy.report.indirect, formatNumber(r.indirectAdded)],
     [copy.report.pairs, copy.report.pairsValue(r.interLinePairsKept, r.interLinePairs)],
   ];
+  if (r.isolatedFiles > 0) rows.push([copy.report.isolated, formatNumber(r.isolatedFiles)]);
+  const id = result.identity;
+  const complexity = complexityReport(result);
+  rows.push(
+    [
+      copy.report.archetype,
+      copy.report.archetypeValue(id.combined, id.archetype.primary, id.archetype.secondary, id.archetype.distances[0].archetype),
+    ],
+    [copy.report.urban, copy.report.urbanValue(id.urban)],
+    [copy.report.scale, copy.report.scaleValue(id.scale)],
+    [copy.report.ncs, copy.report.ncsValue(complexity.representation.ncs)],
+    [copy.report.cycles, copy.report.cyclesValue(complexity.structural.sccCount, complexity.structural.largestScc)],
+  );
   reportList.replaceChildren(...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   report.hidden = false;
   controls.disabled = false;
@@ -208,7 +217,6 @@ function attachHover(svg: SVGSVGElement) {
 
 function loadRaw(next: RawGraph, stats?: CollectStats) {
   raw = next;
-  clean = null;
   setStatus(copy.status.drawing, 'busy');
   requestAnimationFrame(() => redraw(stats?.cappedFiles ?? 0));
 }

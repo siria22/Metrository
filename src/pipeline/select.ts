@@ -72,11 +72,27 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
   const needSum = need.reduce((s, v) => s + v, 0);
   if (needSum > cfg.maxStations) throw new SelectionError('minimum-over-budget', [], needSum);
 
-  const extra = allocate(
-    cfg.maxStations - needSum,
-    eligible.map((e) => Math.sqrt(e.length)),
-    eligible.map((e, i) => e.length - need[i]),
-  );
+  // City first, then line: each city gets a square-root share of what is left after the minimums,
+  // then splits it across its lines the same way. With one city this is a single split over lines.
+  const extra = new Array<number>(lines.length).fill(0);
+  const cities = clustered.cities.length ? clustered.cities : [{ id: 'C1', lines: lines.map((l) => l.id) }];
+  const members = cities.map((c) => lines.map((l, i) => (c.lines.includes(l.id) ? i : -1)).filter((i) => i >= 0));
+  const cityShare =
+    cities.length === 1
+      ? [cfg.maxStations - needSum]
+      : allocate(
+          cfg.maxStations - needSum,
+          members.map((m) => Math.sqrt(m.reduce((s, i) => s + eligible[i].length, 0))),
+          members.map((m) => m.reduce((s, i) => s + eligible[i].length - need[i], 0)),
+        );
+  members.forEach((m, c) => {
+    const part = allocate(
+      cityShare[c],
+      m.map((i) => Math.sqrt(eligible[i].length)),
+      m.map((i) => eligible[i].length - need[i]),
+    );
+    m.forEach((i, k) => (extra[i] = part[k]));
+  });
   const budget: Record<LineId, number> = {};
   lines.forEach((l, i) => (budget[l.id] = need[i] + extra[i]));
 

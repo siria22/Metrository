@@ -3,8 +3,11 @@ import type { PreprocessConfig } from '../ir/config';
 import type { CleanEdge, CleanGraph, EdgeKind, FileNode, RawGraph } from '../ir/types';
 import { cmp, normalizePath } from '../ir/util';
 
-/** Stage A: decides the analysis scope. Low importance is not a reason to drop a file here. */
-export function preprocess(raw: RawGraph, cfg: PreprocessConfig): CleanGraph {
+/**
+ * Stage A: decides the analysis scope. Low importance is not a reason to drop a file here.
+ * `keep` lists files that must survive the small-group rule (pinned files).
+ */
+export function preprocess(raw: RawGraph, cfg: PreprocessConfig, keepFiles: string[] = []): CleanGraph {
   const excluded = cfg.excludeSegments.map((s) => normalizePath(s)).filter((s) => s !== '');
   const ids = raw.files.map((f) => normalizePath(f.id));
   const nonAux = ids.filter((id) => !isAuxPath(id) && !isBuildPath(id)).length;
@@ -51,10 +54,11 @@ export function preprocess(raw: RawGraph, cfg: PreprocessConfig): CleanGraph {
     .sort((a, b) => cmp(a.id, b.id));
 
   let fileList = [...files.values()].sort((a, b) => cmp(a.id, b.id));
-  if (!cfg.includeIsolated) {
-    const touched = new Set(edges.flatMap((e) => [e.source, e.target]));
-    fileList = fileList.filter((f) => touched.has(f.id));
-    edges = edges.filter((e) => touched.has(e.source));
+  const isolated = smallGroups(fileList.map((f) => f.id), edges, cfg.minComponentFiles, new Set(keepFiles.map(normalizePath)));
+  if (isolated.length) {
+    const gone = new Set(isolated);
+    fileList = fileList.filter((f) => !gone.has(f.id));
+    edges = edges.filter((e) => !gone.has(e.source) && !gone.has(e.target));
   }
 
   return {
@@ -63,5 +67,24 @@ export function preprocess(raw: RawGraph, cfg: PreprocessConfig): CleanGraph {
     edges,
     packages: [...new Set(raw.packages.map(normalizePath))].filter((p) => p !== '').sort(cmp),
     removed: { files: raw.files.length - fileList.length, edges: raw.edges.length - edges.reduce((n, e) => n + e.rawIds.length, 0) },
+    isolated,
   };
+}
+
+/**
+ * Files in connected groups smaller than `min` (D-07). Groups holding a kept file stay. When the rule
+ * would leave almost nothing (a repository of loose scripts), nothing is dropped.
+ */
+function smallGroups(ids: string[], edges: { source: string; target: string }[], min: number, keep: Set<string>): string[] {
+  if (min <= 1 || ids.length === 0) return [];
+  const at = new Map(ids.map((id, i) => [id, i]));
+  const parent = ids.map((_, i) => i);
+  const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+  for (const e of edges) parent[find(at.get(e.source)!)] = find(at.get(e.target)!);
+  const groups = new Map<number, string[]>();
+  ids.forEach((id, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), id]));
+  const out: string[] = [];
+  for (const g of groups.values()) if (g.length < min && !g.some((f) => keep.has(f))) out.push(...g);
+  if (ids.length - out.length < Math.max(10, ids.length * 0.2)) return [];
+  return out.sort(cmp);
 }

@@ -25,9 +25,49 @@ export function parsePackages(packageJsons: SourceFile[]): PackageInfo[] {
       data = {};
     }
     const str = (k: string) => (typeof data[k] === 'string' ? (data[k] as string) : undefined);
-    out.push({ root, name: str('name'), main: str('main'), module: str('module'), source: str('source') });
+    out.push({ root, name: str('name'), main: str('main'), module: str('module'), source: str('source'), exports: flattenExports(data.exports) });
   }
   return out.sort((a, b) => cmp(a.root, b.root));
+}
+
+/** Condition keys in the order a source-level analysis prefers them. */
+const CONDITIONS = ['source', 'development', 'import', 'module', 'default', 'browser', 'node', 'require', 'types'];
+
+function pickTarget(v: unknown): string | undefined {
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const t = pickTarget(x);
+      if (t) return t;
+    }
+    return undefined;
+  }
+  if (v && typeof v === 'object') {
+    const obj = v as Record<string, unknown>;
+    for (const c of CONDITIONS) if (c in obj) {
+      const t = pickTarget(obj[c]);
+      if (t) return t;
+    }
+  }
+  return undefined;
+}
+
+/** package.json `exports` as subpath -> one target path (`.` is the package itself). */
+export function flattenExports(exp: unknown): Record<string, string> | undefined {
+  if (exp === undefined || exp === null) return undefined;
+  const out: Record<string, string> = {};
+  const isSubpathMap = exp && typeof exp === 'object' && !Array.isArray(exp) && Object.keys(exp).some((k) => k.startsWith('.'));
+  if (isSubpathMap) {
+    for (const [k, v] of Object.entries(exp as Record<string, unknown>)) {
+      if (!k.startsWith('.')) continue;
+      const t = pickTarget(v);
+      if (t) out[k] = t;
+    }
+  } else {
+    const t = pickTarget(exp);
+    if (t) out['.'] = t;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Turns fetched sources into the language-independent RawGraph. */

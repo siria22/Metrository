@@ -1,5 +1,6 @@
 import { copy } from '../copy';
 import type { RenderConfig } from '../ir/config';
+import type { RepositoryIdentity } from '../identity';
 import type { MetroLayout, Point, ReductionReport } from '../ir/types';
 import { LABEL_FONT, textWidth } from './layout';
 
@@ -19,8 +20,8 @@ export const LINE_COLORS = [
 ];
 
 const THEMES = {
-  paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F' },
-  night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4' },
+  paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#ECE7DC', rail: '#8A8A90' },
+  night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090' },
 };
 
 const FONT = "'Pretendard', 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
@@ -60,7 +61,7 @@ export function offsetPolyline(pts: Point[], d: number): Point[] {
 const pathD = (pts: Point[]) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${f(p.x)} ${f(p.y)}`).join('');
 
 /** Stage: final artwork as a self-contained SVG string. */
-export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport): string {
+export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, identity?: RepositoryIdentity): string {
   const t = THEMES[cfg.theme] ?? THEMES.paper;
   const net = layout.network;
   const { bounds, cell } = layout;
@@ -88,6 +89,12 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
   const title = `${net.meta.owner}/${net.meta.name}`;
   out.push(`<text x="${margin}" y="${margin}" font-size="28" font-weight="700" fill="${t.ink}">${esc(title)}</text>`);
   out.push(`<text x="${margin}" y="${margin + 24}" font-size="13" fill="${t.muted}">${esc(copy.slogan)}</text>`);
+  if (identity)
+    out.push(
+      `<text class="identity" x="${margin}" y="${margin + 46}" font-size="13" font-weight="600" fill="${t.ink}">${esc(
+        copy.artwork.identity(identity.combined, identity.urban, identity.scale),
+      )}</text>`,
+    );
   out.push(
     `<text x="${width - margin}" y="${margin}" font-size="13" text-anchor="end" fill="${t.muted}">${esc(
       copy.artwork.stats(report.files, report.stations, report.lines),
@@ -97,6 +104,21 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
 
   out.push(`<g transform="translate(${f(ox)} ${f(oy)})">`);
   const px = (p: Point) => ({ x: p.x * cell, y: p.y * cell });
+
+  // City areas at the very back, each with its name.
+  for (const c of layout.cities) {
+    out.push(
+      `<rect class="city" x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}" rx="14" fill="${t.city}" stroke="${t.muted}" stroke-width="1" stroke-dasharray="4 4"/>`,
+    );
+    out.push(`<text class="city-name" x="${f(c.x + 12)}" y="${f(c.y + 18)}" font-size="12" font-weight="700" fill="${t.muted}">${esc(c.name)}</text>`);
+  }
+
+  // Intercity rail: grey track with light dashes, under the city lines.
+  for (const e of layout.edges.filter((e) => e.intercity)) {
+    const d = pathD(e.grid.map(px));
+    out.push(`<path class="ic" d="${d}" fill="none" stroke="${t.rail}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`);
+    out.push(`<path class="ic" d="${d}" fill="none" stroke="${t.bg}" stroke-width="2.5" stroke-dasharray="7 6" stroke-linecap="butt" stroke-linejoin="round"/>`);
+  }
 
   // Transfer passages under everything else.
   // data-line / data-lines tag every element with its line(s); the page uses them for hover highlighting.
@@ -114,7 +136,7 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
   const gap = lineWidth + 1;
   const perLine = new Map<string, string[]>();
   for (const e of layout.edges) {
-    if (e.transfer) continue;
+    if (e.transfer || e.intercity) continue;
     const k = e.lines.length;
     const ordered = [...e.lines].sort((a, b) => lineIndex.get(a)! - lineIndex.get(b)!);
     ordered.forEach((lid, i) => {

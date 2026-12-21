@@ -72,17 +72,21 @@ export function reduceDependencies(
     const lb = clustered.fileLine[e.target];
     if (la !== lb) linePairs.add(pairKey(la, lb));
   }
+  // A kept pair counts only when the two lines are related in the clean graph. An indirect chain can
+  // join lines with no direct import between them; that is a derived relation, not a covered one.
   const keptPairs = new Set<string>();
   for (const e of edges) {
     const la = clustered.fileLine[e.source];
     const lb = clustered.fileLine[e.target];
-    if (la !== lb) keptPairs.add(pairKey(la, lb));
+    if (la !== lb && linePairs.has(pairKey(la, lb))) keptPairs.add(pairKey(la, lb));
   }
 
   return {
     stations: [...S].sort(cmp),
     edges,
     report: {
+      rawFiles: graph.files.length + graph.removed.files,
+      isolatedFiles: graph.isolated.length,
       files: graph.files.length,
       stations: S.size,
       modules: modules.modules.length,
@@ -93,6 +97,8 @@ export function reduceDependencies(
       indirectAdded: edges.length - directKept,
       interLinePairs: linePairs.size,
       interLinePairsKept: keptPairs.size,
+      fileRatio: graph.files.length ? S.size / graph.files.length : 0,
+      edgeRatio: graph.edges.length ? edges.length / graph.edges.length : 0,
     },
   };
 }
