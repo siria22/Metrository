@@ -294,6 +294,34 @@ input[type='range'] {
   height: auto;
 }
 
+/* Hover highlighting: the hovered line(s) come forward, everything else fades. */
+.preview svg [data-line],
+.preview svg [data-lines] {
+  transition:
+    opacity 140ms ease,
+    stroke-width 140ms ease;
+}
+
+.preview svg.focusing [data-line]:not(.on),
+.preview svg.focusing [data-lines]:not(.on) {
+  opacity: 0.14;
+}
+
+.preview svg.focusing path.ln.on {
+  stroke-width: 9px;
+}
+
+.preview svg.focusing .lb.on {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview svg [data-line],
+  .preview svg [data-lines] {
+    transition: none;
+  }
+}
+
 .preview .empty {
   margin: auto;
   max-width: 340px;

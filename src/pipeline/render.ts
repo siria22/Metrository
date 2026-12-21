@@ -99,10 +99,14 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
   const px = (p: Point) => ({ x: p.x * cell, y: p.y * cell });
 
   // Transfer passages under everything else.
+  // data-line / data-lines tag every element with its line(s); the page uses them for hover highlighting.
+  const byId = new Map(net.stations.map((s) => [s.id, s]));
+  const tag = (lines: string[]) => [...new Set(lines)].sort().join(' ');
   for (const e of layout.edges.filter((e) => e.transfer)) {
     const d = pathD(e.grid.map(px));
-    out.push(`<path d="${d}" fill="none" stroke="${t.passage}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
-    out.push(`<path d="${d}" fill="none" stroke="${t.station}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`);
+    const lines = tag([byId.get(e.a)!.homeLine, byId.get(e.b)!.homeLine]);
+    out.push(`<path class="tr" data-lines="${lines}" d="${d}" fill="none" stroke="${t.passage}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
+    out.push(`<path class="tr" data-lines="${lines}" d="${d}" fill="none" stroke="${t.station}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`);
   }
 
   // Lines, one path per line.
@@ -122,7 +126,7 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
     const ds = perLine.get(l.id);
     if (!ds) continue;
     out.push(
-      `<path d="${ds.join('')}" fill="none" stroke="${lineColor(l.index)}" stroke-width="${lineWidth}" stroke-linecap="round" stroke-linejoin="round"/>`,
+      `<path class="ln" data-line="${l.id}" d="${ds.join('')}" fill="none" stroke="${lineColor(l.index)}" stroke-width="${lineWidth}" stroke-linecap="round" stroke-linejoin="round"><title>${esc(copy.artwork.lineName(l.name, l.nameExtra))}</title></path>`,
     );
   }
 
@@ -131,21 +135,20 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
     const p = layout.positions[s.id];
     if (s.interchange) {
       const r = 6.5 + 2 * (s.lines.length - 1);
-      out.push(`<circle class="st-x" cx="${f(p.x)}" cy="${f(p.y)}" r="${f(r)}" fill="${t.station}" stroke="${t.ink}" stroke-width="2.6"/>`);
+      out.push(`<circle class="st-x" data-lines="${tag(s.lines)}" cx="${f(p.x)}" cy="${f(p.y)}" r="${f(r)}" fill="${t.station}" stroke="${t.ink}" stroke-width="2.6"/>`);
     } else {
       out.push(
-        `<circle class="st" cx="${f(p.x)}" cy="${f(p.y)}" r="4.4" fill="${t.station}" stroke="${lineColor(lineIndex.get(s.homeLine) ?? 0)}" stroke-width="2.6"/>`,
+        `<circle class="st" data-lines="${tag(s.lines)}" cx="${f(p.x)}" cy="${f(p.y)}" r="4.4" fill="${t.station}" stroke="${lineColor(lineIndex.get(s.homeLine) ?? 0)}" stroke-width="2.6"/>`,
       );
     }
   }
 
   // Labels with a halo in the background colour.
   if (cfg.showLabels) {
-    const byId = new Map(net.stations.map((s) => [s.id, s]));
     for (const l of layout.labels) {
       const s = byId.get(l.station)!;
       out.push(
-        `<text x="${f(l.textX)}" y="${f(l.textY)}" font-size="${LABEL_FONT}" font-weight="${s.interchange ? 700 : 500}" text-anchor="${l.anchor}" fill="${t.ink}" stroke="${t.bg}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.label)}</text>`,
+        `<text class="lb" data-lines="${tag(s.lines)}" x="${f(l.textX)}" y="${f(l.textY)}" font-size="${LABEL_FONT}" font-weight="${s.interchange ? 700 : 500}" text-anchor="${l.anchor}" fill="${t.ink}" stroke="${t.bg}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.label)}</text>`,
       );
     }
   }
@@ -161,8 +164,11 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
       const name = copy.artwork.lineName(l.name, l.nameExtra);
       const maxChars = Math.floor((colW - 44) / (textWidth('a', 13) || 7));
       const shown = name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
-      out.push(`<rect x="${margin + (i % cols) * colW}" y="${y - 7}" width="26" height="7" rx="3.5" fill="${lineColor(l.index)}"/>`);
+      out.push(`<g class="lg" data-line="${l.id}">`);
+      out.push(`<rect x="${x}" y="${y - 16}" width="${colW - 12}" height="22" fill="transparent"/>`);
+      out.push(`<rect x="${x}" y="${y - 7}" width="26" height="7" rx="3.5" fill="${lineColor(l.index)}"/>`);
       out.push(`<text x="${x + 36}" y="${y}" font-size="13" fill="${t.ink}">${esc(shown)}</text>`);
+      out.push('</g>');
     });
   }
   out.push('</svg>');

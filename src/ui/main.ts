@@ -155,6 +155,7 @@ function redraw(capped = 0): boolean {
     return false;
   }
   preview.innerHTML = result.svg;
+  attachHover(preview.querySelector('svg')!);
   const r = result.reduced.report;
   const rows: [string, string][] = [
     [copy.report.files, formatNumber(r.files)],
@@ -174,6 +175,35 @@ function redraw(capped = 0): boolean {
   const done = copy.status.done(r.stations, r.lines);
   setStatus(capped > 0 ? `${done} ${copy.status.capped(capped)}` : done, 'ok');
   return true;
+}
+
+/**
+ * Hovering a line, a station or a legend row brings its line(s) forward and fades the rest.
+ * The wide transparent hit paths exist only on the page, never in the downloaded SVG.
+ */
+function attachHover(svg: SVGSVGElement) {
+  for (const path of svg.querySelectorAll<SVGPathElement>('path.ln')) {
+    const hit = path.cloneNode(true) as SVGPathElement;
+    hit.setAttribute('class', 'hit');
+    hit.setAttribute('stroke', 'transparent');
+    hit.setAttribute('stroke-width', '18');
+    path.after(hit);
+  }
+  const tagged = [...svg.querySelectorAll<SVGElement>('[data-line], [data-lines]')];
+  const linesOf = (el: SVGElement) => (el.dataset.line ?? el.dataset.lines ?? '').split(' ').filter(Boolean);
+  let current = '';
+  const focus = (ids: string[]) => {
+    const key = ids.join(' ');
+    if (key === current) return;
+    current = key;
+    svg.classList.toggle('focusing', ids.length > 0);
+    for (const el of tagged) el.classList.toggle('on', ids.length > 0 && linesOf(el).some((x) => ids.includes(x)));
+  };
+  svg.addEventListener('pointerover', (e) => {
+    const el = (e.target as Element).closest<SVGElement>('[data-line], [data-lines]');
+    focus(el ? linesOf(el) : []);
+  });
+  svg.addEventListener('pointerleave', () => focus([]));
 }
 
 function loadRaw(next: RawGraph, stats?: CollectStats) {
