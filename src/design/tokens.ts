@@ -109,10 +109,33 @@ export interface MapTheme {
 
 export type MapThemeName = 'paper' | 'night';
 
+/**
+ * Colours of the Identity pictures on the poster (Figma Assets page, "Identity 그림 / …").
+ * A picture is a fixed tile, the same on the paper and the night map theme.
+ */
+export interface IdentityPictureColors {
+  /** Tile background. */
+  readonly tile: string;
+  /** City area behind the lines. */
+  readonly region: string;
+  /** Intercity rail between two city areas. */
+  readonly rail: string;
+  readonly station: string;
+  readonly stationStroke: string;
+  readonly lines: { readonly indigo: string; readonly blue: string; readonly green: string; readonly amber: string };
+  /** Complexity bar: empty track, filled part, the 0 and 100 ticks. */
+  readonly track: string;
+  readonly fill: string;
+  readonly tick: string;
+}
+
 export interface Palette {
   /** Line colours in line-index order; the renderer wraps around past the last one. */
   readonly lines: readonly string[];
   readonly map: { readonly [K in MapThemeName]: MapTheme };
+  /** Share-link QR on the poster: dark modules on a light box in both map themes, so phones can read it. */
+  readonly qr: { readonly dark: string; readonly light: string };
+  readonly identity: IdentityPictureColors;
 }
 
 const palette: Palette = {
@@ -133,6 +156,20 @@ const palette: Palette = {
   map: {
     paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#ECE7DC', rail: '#8A8A90' },
     night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090' },
+  },
+  qr: { dark: '#1D1D1F', light: '#FFFFFF' },
+  // Figma Assets 72:1240-72:1243. Tile, region, bar and tick are light UI tokens; the line greens, ambers
+  // and blues and the station rim are the asset colours.
+  identity: {
+    tile: light['color/bg/primary/subtle'],
+    region: light['color/border/default'],
+    rail: '#8A8A90',
+    station: '#FFFFFF',
+    stationStroke: '#484B57',
+    lines: { indigo: light['color/bg/primary/default'], blue: '#1A73D5', green: '#04B014', amber: '#FFAA00' },
+    track: light['color/bg/control/off'],
+    fill: light['color/bg/primary/default'],
+    tick: light['color/text/tertiary'],
   },
 };
 
