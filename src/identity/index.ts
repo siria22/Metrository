@@ -17,6 +17,25 @@ import {
 import { fingerprint, type Fingerprint } from './fingerprint';
 import { PROTOTYPES } from './prototypes';
 
+// v3 (SYSTEM §4-5, §4-10): the degree word of the Type cell, and the comparison score G against real metros.
+export { CITY_ROWS, CITY_SOURCES, type CityId, type CityRow, type CitySource, type CitySourceId } from './cities';
+export {
+  baseConfig,
+  baseNetwork,
+  cityRelation,
+  complexityOf,
+  complexityParts,
+  nearestCity,
+  repositoryComplexity,
+  stripPosition,
+  type CityRelation,
+  type ComplexityResult,
+  type CountedNetwork,
+  type NetworkPlanner,
+} from './complexity';
+export { DEGREE_FROM, DEGREES, degreeOf, type Degree } from './degree';
+export { gScore, type ComplexityParts } from './gscore';
+
 /** Graph-only part: does not change with lines, stations or layout. */
 export interface StructureResult {
   metrics: StructuralMetrics;

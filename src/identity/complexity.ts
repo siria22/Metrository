@@ -1,0 +1,152 @@
+// Repository complexity against real metros (PRD R17, R19, R20, SYSTEM §4-10, RISKS K4).
+// G is counted on the engine's base network, before automatic compression and every user setting, so
+// switching presets, line or station counts, or tree checks never changes G or the sentence.
+import { withConfig, type MetroConfig } from '../ir/config';
+import type { MetroNetwork, RawGraph } from '../ir/types';
+import { pairKey } from '../ir/util';
+import { CITY_ROWS, type CityId, type CityRow } from './cities';
+import { gScore, type ComplexityParts } from './gscore';
+
+/** Below the simplest city, among the cities, above the most complex one (PRD R19). */
+export type CityRelation = 'simpler' | 'like' | 'more';
+
+/** SYSTEM §1 ComplexityResult. */
+export interface ComplexityResult {
+  g: number;
+  parts: ComplexityParts;
+  /** The city whose G is nearest on a log scale. */
+  nearest: CityId;
+  relation: CityRelation;
+  /** Place on the strip of imaginary maps, 0 (first card) to 1 (last card), on a log scale. */
+  position: number;
+}
+
+/** The parts of a network G reads. `MetroNetwork` fits it. */
+export interface CountedNetwork {
+  stations: readonly { id: string }[];
+  /** Each line's stations in running order. */
+  lines: readonly { id: string; stations: readonly string[] }[];
+  transfers: readonly { a: string; b: string }[];
+}
+
+/**
+ * Counts S, L, K, E, P and C. K: line pairs that share a station or meet through a transfer link
+ * (intercity rail is not a transfer). E: pairs of distinct stations next to each other on a line, once
+ * however many lines run between them. P: connected components of the stations joined by those pairs,
+ * so C = E − S + P is the cycle rank and never negative, even on a map whose lines never meet.
+ */
+export function complexityParts(network: CountedNetwork): ComplexityParts {
+  const parent = new Map<string, string>();
+  const add = (id: string) => {
+    if (!parent.has(id)) parent.set(id, id);
+  };
+  const find = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    while (parent.get(x) !== r) {
+      const next = parent.get(x)!;
+      parent.set(x, r);
+      x = next;
+    }
+    return r;
+  };
+  for (const s of network.stations) add(s.id);
+  for (const line of network.lines) for (const id of line.stations) add(id);
+
+  const edges = new Set<string>();
+  const linesAt = new Map<string, Set<string>>();
+  for (const line of network.lines) {
+    line.stations.forEach((id, i) => {
+      let at = linesAt.get(id);
+      if (!at) linesAt.set(id, (at = new Set()));
+      at.add(line.id);
+      const next = line.stations[i + 1];
+      if (next === undefined || next === id) return;
+      edges.add(pairKey(id, next));
+      const [ra, rb] = [find(id), find(next)];
+      if (ra !== rb) parent.set(ra, rb);
+    });
+  }
+
+  const pairs = new Set<string>();
+  const join = (a: Iterable<string>, b: Iterable<string>) => {
+    for (const la of a) for (const lb of b) if (la !== lb) pairs.add(pairKey(la, lb));
+  };
+  for (const at of linesAt.values()) join(at, at);
+  for (const t of network.transfers) join(linesAt.get(t.a) ?? [], linesAt.get(t.b) ?? []);
+
+  const S = parent.size;
+  const E = edges.size;
+  const P = new Set([...parent.keys()].map(find)).size;
+  return { S, L: network.lines.length, K: pairs.size, E, P, C: E - S + P };
+}
+
+const logGap = (a: number, b: number) => Math.abs(Math.log(a) - Math.log(b));
+
+/** The city nearest to `g` on a log scale; on a tie the simpler city. A score of 0 is nearest the simplest city. */
+export function nearestCity(g: number, rows: readonly CityRow[] = CITY_ROWS): CityRow {
+  if (rows.length === 0) throw new RangeError('no comparison city');
+  const simplest = rows.reduce((a, b) => (b.g < a.g ? b : a));
+  if (!(g > 0)) return simplest;
+  let best = rows[0];
+  for (const r of rows.slice(1)) {
+    const d = logGap(g, r.g);
+    const bd = logGap(g, best.g);
+    if (d < bd || (d === bd && r.g < best.g)) best = r;
+  }
+  return best;
+}
+
+/** `simpler` below the simplest city's G, `more` above the most complex one's, `like` from one to the other. */
+export function cityRelation(g: number, rows: readonly CityRow[] = CITY_ROWS): CityRelation {
+  if (rows.length === 0) throw new RangeError('no comparison city');
+  const gs = rows.map((r) => r.g);
+  if (g < Math.min(...gs)) return 'simpler';
+  if (g > Math.max(...gs)) return 'more';
+  return 'like';
+}
+
+/**
+ * Where `g` sits between the first and the last card of the strip (their G, in strip order), on a log
+ * scale and clipped to 0..1.
+ */
+export function stripPosition(g: number, strip: readonly number[]): number {
+  const first = strip[0];
+  const last = strip[strip.length - 1];
+  if (strip.length < 2 || !(first > 0) || !(last > first) || !Number.isFinite(last)) {
+    throw new RangeError(`strip G must rise from a positive first card to a larger last card: ${strip.join(', ')}`);
+  }
+  if (!(g > 0)) return 0;
+  const t = (Math.log(g) - Math.log(first)) / (Math.log(last) - Math.log(first));
+  return Math.min(1, Math.max(0, t));
+}
+
+/** G of a network, its nearest city and relation, and its place on the strip whose card G are `strip`. */
+export function complexityOf(network: CountedNetwork, strip: readonly number[], rows: readonly CityRow[] = CITY_ROWS): ComplexityResult {
+  const parts = complexityParts(network);
+  const g = gScore(parts);
+  return { g, parts, nearest: nearestCity(g, rows).id, relation: cityRelation(g, rows), position: stripPosition(g, strip) };
+}
+
+/** Engine config for G: the engine defaults, none of the user's settings, no compression (`plan` never compresses). */
+export function baseConfig(): MetroConfig {
+  return withConfig({});
+}
+
+/** Anything that runs the engine up to the metro network; `Engine` fits it. */
+export interface NetworkPlanner {
+  plan(raw: RawGraph, config: MetroConfig): { network: MetroNetwork };
+}
+
+/**
+ * The engine's base network of a repository (RISKS K4, ROADMAP §3). An engine of its own keeps the
+ * drawn map's stage cache warm; the app's engine works too and gives the same network.
+ */
+export function baseNetwork(planner: NetworkPlanner, raw: RawGraph): MetroNetwork {
+  return planner.plan(raw, baseConfig()).network;
+}
+
+/** ComplexityResult of a repository, counted on its base network. */
+export function repositoryComplexity(planner: NetworkPlanner, raw: RawGraph, strip: readonly number[]): ComplexityResult {
+  return complexityOf(baseNetwork(planner, raw), strip);
+}
