@@ -528,6 +528,8 @@ export async function fetchSnapshotSources(
     blobs: treeJson.tree.filter((e) => e.type === 'blob').map(({ path, sha, size }) => ({ path, sha, size })),
   };
   const sel = selectSources(tree.blobs, opts);
+  // Every source file over the size cap: nothing to draw at this commit, which is not a network failure.
+  if (sel.chosen.length === 0) throw new CollectError('no-source', `${commit}: every source file is over the size cap`);
   const packageFiles = tree.blobs.filter(
     (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
   );

@@ -207,6 +207,16 @@ describe('growth series (PRD AC5-1, SYSTEM §4-7)', () => {
     expect(none).toEqual({ mode: null, snapshots: [], available: 0, skipped: [], stoppedBy: { code: 'rate-limit', resetAt: FAKE_RESET * 1000 } });
   });
 
+  it('a snapshot with nothing to draw is skipped and the series goes on', async () => {
+    // A size cap of one byte leaves no source file to download at any commit.
+    const gh = growthGitHub();
+    await expect(fetchSnapshotSources(REF, GROWTH_VERSIONS[0].commit, new Map(), { fetch: gh.fetch, maxFileBytes: 1 })).rejects.toMatchObject({ code: 'no-source' });
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config, maxFileBytes: 1 });
+    expect(series.stoppedBy).toBeUndefined();
+    expect(series.snapshots).toEqual([]);
+    expect(series.skipped).toEqual(GROWTH_VERSIONS.map((v) => v.tag));
+  });
+
   it('the same history gives the same series', async () => {
     const a = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config });
     const b = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config });

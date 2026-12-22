@@ -2,9 +2,12 @@
 // right and that warm-started maps keep the layout rules. The pass or fail of AC5-2 itself is a human's call on
 // the numbers `scripts/growth-measure.ts` prints; this file does not decide it.
 import { describe, expect, it } from 'vitest';
+import { withConfig } from '../src/ir/config';
 import type { MetroLayout, Point, StationId } from '../src/ir/types';
+import { drawMap } from '../src/pipeline/draw';
+import { createEngine } from '../src/pipeline/engine';
 import { GROWTH_VERSIONS } from './fixtures/growth';
-import { displacement, gridOf, layoutRules, measureContinuation } from './growth-measure';
+import { displacement, gridOf, layoutRules, measureContinuation, versionGraph } from './growth-measure';
 
 const grid = (pts: Record<string, [number, number]>) => new Map<StationId, Point>(Object.entries(pts).map(([id, [x, y]]) => [id, { x, y }]));
 
@@ -94,7 +97,12 @@ describe('AC5-2 over the growth fixture (denominator: every neighbouring pair)',
     expect(gridOf(warm[0].layout).size).toBe(Object.keys(warm[0].layout.positions).length);
   });
 
-  it('warm-started maps keep the layout rules (v1 1차 LA3)', () => {
+  it('warm-started maps keep the layout rules (v1 1차 LA3), with the default and the compressed config', () => {
     for (const s of warm) expect(layoutRules(s.layout), s.label).toEqual({ notOctilinear: 0, tooClose: 0, passThrough: 0 });
+    const drawn = drawMap(createEngine(), versionGraph(GROWTH_VERSIONS[GROWTH_VERSIONS.length - 1]), withConfig({}));
+    expect(drawn.compression.applied).toBe(true);
+    const compressed = measureContinuation(GROWTH_VERSIONS, { ...drawn.config, compression: { ...drawn.config.compression, auto: false } });
+    expect(compressed.rows).toHaveLength(GROWTH_VERSIONS.length - 1);
+    for (const s of compressed.warm) expect(layoutRules(s.layout), s.label).toEqual({ notOctilinear: 0, tooClose: 0, passThrough: 0 });
   });
 });
