@@ -5,7 +5,9 @@ import { createEngine } from '../pipeline/engine';
 import { renderArt } from '../render/poster';
 import { createLastCommitReader } from '../source/github';
 import { build, openDownload, savePng, type Store } from './actions';
-import { fetchRepository } from './collect';
+import { fetchMoreRepository, fetchRepository } from './collect';
+import { checkTree, choosePreset, setCounts, setLook, toggleScope } from './actions';
+import { controlsOf, toggleFolder, withControls } from './controls';
 import {
   artInput,
   artOptions,
@@ -25,7 +27,7 @@ import {
   type DialogState,
   type MapView,
 } from './state';
-import { render, type Handlers, type ViewEnv } from './view';
+import { render, type ControlHandlers, type Handlers, type ViewEnv } from './view';
 
 // Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2).
 // The dark set and `prefers-color-scheme` come with S18.
@@ -77,7 +79,22 @@ function report(error: unknown): void {
   if (error && state.failure?.code === 'unknown') console.error(error);
 }
 
+/** S15: the right panel. Every change redraws from memory; only the scope toggles fetch (IA rule 「조절」). */
+const controlOn: ControlHandlers = {
+  preset: (id) => void report(choosePreset(store, engine, id)),
+  counts: (patch) => void report(setCounts(store, engine, patch)),
+  theme: (theme) => void report(setLook(store, engine, { theme })),
+  aspect: (aspect) => void report(setLook(store, engine, { aspect })),
+  togglePanel: (open) => store.set(withControls(state, { panelOpen: open })),
+  toggleAdvanced: () => store.set(withControls(state, { advancedOpen: !controlsOf(state).advancedOpen })),
+  scope: (patch) => void toggleScope(store, { engine, collectMore: fetchMoreRepository }, patch).then(report),
+  treeCheck: (path, kind) => void report(checkTree(store, engine, path, kind)),
+  treeFolder: (path) => store.set(withControls(state, toggleFolder(controlsOf(state), path))),
+  treeQuery: (query) => store.set(withControls(state, { treeQuery: query })),
+};
+
 const on: Handlers = {
+  ...controlOn,
   build: () => void build(store, { collect: fetchRepository, engine, frame: nextFrame }).then(report),
   home: () => store.set(goFirst(state)),
   locale: (l) => store.set(setLocale(state, l)),

@@ -6,8 +6,11 @@ import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
 import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
+import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
+import type { PresetId } from '../design/presets';
+import type { MapAspect } from '../render/render';
 
-export interface Handlers {
+export interface Handlers extends ControlHandlers {
   build(): void;
   home(): void;
   locale(locale: Locale): void;
@@ -281,10 +284,10 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   if (s.busy && s.progress)
     notice = h('div', { class: 'notice', role: 'status' }, h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress)));
   else if (s.failure) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
-  else notice = h('div', { class: 'notice notice-empty', role: 'status' });
+  else notice = controlsNotice(s, c) ?? h('div', { class: 'notice notice-empty', role: 'status' });
   const repo = `${view.owner}/${view.name}`;
   const n = resultCounts(view);
-  const area = h('div', { class: s.busy ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
+  const area = h('div', { class: s.busy || controlsOf(s).scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
   area.append(mapNode(view));
   return h(
     'main',
@@ -301,12 +304,15 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
           'div',
           { class: 'card-foot' },
           h('p', { class: 'result-line' }, s.busy ? c.map.previous : c.map.result(n.files, n.stations, n.lines)),
-          // 성장 보기 comes with S16, the controls panel and the compression notice with S15.
+          // 성장 보기 comes with S16.
+          !controlsOf(s).panelOpen &&
+            h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'controls-open', onclick: () => on.togglePanel(true) }, c.controls.title),
           h('button', { type: 'button', class: 'btn btn-primary', 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
         ),
       ),
       identitySection(view, c),
     ),
+    controlsPanel(s, c, on),
   );
 }
 
@@ -412,4 +418,203 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
     el.focus({ preventScroll: true });
     if (caret && el instanceof HTMLInputElement && el.type !== 'checkbox' && target === key) el.setSelectionRange(caret[0], caret[1]);
   }
+}
+
+// ---- S15: SC2 map controls (73:5785, 불러오는 중 73:6163, 오류 73:6539) and SC3 advanced settings (73:6918, 빈 상태
+// 73:7392, 불러오는 중 73:7794, 오류 73:8271). The right panel is 440px: 노선도 조절, then the 고급 설정 row (IA rule 「자리」).
+
+export interface ControlHandlers {
+  preset(id: PresetId): void;
+  counts(patch: { maxLines?: number; maxStations?: number }): void;
+  theme(theme: MapTheme): void;
+  aspect(aspect: MapAspect): void;
+  togglePanel(open: boolean): void;
+  toggleAdvanced(): void;
+  scope(patch: { includeTests?: boolean; defaultExcludes?: boolean }): void;
+  treeCheck(path: string, kind: TreeCheck): void;
+  treeFolder(path: string): void;
+  treeQuery(query: string): void;
+}
+
+const INFO_ICON = asset('info');
+
+function infoAlert(text: string): HTMLElement {
+  return h('div', { class: 'alert alert-info', role: 'status' }, h('img', { class: 'alert-icon', src: INFO_ICON, alt: '' }), h('p', {}, text));
+}
+
+/** Icon drawn from a Figma asset as a mask, so it takes the text colour token of its place. */
+function icon(name: string, cls = ''): HTMLElement {
+  return h('span', { class: `icon ${cls}`.trim(), style: `--icon: url("${asset(name)}")`, 'aria-hidden': 'true' });
+}
+
+/** Control errors that are not about one tree check, and the compression notice, go in the notice above the map. */
+function controlsNotice(s: AppState, c: ScreenCopy): HTMLElement | null {
+  const ctl = controlsOf(s);
+  const e = ctl.error;
+  if (e && (e.kind === 'need' || !ctl.advancedOpen)) return h('div', { class: 'notice' }, errorAlert(controlErrorText(e, c)));
+  const note = ctl.compression;
+  if (!note) return null;
+  return h('div', { class: 'notice' }, infoAlert(c.controls.compressed(ncsShown(note), note.from.maxLines, note.to.maxLines, note.from.maxStations, note.to.maxStations)));
+}
+
+function controlErrorText(e: NonNullable<ControlsState['error']>, c: ScreenCopy): string {
+  if (e.kind === 'need') return c.controls.need(e.need);
+  if (e.kind === 'over') return c.advanced.refused(e.path, e.extra, e.remaining);
+  return c.errors['all-excluded'];
+}
+
+/** Label and segment (Figma 라벨 세그먼트 41:168): one pressed button. */
+function labeledSegment<T extends string>(label: string, key: string, options: [T, string][], pressed: T, pick: (v: T) => void): HTMLElement {
+  return h(
+    'div',
+    { class: 'control' },
+    h('p', { class: 'control-label', id: `${key}-label` }, label),
+    h(
+      'div',
+      { class: 'segment segment-control', role: 'group', 'aria-labelledby': `${key}-label` },
+      ...options.map(([v, text]) =>
+        h('button', { type: 'button', 'aria-pressed': String(v === pressed), 'data-key': `${key}-${v}`, onclick: () => v !== pressed && pick(v) }, text),
+      ),
+    ),
+  );
+}
+
+/** Name, value and bar (Figma 슬라이더 41:158). Dragging shows the value; letting go redraws once. */
+function slider(label: string, key: string, value: number, range: { min: number; max: number }, commit: (v: number) => void): HTMLElement {
+  const shown = h('span', { class: 'slider-value' }, String(value));
+  const fill = (v: number) => `--fill: ${Math.round(((Math.min(Math.max(v, range.min), range.max) - range.min) / (range.max - range.min)) * 1000) / 10}%`;
+  const input = h('input', {
+    type: 'range',
+    class: 'slider',
+    min: range.min,
+    max: range.max,
+    step: 1,
+    value,
+    style: fill(value),
+    id: key,
+    'data-key': key,
+    oninput: (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      shown.textContent = el.value;
+      el.setAttribute('style', fill(Number(el.value)));
+    },
+    onchange: (e: Event) => commit(Number((e.target as HTMLInputElement).value)),
+  });
+  return h('div', { class: 'control control-slider' }, h('label', { class: 'slider-head', for: key }, h('span', {}, label), shown), input);
+}
+
+function toggleRow(name: string, help: string, key: string, checked: boolean, disabled: boolean, change: (on: boolean) => void): HTMLElement {
+  return h(
+    'label',
+    { class: 'toggle-row' },
+    h('span', { class: 'toggle-text' }, h('span', { class: 'toggle-name' }, name), h('span', { class: 'toggle-help', id: `${key}-help` }, help)),
+    h('input', {
+      type: 'checkbox',
+      role: 'switch',
+      class: 'switch',
+      checked,
+      disabled,
+      'aria-describedby': `${key}-help`,
+      'data-key': key,
+      onchange: (e: Event) => change((e.target as HTMLInputElement).checked),
+    }),
+  );
+}
+
+function check(label: string, key: string, checked: boolean, change: () => void): HTMLElement {
+  return h('input', { type: 'checkbox', class: 'check', checked, 'aria-label': label, 'data-key': key, onchange: () => change() });
+}
+
+function treeRow(r: TreeRow, c: ScreenCopy, on: Handlers): HTMLElement {
+  const name = r.folder
+    ? h(
+        'button',
+        { type: 'button', class: 'tree-name tree-folder', 'aria-expanded': String(r.open), 'data-key': `tree-open-${r.path}`, onclick: () => on.treeFolder(r.path) },
+        icon(r.open ? 'folder-open' : 'folder-closed'),
+        h('span', {}, r.name),
+      )
+    : h('span', { class: 'tree-name' }, icon('file'), h('span', {}, r.name));
+  return h(
+    'li',
+    { class: 'tree-row', style: `padding-left: ${4 + r.depth * 18}px`, 'data-path': r.path },
+    name,
+    r.stations !== null && h('span', { class: 'tree-count' }, c.advanced.stations(r.stations)),
+    check(c.advanced.includePath(r.path), `tree-in-${r.path}`, r.include, () => on.treeCheck(r.path, 'include')),
+    h('span', { class: 'tree-gap' }),
+    check(c.advanced.excludePath(r.path), `tree-ex-${r.path}`, r.exclude, () => on.treeCheck(r.path, 'exclude')),
+  );
+}
+
+function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const view = s.view!;
+  const ctl = controlsOf(s);
+  const busy = ctl.scope !== null;
+  const count = busy
+    ? h('div', { class: 'progress', role: 'status' }, h('p', { class: 'progress-text' }, c.advanced.fetching(ctl.scope!.done, ctl.scope!.total)), bar({ step: 3, done: ctl.scope!.done, total: ctl.scope!.total }))
+    : h('p', { class: 'muted', role: 'status' }, c.advanced.analyzed(resultCounts(view).files));
+  const rows = treeRows(view, ctl);
+  const search = h('input', {
+    type: 'search',
+    class: 'search-input',
+    value: ctl.treeQuery,
+    placeholder: c.advanced.search,
+    'aria-label': c.advanced.search,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'data-key': 'tree-search',
+    oninput: (e: Event) => on.treeQuery((e.target as HTMLInputElement).value),
+  });
+  const treeError = ctl.error && ctl.error.kind !== 'need' ? errorAlert(controlErrorText(ctl.error, c)) : null;
+  return h(
+    'div',
+    { class: 'advanced', id: 'advanced-body' },
+    h('p', { class: 'control-label' }, c.advanced.scope),
+    toggleRow(c.advanced.tests, c.advanced.testsHelp, 'scope-tests', ctl.includeTests, busy, (v) => on.scope({ includeTests: v })),
+    toggleRow(c.advanced.defaults, c.advanced.defaultsHelp, 'scope-defaults', ctl.defaultExcludes, busy, (v) => on.scope({ defaultExcludes: v })),
+    h('div', { class: 'scope-count' }, count),
+    h('hr', { class: 'rule' }),
+    h('p', { class: 'control-label' }, c.advanced.tree),
+    h('label', { class: 'search' }, icon('search'), search),
+    h('p', { class: 'muted' }, c.advanced.remaining(Math.max(0, view.draw.tree.remaining))),
+    treeError,
+    h('div', { class: 'tree-head', 'aria-hidden': 'true' }, h('span', {}, c.advanced.name), h('span', {}, c.advanced.include), h('span', {}, c.advanced.exclude)),
+    rows.length
+      ? h('ul', { class: busy ? 'tree busy' : 'tree', inert: busy }, ...rows.map((r) => treeRow(r, c, on)))
+      : h('p', { class: 'tree-empty' }, c.advanced.noMatch(ctl.treeQuery.trim())),
+  );
+}
+
+function controlsPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement | null {
+  const ctl = controlsOf(s);
+  if (!ctl.panelOpen) return null;
+  const k = ctl.counts;
+  return h(
+    'aside',
+    { class: s.busy ? 'panel busy' : 'panel', 'aria-labelledby': 'controls-title', inert: s.busy },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'controls-title' }, c.controls.title), h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'controls-close', onclick: () => on.togglePanel(false) }, c.close)),
+    h(
+      'div',
+      { class: 'panel-body' },
+      h(
+        'div',
+        { class: 'controls' },
+        labeledSegment(c.preset.label, 'preset', (Object.keys(c.preset.names) as PresetId[]).map((id) => [id, c.preset.names[id]]), ctl.preset, (id) => on.preset(id)),
+        slider(c.controls.lines, 'lines', k.maxLines, LINES_RANGE, (v) => on.counts({ maxLines: v })),
+        slider(c.controls.stations, 'stations', k.maxStations, STATIONS_RANGE, (v) => on.counts({ maxStations: v })),
+        h(
+          'div',
+          { class: 'control-row' },
+          labeledSegment(c.controls.theme, 'theme', (['paper', 'night'] as MapTheme[]).map((t) => [t, c.controls.themes[t]]), ctl.theme, (t) => on.theme(t)),
+          labeledSegment(c.controls.aspect, 'aspect', (['auto', 'landscape', 'square'] as MapAspect[]).map((a) => [a, c.controls.aspects[a]]), ctl.aspect, (a) => on.aspect(a)),
+        ),
+      ),
+      h(
+        'button',
+        { type: 'button', class: 'expand-row', 'aria-expanded': String(ctl.advancedOpen), 'aria-controls': 'advanced-body', 'data-key': 'advanced', onclick: () => on.toggleAdvanced() },
+        icon('arrow', ctl.advancedOpen ? 'icon-open' : ''),
+        h('span', {}, c.advanced.title),
+      ),
+      ctl.advancedOpen && advancedSection(s, c, on),
+    ),
+  );
 }

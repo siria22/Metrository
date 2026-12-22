@@ -151,7 +151,7 @@ describe('screen state (M8, SYSTEM §4-9)', () => {
   it('turns thrown errors into failure codes', () => {
     expect(failureOf(new CollectError('rate-limit'), 'a/b')).toEqual({ code: 'rate-limit', repo: 'a/b' });
     expect(failureOf(new EmptyMapError('no-source'), ' a/b ')).toEqual({ code: 'no-source', repo: 'a/b' });
-    expect(failureOf(new EmptyMapError('all-excluded'), 'a/b').code).toBe('unknown');
+    expect(failureOf(new EmptyMapError('all-excluded'), 'a/b').code).toBe('all-excluded');
     expect(failureOf(new Error('boom'), 'not a repo')).toEqual({ code: 'unknown', repo: 'not a repo' });
   });
 

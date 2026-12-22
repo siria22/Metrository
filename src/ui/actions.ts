@@ -1,23 +1,39 @@
 // Screen actions (SYSTEM §4-9): each reads the state, calls a module and replaces the state with a transition
 // from state.ts. The DOM-free dependencies come in as arguments, so tests drive them with fakes.
 import type { LastCommit } from '../ir/types';
-import { drawMap } from '../pipeline/draw';
+import { drawMap, EmptyMapError } from '../pipeline/draw';
+import type { PresetId } from '../design/presets';
+import { admitTree, TreeCheckError } from '../pipeline/tree';
+import type { MapAspect } from '../render/render';
 import type { Engine } from '../pipeline/engine';
 import type { CollectOptions, RepoRef } from '../source/github';
 import type { Collection } from './collect';
 import {
   buildFailed,
   failureOf,
-  mapConfig,
   mapReady,
   openDialog,
   progressed,
   setLastCommit,
   setPng,
   startBuild,
-  viewOf,
   type AppState,
 } from './state';
+import {
+  controlsConfig,
+  controlsForBuild,
+  controlsOf,
+  countControls,
+  mapViewOf,
+  presetControls,
+  scopeOptions,
+  settled,
+  toggleCheck,
+  withControls,
+  type ControlsState,
+  type MapTheme,
+  type TreeCheck,
+} from './controls';
 
 export interface Store {
   get(): AppState;
@@ -40,14 +56,17 @@ export async function build(store: Store, deps: BuildDeps): Promise<unknown> {
   const { repoInput, token } = store.get();
   store.set(startBuild(store.get()));
   try {
+    const controls = controlsForBuild(controlsOf(store.get()));
     const collection = await deps.collect(repoInput, {
       token: token.trim() || undefined,
       onProgress: (p) => store.set(progressed(store.get(), p)),
+      ...scopeOptions(controls),
     });
     store.set(progressed(store.get(), { phase: 'draw' }));
     await deps.frame();
-    const draw = drawMap(deps.engine, collection.raw, mapConfig());
-    store.set(mapReady(store.get(), viewOf(collection, draw)));
+    const draw = drawMap(deps.engine, collection.raw, controlsConfig(controls, true));
+    const after = settled(controls, draw, draw.compression.applied ? draw.compression : null);
+    store.set(withControls(mapReady(store.get(), mapViewOf(collection, draw, after)), after));
     return null;
   } catch (e) {
     store.set(buildFailed(store.get(), failureOf(e, repoInput)));
@@ -79,6 +98,98 @@ export async function savePng(store: Store, save: () => Promise<void>): Promise<
     return null;
   } catch (e) {
     store.set(setPng(store.get(), 'error'));
+    return e;
+  }
+}
+
+// ---- S15: map controls (SC2) and advanced settings (SC3) ----
+// Every control redraws at once from the RawGraph in memory; none of them collects (IA rule 「조절」, AC2-1).
+// Only the scope toggles fetch, and only the paths not fetched before (SYSTEM §4-1).
+
+/**
+ * Draws the map again with `next`. A redraw never compresses (RC42). When the engine refuses (tree checks over
+ * the cap, every file excluded), the map and the controls stay and the reason shows. Returns what was thrown.
+ */
+export function redraw(store: Store, engine: Engine, next: ControlsState): unknown {
+  const s = store.get();
+  const view = s.view;
+  if (!view || s.busy) return null;
+  try {
+    const draw = drawMap(engine, view.collection.raw, controlsConfig(next, false), next.tree);
+    const after = settled(next, draw, next.compression);
+    store.set(withControls({ ...s, view: mapViewOf(view.collection, draw, after), failure: null }, after));
+    return null;
+  } catch (e) {
+    if (e instanceof TreeCheckError) store.set(withControls(s, { error: { kind: 'need', need: e.need } }));
+    else if (e instanceof EmptyMapError) store.set(withControls(s, { error: { kind: 'all-excluded' } }));
+    else store.set({ ...s, failure: failureOf(e, `${view.owner}/${view.name}`) });
+    return e;
+  }
+}
+
+export const choosePreset = (store: Store, engine: Engine, id: PresetId) => redraw(store, engine, presetControls(controlsOf(store.get()), id));
+
+export const setCounts = (store: Store, engine: Engine, patch: { maxLines?: number; maxStations?: number }) =>
+  redraw(store, engine, countControls(controlsOf(store.get()), patch));
+
+/** Theme and aspect keep the counts and the compression notice; the engine reruns only its render stage. */
+export const setLook = (store: Store, engine: Engine, patch: { theme?: MapTheme; aspect?: MapAspect }) =>
+  redraw(store, engine, { ...controlsOf(store.get()), ...patch });
+
+/**
+ * One tree check (PRD R8). The check is taken only when its stations fit the cap; otherwise the tree stays and
+ * the refusal names how many more stations it needs and how many are left (SYSTEM §4-3, OPEN FB5).
+ */
+export function checkTree(store: Store, engine: Engine, path: string, kind: TreeCheck): unknown {
+  const s = store.get();
+  const view = s.view;
+  if (!view || s.busy) return null;
+  const c = controlsOf(s);
+  const next = toggleCheck(c.tree, path, kind);
+  const admission = admitTree(engine, view.collection.raw, controlsConfig(c, false), c.tree, next);
+  if (!admission.accepted) {
+    const r = admission.resolution;
+    store.set(withControls(s, { error: { kind: 'over', path, extra: admission.need - r.need, remaining: r.remaining } }));
+    return null;
+  }
+  return redraw(store, engine, { ...c, tree: next });
+}
+
+export interface ScopeDeps {
+  engine: Engine;
+  /** Fetches only the new paths of the kept tree and rebuilds the graph (`fetchMoreRepository`). */
+  collectMore: (prev: Collection, opts: CollectOptions) => Promise<Collection>;
+}
+
+/**
+ * A scope toggle (테스트 파일 포함, 기본 제외): fetches the files it brings in, then redraws with the same counts and
+ * checks. The analysis count shows the progress meanwhile (SC3 불러오는 중). A failed fetch keeps the map and the
+ * toggles as they were and shows the error above the map.
+ */
+export async function toggleScope(store: Store, deps: ScopeDeps, patch: { includeTests?: boolean; defaultExcludes?: boolean }): Promise<unknown> {
+  const s = store.get();
+  const view = s.view;
+  if (!view || s.busy || controlsOf(s).scope) return null;
+  const before = controlsOf(s);
+  const next: ControlsState = { ...before, ...patch, error: null };
+  store.set(withControls(s, { ...patch, error: null, scope: { done: 0, total: 0 } }));
+  try {
+    const collection = await deps.collectMore(view.collection, {
+      token: store.get().token.trim() || undefined,
+      ...scopeOptions(next),
+      onProgress: (p) => {
+        if (p.phase === 'files') store.set(withControls(store.get(), { scope: { done: p.done, total: p.total } }));
+      },
+    });
+    const draw = drawMap(deps.engine, collection.raw, controlsConfig(next, false), next.tree);
+    const after = settled(next, draw, next.compression);
+    store.set(withControls({ ...store.get(), view: mapViewOf(collection, draw, after), failure: null }, after));
+    return null;
+  } catch (e) {
+    const back = withControls(store.get(), { includeTests: before.includeTests, defaultExcludes: before.defaultExcludes, scope: null });
+    if (e instanceof EmptyMapError) store.set(withControls(back, { error: { kind: 'all-excluded' } }));
+    else if (e instanceof TreeCheckError) store.set(withControls(back, { error: { kind: 'need', need: e.need } }));
+    else store.set({ ...back, failure: failureOf(e, `${view.owner}/${view.name}`) });
     return e;
   }
 }
