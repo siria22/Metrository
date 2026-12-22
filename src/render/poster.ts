@@ -29,6 +29,11 @@ export interface PosterIdentity {
   archetype: { primary: string | null };
   /** Type name as shown: "Hub City", "The Modular Hub", or "Unclassified". */
   combined: string;
+  /** Nearest and second type, formula A similarity (whole percent) and weak match (SYSTEM §1 IdentityResult, §4-5). */
+  nearest: string;
+  second: string;
+  similarity: number;
+  weak: boolean;
   urban: string;
   scale: string;
 }
@@ -62,6 +67,8 @@ const CELL_GAP = u(8);
 const CELL_W = (CONTENT_W - CELL_GAP) / 2;
 const CELL_H = u(55);
 const CELL_PAD = u(8);
+/** Smallest padding above and below the text of a cell that carries note lines (the Unclassified Type cell). */
+const CELL_TEXT_PAD = u(4);
 const PIC_W = u(48);
 const PIC_H = u(36);
 /** The QR box (quiet zone included) is the tail height square at the right edge; integers so modules land on whole units. */
@@ -131,16 +138,34 @@ function pushComplexityPicture(out: string[], ncs: number, x: number, y: number)
   out.push('</g>');
 }
 
-/** One Identity cell: rounded box, picture on the left, slot name over the value. */
-function pushCell(out: string[], t: MapTheme, x: number, y: number, slot: string, value: string, picture: (px: number, py: number) => void): void {
+/**
+ * One Identity cell: rounded box, picture on the left, slot name over the value, then any note lines in the slot
+ * style. Notes shrink the line boxes together until every line fits the cell; without notes the sizes are the frame's.
+ */
+function pushCell(
+  out: string[],
+  t: MapTheme,
+  x: number,
+  y: number,
+  slot: string,
+  value: string,
+  picture: (px: number, py: number) => void,
+  notes: string[] = [],
+): void {
   out.push(`<g class="cell">`);
   out.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(CELL_W)}" height="${f(CELL_H)}" rx="${f(u(6))}" fill="${t.city}"/>`);
   picture(x + CELL_PAD, y + (CELL_H - PIC_H) / 2);
   const textX = x + CELL_PAD + PIC_W + CELL_PAD;
   const textW = CELL_W - (textX - x) - CELL_PAD;
-  const top = y + (CELL_H - SMALL.line - VALUE.line) / 2;
-  pushText(out, 'slot', textX, baseline(top, SMALL), slot, fitSize(slot, SMALL.size, textW, false), t.muted, false);
-  pushText(out, 'value', textX, baseline(top + SMALL.line, VALUE), value, fitSize(value, VALUE.size, textW, true), t.ink, true);
+  const k = Math.min(1, (CELL_H - 2 * CELL_TEXT_PAD) / (SMALL.line + VALUE.line + notes.length * SMALL.line));
+  const smallStyle = { size: SMALL.size * k, line: SMALL.line * k };
+  const valueStyle = { size: VALUE.size * k, line: VALUE.line * k };
+  const top = y + (CELL_H - smallStyle.line - valueStyle.line - notes.length * smallStyle.line) / 2;
+  pushText(out, 'slot', textX, baseline(top, smallStyle), slot, fitSize(slot, smallStyle.size, textW, false), t.muted, false);
+  pushText(out, 'value', textX, baseline(top + smallStyle.line, valueStyle), value, fitSize(value, valueStyle.size, textW, true), t.ink, true);
+  notes.forEach((note, i) =>
+    pushText(out, 'note', textX, baseline(top + smallStyle.line + valueStyle.line + i * smallStyle.line, smallStyle), note, fitSize(note, smallStyle.size, textW, false), t.muted, false),
+  );
   out.push('</g>');
 }
 
@@ -190,8 +215,13 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const col2 = PAD + CELL_W + CELL_GAP;
   const row2 = IDENTITY_TOP + CELL_H + CELL_GAP;
   const typeValue = identity.archetype.primary === null ? imageCopy.unclassified : identity.combined;
+  // Unclassified still names the nearest type and its similarity, and on a weak match the next type (PRD AC4-1, SYSTEM §4-5).
+  const typeNotes =
+    identity.archetype.primary === null
+      ? [imageCopy.nearestType(identity.nearest, identity.similarity), ...(identity.weak ? [imageCopy.weakMatch(identity.second)] : [])]
+      : [];
   out.push(`<g class="identity">`);
-  pushCell(out, t, PAD, IDENTITY_TOP, imageCopy.slots.type, typeValue, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, y));
+  pushCell(out, t, PAD, IDENTITY_TOP, imageCopy.slots.type, typeValue, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, y), typeNotes);
   pushCell(out, t, col2, IDENTITY_TOP, imageCopy.slots.urban, identity.urban, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, y));
   pushCell(out, t, PAD, row2, imageCopy.slots.scale, identity.scale, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, y));
   pushCell(out, t, col2, row2, imageCopy.slots.complexity, imageCopy.complexityValue(input.ncs), (x, y) => pushComplexityPicture(out, input.ncs, x, y));

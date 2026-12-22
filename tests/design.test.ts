@@ -51,6 +51,8 @@ const SAMPLES: Record<string, unknown[][]> = {
   'report.ncsValue': [[63.4]],
   'report.cyclesValue': [[0, 0], [2, 5]],
   identity: [['Hub City', 'Single City', 'Town']],
+  nearestType: [['Modular Metropolis', 17], ['Grid City', 43.4]],
+  weakMatch: [['Loop Network']],
   lineName: [['src/pipeline', 0], ['src/pipeline', 2]],
   stats: [[201, 48, 7], [1, 1, 1]],
   lastCommit: [['2026-12-19']],
