@@ -65,7 +65,12 @@ const env: ViewEnv = {
   art,
 };
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+/** After the next paint; a background tab paints nothing, so a short timer stands in for the frame there. */
+const nextFrame = () =>
+  new Promise<void>((resolve) => {
+    const fallback = setTimeout(resolve, 100);
+    requestAnimationFrame(() => setTimeout(() => (clearTimeout(fallback), resolve()), 0));
+  });
 
 function report(error: unknown): void {
   // Collection errors are expected and shown on screen; only an unexpected one goes to the console.

@@ -16,7 +16,7 @@ const ARCHETYPE_KO: Record<string, string> = {
   'Linear Town': '한 줄로 길게 이어진 구조',
   'Loop Network': '되돌아오는 순환 경로가 많은 구조',
   'Grid City': '연결이 고르게 퍼진 구조',
-  'Modular Metropolis': '응집된 군집 여러 개로 나뉜 구조',
+  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조',
   'Branching City': '위에서 아래로 갈라지는 계층 구조',
 };
 const URBAN_KO: Record<string, string> = {
@@ -147,7 +147,7 @@ const ko = {
     complexity: '복잡도',
     unclassified: '미분류',
     nearest: (name: string, similarity: number) => `가장 가까운 유형 ${name}, 유사도 ${Math.round(similarity)}%`,
-    weak: (next: string) => `약한 일치입니다. 다음으로 가까운 유형은 ${next}입니다.`,
+    weak: (second: string) => `약한 일치입니다. 다음으로 가까운 유형은 ${second}입니다.`,
     typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조` : (ARCHETYPE_KO[primary] ?? '')),
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
@@ -268,7 +268,7 @@ const en: ScreenCopy = {
     complexity: 'Complexity',
     unclassified: 'Unclassified',
     nearest: (name, similarity) => `Nearest type ${name}, ${Math.round(similarity)}% similar`,
-    weak: (next) => `This is a weak match. The next nearest type is ${next}.`,
+    weak: (second) => `This is a weak match. The next nearest type is ${second}.`,
     typeGloss: (primary, secondary) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? '')),
     urbanGloss: (urban) => URBAN_EN[urban] ?? '',
     scaleGloss: (scale) => SCALE_EN[scale] ?? '',

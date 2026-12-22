@@ -3,7 +3,8 @@
 // (73:6163, 73:6539) and SC5 내려받기 73:9458 (73:9609, 73:9760) at desktop width. Text comes from screenCopy only.
 import { localeNames, screenCopy, type Locale, type ScreenCopy } from '../design/copy';
 import { pictureFor } from '../design/pictures';
-import { progressShare, resultCounts, typeMatch, type AppState, type DialogState, type MapView, type Progress } from './state';
+import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
+import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
 
 export interface Handlers {
@@ -169,7 +170,7 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
     const labels = [c.steps.repo, c.steps.tree, p.step === 3 ? c.status.files(p.done, p.total) : c.steps.files, c.steps.draw];
     notice = h(
       'div',
-      { class: 'notice notice-first', role: 'status' },
+      { class: 'notice-first', role: 'status' },
       h(
         'ol',
         { class: 'steps' },
@@ -178,8 +179,8 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       bar(p),
     );
   } else if (s.failure) {
-    notice = h('div', { class: 'notice notice-first' }, errorAlert(failureText(s, c, false)));
-  } else notice = h('div', { class: 'notice notice-first notice-empty', role: 'status' });
+    notice = h('div', { class: 'notice-first' }, errorAlert(failureText(s, c, false)));
+  } else notice = h('div', { class: 'notice-first notice-empty', role: 'status' });
 
   return h(
     'main',
@@ -249,35 +250,28 @@ function mapNode(view: MapView): SVGSVGElement {
   return svg;
 }
 
-function identityItem(name: string, value: string, glosses: string[], picture: string): HTMLElement {
-  const pic = h('div', { class: 'pic' });
-  pic.append(svgElement(picture));
-  return h(
-    'div',
-    { class: 'id-item' },
-    h('div', { class: 'pic-slot' }, pic),
-    h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, name), h('p', { class: 'id-value' }, value), ...glosses.filter(Boolean).map((g) => h('p', { class: 'id-gloss' }, g))),
-  );
-}
+const PICTURES: Record<CardSlot, (view: MapView, c: ScreenCopy) => string> = {
+  type: (v) => pictureSvg(pictureFor('type', v.identity.archetype.primary)),
+  urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
+  scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
+  complexity: (v, c) => complexitySvg(v.identity.ncs, c.identity.low, c.identity.high),
+};
 
-function identityCard(view: MapView, c: ScreenCopy): HTMLElement {
-  const id = view.draw.result.identity;
-  const primary = id.archetype.primary;
-  const typeGlosses: string[] = [];
-  if (primary) typeGlosses.push(c.identity.typeGloss(primary, id.archetype.secondary));
-  else {
-    const m = typeMatch(id);
-    typeGlosses.push(c.identity.nearest(m.nearest, m.similarity));
-    if (m.weak && m.next) typeGlosses.push(c.identity.weak(m.next));
-  }
+function identitySection(view: MapView, c: ScreenCopy): HTMLElement {
   return h(
     'section',
     { class: 'identity', 'aria-labelledby': 'identity-title' },
     h('h2', { id: 'identity-title' }, c.identity.title),
-    identityItem(c.identity.type, primary ? id.combined : c.identity.unclassified, typeGlosses, pictureSvg(pictureFor('type', primary))),
-    identityItem(c.identity.urban, id.urban, [c.identity.urbanGloss(id.urban)], pictureSvg(pictureFor('urban', id.urban))),
-    identityItem(c.identity.scale, id.scale, [c.identity.scaleGloss(id.scale)], pictureSvg(pictureFor('scale', id.scale))),
-    identityItem(c.identity.complexity, c.identity.complexityValue(view.ncs), [], complexitySvg(view.ncs, c.identity.low, c.identity.high)),
+    ...identityCard(view.identity, c).map((item) => {
+      const pic = h('div', { class: 'pic' });
+      pic.append(svgElement(PICTURES[item.slot](view, c)));
+      return h(
+        'div',
+        { class: 'id-item', 'data-slot': item.slot },
+        h('div', { class: 'pic-slot' }, pic),
+        h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, g))),
+      );
+    }),
   );
 }
 
@@ -311,7 +305,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
           h('button', { type: 'button', class: 'btn btn-primary', 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
         ),
       ),
-      identityCard(view, c),
+      identitySection(view, c),
     ),
   );
 }

@@ -3,12 +3,10 @@
 // The token lives only in `AppState.token`: never in the address, storage, cookies, exported files or logs (R4).
 // Later steps (S15 controls, S16 growth, S17 dialog, S18 language and guide) add their fields here.
 import type { Locale } from '../design/copy';
-import type { RepositoryIdentity } from '../identity';
-import { UNCLASSIFIED_DISTANCE } from '../identity/prototypes';
+import { identityResult, type IdentityResult } from '../identity';
 import { withConfig, type MetroConfig } from '../ir/config';
 import type { LastCommit } from '../ir/types';
 import { EmptyMapError, type MapDraw } from '../pipeline/draw';
-import { complexityReport } from '../pipeline/metrics';
 import type { ArtInput, ArtOptions } from '../render/poster';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
@@ -39,8 +37,8 @@ export interface MapView {
   isPrivate: boolean;
   collection: Collection;
   draw: MapDraw;
-  /** Network complexity score 0-100 (SYSTEM §1 IdentityResult.ncs). */
-  ncs: number;
+  /** What the Identity card shows: type, nearest type and similarity, city, scale, complexity (SYSTEM §1 IdentityResult). */
+  identity: IdentityResult;
 }
 
 export type PngState = 'idle' | 'busy' | 'error';
@@ -168,7 +166,7 @@ export function viewOf(collection: Collection, draw: MapDraw): MapView {
     isPrivate: collection.repo.isPrivate,
     collection,
     draw,
-    ncs: complexityReport(draw.result).representation.ncs,
+    identity: identityResult(draw.result),
   };
 }
 
@@ -200,7 +198,7 @@ export function fileBase(view: MapView): string {
 /** What the renderer needs for the dialog preview and the downloads. */
 export function artInput(view: MapView): ArtInput {
   const r = view.draw.result;
-  return { layout: r.layout, report: r.reduced.report, identity: r.identity, ncs: view.ncs };
+  return { layout: r.layout, report: r.reduced.report, identity: view.identity, ncs: view.identity.ncs };
 }
 
 /** Download settings: poster on, paper theme (OPEN D22), auto aspect, the share link and the last commit date. */
@@ -214,28 +212,6 @@ export function progressShare(p: Progress): number {
   if (p.step === 2) return 0.1;
   if (p.step === 3) return 0.1 + 0.8 * (p.total > 0 ? Math.min(1, p.done / p.total) : 0);
   return 0.95;
-}
-
-/** Similarity is under this, in percent: a weak match (SYSTEM §4-5, OPEN YT-4). */
-export const WEAK_MATCH = 30;
-
-export interface TypeMatch {
-  nearest: string;
-  /** 0-100. */
-  similarity: number;
-  weak: boolean;
-  /** The second nearest type, shown with a weak match. */
-  next: string | null;
-}
-
-/**
- * Nearest type and similarity, max(0, 100 × (1 − d / (2 × 48.3))) (SYSTEM §4-5). S13 moves this into M4
- * as IdentityResult.similarity; the screen then reads it from there.
- */
-export function typeMatch(identity: Pick<RepositoryIdentity, 'archetype'>): TypeMatch {
-  const [first, second] = identity.archetype.distances;
-  const similarity = Math.max(0, 100 * (1 - first.distance / (2 * UNCLASSIFIED_DISTANCE)));
-  return { nearest: first.archetype, similarity, weak: similarity < WEAK_MATCH, next: second?.archetype ?? null };
 }
 
 /** Counts of the result line under the map. */

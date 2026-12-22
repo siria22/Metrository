@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { UNCLASSIFIED_DISTANCE } from '../src/identity/prototypes';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap, EmptyMapError } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
 import { renderArt } from '../src/render/poster';
 import { CollectError, type CollectedSources, type CollectOptions, type CollectStats } from '../src/source/github';
+import { screenCopy } from '../src/design/copy';
+import type { IdentityResult } from '../src/identity';
 import { build, openDownload, savePng, type Store } from '../src/ui/actions';
+import { identityCard } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
 import {
   artInput,
@@ -23,7 +25,6 @@ import {
   setToken,
   shareLink,
   sharedRepo,
-  typeMatch,
   viewOf,
   type AppState,
   type MapView,
@@ -167,18 +168,6 @@ describe('screen state (M8, SYSTEM §4-9)', () => {
     expect(share(3, 201, 201)).toBeLessThan(share(4));
     expect(share(3, 5, 0)).toBe(share(2));
   });
-
-  it('computes similarity from the nearest distance and flags a weak match under 30% (SYSTEM §4-5)', () => {
-    const at = (d: number) => typeMatch({ archetype: { primary: null, secondary: null, distances: [{ archetype: 'Loop Network', distance: d }, { archetype: 'Hub City', distance: d + 1 }] } });
-    expect(at(0).similarity).toBe(100);
-    expect(at(UNCLASSIFIED_DISTANCE).similarity).toBeCloseTo(50, 6);
-    expect(at(3 * UNCLASSIFIED_DISTANCE).similarity).toBe(0);
-    expect(at(2 * UNCLASSIFIED_DISTANCE * 0.71).similarity).toBeCloseTo(29, 6);
-    expect(at(2 * UNCLASSIFIED_DISTANCE * 0.71).weak).toBe(true);
-    expect(at(2 * UNCLASSIFIED_DISTANCE * 0.69).similarity).toBeCloseTo(31, 6);
-    expect(at(2 * UNCLASSIFIED_DISTANCE * 0.69).weak).toBe(false);
-    expect(at(2 * UNCLASSIFIED_DISTANCE * 0.71).next).toBe('Hub City');
-  });
 });
 
 describe('download dialog state (SC5, R23, R30)', () => {
@@ -250,5 +239,51 @@ describe('download dialog state (SC5, R23, R30)', () => {
     expect(err).toBeInstanceOf(Error);
     expect(failing.get().dialog?.png).toBe('error');
     expect(setPoster(failing.get(), false).dialog?.png).toBe('idle');
+  });
+});
+
+describe('SC2 Identity card (IA SC2.7, AC4-1 screen part, OPEN W6)', () => {
+  const base = kyView.identity;
+  const unclassified = (similarity: number, weak: boolean): IdentityResult => ({
+    ...base,
+    archetype: { primary: null, secondary: null, distances: base.archetype.distances },
+    combined: 'Unclassified',
+    nearest: 'Modular Metropolis',
+    second: 'Loop Network',
+    similarity,
+    weak,
+    urban: 'Single City',
+    scale: 'Town',
+    ncs: 63.4,
+  });
+
+  it('shows the frame texts for an unclassified, weak repository', () => {
+    const card = identityCard(unclassified(17, true), screenCopy.ko);
+    expect(card.map((i) => [i.name, i.value, ...i.glosses])).toEqual([
+      ['유형', '미분류', '가장 가까운 유형 Modular Metropolis, 유사도 17%', '약한 일치입니다. 다음으로 가까운 유형은 Loop Network입니다.'],
+      ['도시 구성', 'Single City', '중심 구조가 하나인 도시'],
+      ['규모', 'Town', '파일 300개 미만'],
+      ['복잡도', '63/100'],
+    ]);
+  });
+
+  it('leaves the next type out when the match is not weak', () => {
+    const [type] = identityCard(unclassified(42, false), screenCopy.ko);
+    expect(type.glosses).toEqual(['가장 가까운 유형 Modular Metropolis, 유사도 42%']);
+  });
+
+  it('shows a classified type by name with its gloss, no similarity', () => {
+    const id: IdentityResult = { ...base, archetype: { ...base.archetype, primary: 'Hub City', secondary: null }, combined: 'Hub City' };
+    const [type] = identityCard(id, screenCopy.ko);
+    expect([type.value, ...type.glosses]).toEqual(['Hub City', '허브 하나에 연결이 몰린 구조']);
+  });
+
+  it('reads the card from the M4 result of the drawn map', () => {
+    const [type, urban, scale, complexity] = identityCard(kyView.identity, screenCopy.en);
+    const id = kyView.draw.result.identity;
+    expect(type.value).toBe(id.archetype.primary ? id.combined : 'Unclassified');
+    if (!id.archetype.primary) expect(type.glosses[0]).toBe(`Nearest type ${id.nearest}, ${id.similarity}% similar`);
+    expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
+    expect(complexity.value).toBe(`${Math.round(kyView.identity.ncs)}/100`);
   });
 });
