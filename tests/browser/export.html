@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>M7 export browser check</title>
+  </head>
+  <body>
+    <pre id="result">pending</pre>
+    <script>
+      addEventListener('error', (e) => fetch('/__export_result', { method: 'POST', body: JSON.stringify([{ name: 'page', ok: false, error: String(e.message) }]) }));
+    </script>
+    <script type="module">
+      import { pngBlob, svgBlob } from '/src/export/index.ts';
+
+      const svgOf = (w, h) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="system-ui, sans-serif">` +
+        `<rect width="${w}" height="${h}" fill="#F7F4EC"/>` +
+        `<path d="M40 ${h / 2} L${w - 40} ${h / 2}" stroke="#E3242B" stroke-width="12"/>` +
+        `<circle cx="${w / 2}" cy="${h / 2}" r="20" fill="#fff" stroke="#1D1D1F" stroke-width="5"/>` +
+        `<text x="40" y="60" font-size="32">owner/repo</text></svg>`;
+
+      // PNG width and height from the IHDR chunk (bytes 16..23, big-endian).
+      const pngSize = async (blob) => {
+        const b = new DataView(await blob.arrayBuffer());
+        const sig = [137, 80, 78, 71].every((v, i) => b.getUint8(i) === v);
+        return { sig, width: b.getUint32(16), height: b.getUint32(20) };
+      };
+
+      // The pixel at the centre of the artwork should be the station fill, i.e. the SVG really was drawn.
+      const centrePixel = async (blob) => {
+        const bmp = await createImageBitmap(blob);
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const ctx = c.getContext('2d');
+        ctx.drawImage(bmp, 0, 0);
+        return Array.from(ctx.getImageData(Math.floor(bmp.width / 2), Math.floor(bmp.height / 2), 1, 1).data);
+      };
+
+      const run = async (name, svg, opts) => {
+        try {
+          const blob = await pngBlob(svg, opts);
+          return { name, ok: true, type: blob.type, bytes: blob.size, ...(await pngSize(blob)), centre: await centrePixel(blob) };
+        } catch (e) {
+          return { name, ok: false, error: String(e && e.name) + ': ' + String(e && e.message) };
+        }
+      };
+
+      const out = [];
+      out.push(await run('poster', svgOf(1200, 1800), { poster: true }));
+      out.push(await run('landscape', svgOf(1200, 800), { poster: false }));
+      out.push(await run('square', svgOf(900, 900), { poster: false }));
+      const svg = svgOf(1200, 1800);
+      out.push({ name: 'svg', ok: (await svgBlob(svg).text()) === svg });
+      document.getElementById('result').textContent = JSON.stringify(out);
+      await fetch('/__export_result', { method: 'POST', body: JSON.stringify(out) });
+    </script>
+  </body>
+</html>
