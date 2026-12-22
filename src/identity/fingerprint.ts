@@ -1,5 +1,5 @@
 // Repository Fingerprint (input doc §26): eight traits on a 0-100 scale, from the clean graph.
-import type { StructuralMetrics } from '../analyze/metrics';
+import type { StructuralMetrics } from '../pipeline/metrics';
 import { bridgeCount, directedAdjacency, scc, undirectedAdjacency } from '../graph/algorithms';
 
 export const TRAITS = ['scale', 'connectivity', 'centralization', 'modularity', 'cyclicity', 'independence', 'hierarchy', 'uniformity'] as const;

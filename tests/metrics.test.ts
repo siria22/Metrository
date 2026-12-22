@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { complexityReport, ncs, structuralMetrics } from '../src/analyze/metrics';
+import { complexityReport, ncs, structuralMetrics } from '../src/pipeline/metrics';
 import { withConfig } from '../src/ir/config';
 import { generate } from '../src/pipeline/generate';
 import { synthetic } from '../src/synthetic/graphs';

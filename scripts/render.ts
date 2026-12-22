@@ -1,6 +1,6 @@
 // Usage: npx vite-node scripts/render.ts <owner/repo | synthetic:kind:n | graph.json> <out.svg> [maxLines] [maxStations] [--save-graph path.json]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fetchRepository } from '../src/analyze/github';
+import { fetchRepository } from '../src/ui/collect';
 import { withConfig } from '../src/ir/config';
 import { parseRawGraph, serializeRawGraph, validateRawGraph } from '../src/ir/graph-io';
 import type { RawGraph } from '../src/ir/types';

@@ -1,10 +1,11 @@
 import './style.css';
-import { CollectError, fetchRepository, type CollectStats } from '../analyze/github';
-import { copy, formatNumber } from '../copy';
+import { copy, formatNumber } from '../design/copy';
 import { withConfig, type MetroConfig } from '../ir/config';
 import type { RawGraph } from '../ir/types';
-import { complexityReport } from '../analyze/metrics';
 import { createEngine } from '../pipeline/engine';
+import { complexityReport } from '../pipeline/metrics';
+import { CollectError, type CollectStats } from '../source/github';
+import { fetchRepository } from './collect';
 import type { MetroResult } from '../pipeline/generate';
 import { SelectionError } from '../pipeline/select';
 import { synthetic } from '../synthetic/graphs';

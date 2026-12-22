@@ -1,8 +1,8 @@
-import { copy } from '../copy';
+import { copy } from '../design/copy';
 import type { RenderConfig } from '../ir/config';
 import type { RepositoryIdentity } from '../identity';
 import type { MetroLayout, Point, ReductionReport } from '../ir/types';
-import { LABEL_FONT, textWidth } from './layout';
+import { LABEL_FONT, textWidth } from '../pipeline/layout';
 
 export const LINE_COLORS = [
   '#E3242B',
