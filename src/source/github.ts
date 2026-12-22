@@ -163,6 +163,8 @@ function failure(res: Response, url: string, token: string | undefined): Collect
     // With a token and quota left, 403 means the token may not open this repository
     // (an organization can refuse fine-grained tokens, RISKS K2).
     if (!limited && token) return new CollectError('bad-token', url);
+    // Without a token a 403 stays rate-limit even with neither header: GitHub's secondary rate limit can answer
+    // that way ("otherwise, wait for at least one minute"), and SYSTEM §3-1 maps 403 to rate-limit.
     return new CollectError('rate-limit', url, resetAt(res));
   }
   if (s === 404 || s === 451) return new CollectError('not-found-or-private', url);
