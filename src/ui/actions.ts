@@ -114,7 +114,8 @@ export async function savePng(store: Store, save: () => Promise<void>): Promise<
 export function redraw(store: Store, engine: Engine, next: ControlsState): unknown {
   const s = store.get();
   const view = s.view;
-  if (!view || s.busy) return null;
+  // While a scope toggle fetches, the map is about to change under the controls: they wait (see toggleScope).
+  if (!view || s.busy || controlsOf(s).scope) return null;
   try {
     const draw = drawMap(engine, view.collection.raw, controlsConfig(next, false), next.tree);
     const after = settled(next, draw, next.compression);
@@ -144,7 +145,7 @@ export const setLook = (store: Store, engine: Engine, patch: { theme?: MapTheme;
 export function checkTree(store: Store, engine: Engine, path: string, kind: TreeCheck): unknown {
   const s = store.get();
   const view = s.view;
-  if (!view || s.busy) return null;
+  if (!view || s.busy || controlsOf(s).scope) return null;
   const c = controlsOf(s);
   const next = toggleCheck(c.tree, path, kind);
   const admission = admitTree(engine, view.collection.raw, controlsConfig(c, false), c.tree, next);
@@ -172,21 +173,26 @@ export async function toggleScope(store: Store, deps: ScopeDeps, patch: { includ
   const view = s.view;
   if (!view || s.busy || controlsOf(s).scope) return null;
   const before = controlsOf(s);
-  const next: ControlsState = { ...before, ...patch, error: null };
   store.set(withControls(s, { ...patch, error: null, scope: { done: 0, total: 0 } }));
+  // A new build started meanwhile (busy, or a different map): this fetch is for the old map and is dropped.
+  const stale = () => store.get().busy || store.get().view !== view;
   try {
     const collection = await deps.collectMore(view.collection, {
       token: store.get().token.trim() || undefined,
-      ...scopeOptions(next),
+      ...scopeOptions({ ...before, ...patch }),
       onProgress: (p) => {
-        if (p.phase === 'files') store.set(withControls(store.get(), { scope: { done: p.done, total: p.total } }));
+        if (p.phase === 'files' && !stale()) store.set(withControls(store.get(), { scope: { done: p.done, total: p.total } }));
       },
     });
+    if (stale()) return null;
+    // Panel and tree folding may have moved during the fetch; counts and checks could not (redraw waits).
+    const next: ControlsState = { ...controlsOf(store.get()), ...patch, error: null };
     const draw = drawMap(deps.engine, collection.raw, controlsConfig(next, false), next.tree);
     const after = settled(next, draw, next.compression);
     store.set(withControls({ ...store.get(), view: mapViewOf(collection, draw, after), failure: null }, after));
     return null;
   } catch (e) {
+    if (stale()) return e;
     const back = withControls(store.get(), { includeTests: before.includeTests, defaultExcludes: before.defaultExcludes, scope: null });
     if (e instanceof EmptyMapError) store.set(withControls(back, { error: { kind: 'all-excluded' } }));
     else if (e instanceof TreeCheckError) store.set(withControls(back, { error: { kind: 'need', need: e.need } }));

@@ -305,6 +305,31 @@ describe('SC3 analysis scope toggles (AC2-3, PRD R9)', () => {
   });
 });
 
+describe('a scope fetch in flight (code review)', () => {
+  function deferred() {
+    let release: (c: Collection) => void = () => {};
+    const promise = new Promise<Collection>((r) => (release = r));
+    return { promise, release };
+  }
+
+  it('controls wait while it runs, and a new build drops it when it lands', async () => {
+    const { store, engine } = await mapOf('sindresorhus/ky');
+    const d = deferred();
+    const pending = toggleScope(store, { engine, collectMore: () => d.promise }, { includeTests: true });
+    expect(controlsOf(store.get()).scope).not.toBeNull();
+    const view = store.get().view;
+    choosePreset(store, engine, 'simple');
+    expect(controlsOf(store.get()).preset).toBe('detailed');
+    expect(store.get().view).toBe(view);
+    await build(store, { collect: fixed(collectionOf(loadFixture('honojs/hono'))), engine, frame: async () => {} });
+    const hono = store.get().view;
+    expect(hono?.name).toBe('hono');
+    d.release(collectionOf(loadFixture('sindresorhus/ky')));
+    await pending;
+    expect(store.get().view).toBe(hono);
+  });
+});
+
 describe('error causes (PRD R3, OPEN W4, RC91)', () => {
   it('a zero-station map names its cause', () => {
     expect(failureOf(new EmptyMapError('all-excluded'), 'a/b')).toEqual({ code: 'all-excluded', repo: 'a/b' });
