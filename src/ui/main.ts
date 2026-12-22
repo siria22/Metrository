@@ -4,8 +4,9 @@ import { downloadPng, downloadSvg } from '../export';
 import { createEngine } from '../pipeline/engine';
 import { renderArt } from '../render/poster';
 import { createLastCommitReader } from '../source/github';
-import { build, copyLink, openDownload, savePng, type Store } from './actions';
-import { fetchRepository } from './collect';
+import { build, checkTree, choosePreset, copyLink, openDownload, savePng, setCounts, setLook, toggleScope, type Store } from './actions';
+import { fetchMoreRepository, fetchRepository } from './collect';
+import { controlsOf, toggleFolder, withControls } from './controls';
 import {
   artInput,
   artOptions,
@@ -25,7 +26,7 @@ import {
   type DialogState,
   type MapView,
 } from './state';
-import { render, type Handlers, type ViewEnv } from './view';
+import { render, type ControlHandlers, type Handlers, type ViewEnv } from './view';
 import { buildGrowthSeries } from '../growth';
 import { openGrowth } from './actions';
 import { closeGrowth, growthOpen, setGrowthIndex } from './state';
@@ -81,7 +82,22 @@ function report(error: unknown): void {
   if (error && state.failure?.code === 'unknown') console.error(error);
 }
 
+/** S15: the right panel. Every change redraws from memory; only the scope toggles fetch (IA rule 「조절」). */
+const controlOn: ControlHandlers = {
+  preset: (id) => void report(choosePreset(store, engine, id)),
+  counts: (patch) => void report(setCounts(store, engine, patch)),
+  theme: (theme) => void report(setLook(store, engine, { theme })),
+  aspect: (aspect) => void report(setLook(store, engine, { aspect })),
+  togglePanel: (open) => store.set(withControls(state, { panelOpen: open })),
+  toggleAdvanced: () => store.set(withControls(state, { advancedOpen: !controlsOf(state).advancedOpen })),
+  scope: (patch) => void toggleScope(store, { engine, collectMore: fetchMoreRepository }, patch).then(report),
+  treeCheck: (path, kind) => void report(checkTree(store, engine, path, kind)),
+  treeFolder: (path) => store.set(withControls(state, toggleFolder(controlsOf(state), path))),
+  treeQuery: (query) => store.set(withControls(state, { treeQuery: query })),
+};
+
 const on: Handlers = {
+  ...controlOn,
   ...growthOn(),
   build: () => void build(store, { collect: fetchRepository, engine, frame: nextFrame }).then(report),
   home: () => store.set(goFirst(state)),

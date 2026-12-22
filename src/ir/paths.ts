@@ -62,7 +62,16 @@ export function isGeneratedPath(path: string): boolean {
 export function isTestPath(path: string): boolean {
   const segs = segments(path);
   if (segs.slice(0, -1).some((s) => TEST_SEGMENTS.includes(s) || TEST_DIR.test(s))) return true;
-  return /\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$/.test(segs[segs.length - 1]);
+  const name = segs[segs.length - 1];
+  return /\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$/.test(name) || isLanguageTestName(name);
+}
+
+/**
+ * Test file names of the other analysed languages (OPEN W5): Python `test_*.py` and `*_test.py`, Java and
+ * Kotlin `*Test.*` and `*Tests.*`. Rust keeps its tests in `tests/`, which the folder rule already covers.
+ */
+function isLanguageTestName(name: string): boolean {
+  return /^test_.+\.py$/.test(name) || /.+_test\.py$/.test(name) || /Tests?\.(java|kt|kts)$/.test(name);
 }
 
 /** Files worth downloading: JS/TS sources outside build output. Tests stay in so the user can toggle them later. */

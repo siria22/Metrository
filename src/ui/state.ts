@@ -10,6 +10,7 @@ import { EmptyMapError, type MapDraw } from '../pipeline/draw';
 import type { ArtInput, ArtOptions } from '../render/poster';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
+import type { ControlsState } from './controls';
 import { SNAPSHOT_CAP, type GrowthMode, type GrowthSeries, type Snapshot } from '../growth';
 
 /** SC1 first screen or SC2 map screen. The download dialog (SC5) opens over SC2. */
@@ -27,7 +28,7 @@ export interface Progress {
 
 /** Why a build failed. `repo` is what the user asked for, as `owner/repo` when it parses. */
 export interface Failure {
-  code: CollectErrorCode | 'unknown';
+  code: CollectErrorCode | 'all-excluded' | 'unknown';
   repo: string;
 }
 
@@ -71,6 +72,8 @@ export interface AppState extends GrowthSlice {
   /** The last map drawn; a failed build keeps it (AC1-1). */
   view: MapView | null;
   dialog: DialogState | null;
+  /** S15: SC2 map controls and SC3 advanced settings; absent means the initial ones (`controlsOf`). */
+  controls?: ControlsState;
 }
 
 /** First screen language: the browser's, Korean for any `ko*` and English otherwise (SYSTEM §4-9, OPEN YT-7). */
@@ -176,12 +179,12 @@ export function viewOf(collection: Collection, draw: MapDraw): MapView {
   };
 }
 
-/** Why a build failed, from what it threw. A zero-station map is `no-source` until S15 tells the causes apart. */
+/** Why a build failed, from what it threw. A zero-station map names its cause: no source file, or every file excluded. */
 export function failureOf(error: unknown, input: string): Failure {
   const ref = parseRepoInput(input);
   const repo = ref ? `${ref.owner}/${ref.repo}` : input.trim();
   if (error instanceof CollectError) return { code: error.code, repo };
-  if (error instanceof EmptyMapError) return { code: error.code === 'no-source' ? 'no-source' : 'unknown', repo };
+  if (error instanceof EmptyMapError) return { code: error.code, repo };
   return { code: 'unknown', repo };
 }
 
@@ -405,10 +408,10 @@ export const DEFAULT_ART: ArtChoice = Object.freeze({ theme: 'paper', aspect: 'a
 
 /**
  * Theme and aspect the dialog starts from: the map controls' values (IA rule 「내려받기 창」: map-only uses the
- * chosen aspect). The controls panel is S15's; until it lands on this branch, the defaults.
+ * chosen aspect). Theme and aspect come from the map controls (S15, IA SC2.12, SC2.13); before any, the defaults.
  */
-export function chosenArt(_s: AppState): ArtChoice {
-  return { ...DEFAULT_ART };
+export function chosenArt(s: AppState): ArtChoice {
+  return s.controls ? { theme: s.controls.theme, aspect: s.controls.aspect } : { ...DEFAULT_ART };
 }
 
 export const setCopy = (s: AppState, copy: CopyState): AppState => withDialog(s, { copy });
