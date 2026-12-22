@@ -3,7 +3,7 @@
  * Not collected by the fast suite (`tests/**\/*.test.ts`).
  *
  * Run: npx vite-node tests/browser/export.slow.ts
- * Browser: CHROME_PATH, else Chrome or Edge at the usual Windows, macOS or Linux location.
+ * Browser: CHROME_PATH, else Chrome or Edge at the usual Windows, macOS or Linux location. Random port, never 5173.
  *
  * Checks: poster PNG is 2400x3600; map-only PNG is twice the SVG size (aspect = chosen map
  * aspect); the canvas is not tainted, so `toBlob` yields a PNG; the SVG blob is the string as is.
@@ -12,7 +12,31 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer as netServer } from 'node:net';
 import { createServer } from 'vite';
+
+/** Vite's default port, held by another project's dev server. Never used here. */
+const VITE_DEFAULT_PORT = 5173;
+
+/** One port picked by the OS. */
+function osPort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const s = netServer();
+    s.once('error', fail);
+    s.listen(0, '127.0.0.1', () => {
+      const a = s.address();
+      s.close(() => (a && typeof a === 'object' ? done(a.port) : fail(new Error('no port'))));
+    });
+  });
+}
+
+/** A free port picked by the OS, never 5173. Vite reads port 0 as its default 5173, so port 0 is not passed to it. */
+async function freePort(): Promise<number> {
+  for (;;) {
+    const port = await osPort();
+    if (port !== VITE_DEFAULT_PORT) return port;
+  }
+}
 
 const CANDIDATES = [
   process.env.CHROME_PATH,
@@ -58,7 +82,7 @@ async function main(): Promise<number> {
   const server = await createServer({
     root: process.cwd(),
     logLevel: 'error',
-    server: { port: 0, host: '127.0.0.1' },
+    server: { port: await freePort(), strictPort: true, host: '127.0.0.1' },
     plugins: [
       {
         name: 'export-result',
@@ -79,6 +103,7 @@ async function main(): Promise<number> {
   try {
     const addr = server.httpServer?.address();
     if (!addr || typeof addr === 'string') throw new Error('no server address');
+    if (addr.port === VITE_DEFAULT_PORT) throw new Error('export.slow: refused port 5173');
     const rows: Row[] = JSON.parse(await runPage(browser, `http://127.0.0.1:${addr.port}/tests/browser/export.html`, result));
     const by = new Map(rows.map((r) => [r.name, r]));
     const expect: [string, number, number][] = [

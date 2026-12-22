@@ -5,13 +5,37 @@
  *
  * Run: npx vite-node tests/browser/controls.slow.ts
  * Screenshots: SHOTS=<folder> npx vite-node tests/browser/controls.slow.ts  (sc2, sc3, empty and refused states, 1440 wide)
- * Browser: CHROME_PATH, else Chrome or Edge at the usual location.
+ * Browser: CHROME_PATH, else Chrome or Edge at the usual location. Random port, never 5173.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createServer as netServer } from 'node:net';
 import { createServer } from 'vite';
+
+/** Vite's default port, held by another project's dev server. Never used here. */
+const VITE_DEFAULT_PORT = 5173;
+
+/** One port picked by the OS. */
+function osPort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const s = netServer();
+    s.once('error', fail);
+    s.listen(0, '127.0.0.1', () => {
+      const a = s.address();
+      s.close(() => (a && typeof a === 'object' ? done(a.port) : fail(new Error('no port'))));
+    });
+  });
+}
+
+/** A free port picked by the OS, never 5173. Vite reads port 0 as its default 5173, so port 0 is not passed to it. */
+async function freePort(): Promise<number> {
+  for (;;) {
+    const port = await osPort();
+    if (port !== VITE_DEFAULT_PORT) return port;
+  }
+}
 
 const CANDIDATES = [
   process.env.CHROME_PATH,
@@ -57,7 +81,7 @@ async function main(): Promise<number> {
   const server = await createServer({
     root: process.cwd(),
     logLevel: 'error',
-    server: { port: 0, host: '127.0.0.1' },
+    server: { port: await freePort(), strictPort: true, host: '127.0.0.1' },
     plugins: [
       {
         name: 'controls-result',
@@ -75,6 +99,7 @@ async function main(): Promise<number> {
   try {
     const addr = server.httpServer?.address();
     if (!addr || typeof addr === 'string') throw new Error('no server address');
+    if (addr.port === VITE_DEFAULT_PORT) throw new Error('controls.slow: refused port 5173');
     const page = `http://127.0.0.1:${addr.port}/tests/browser/controls.html?repo=o/fixture`;
     const shots = process.env.SHOTS;
     if (shots) {
