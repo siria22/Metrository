@@ -259,6 +259,9 @@ export const imageCopy = {
   /** Names of the four Identity slots on the poster. */
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
   unclassified: 'Unclassified',
+  /** Note lines under Unclassified in the Type cell (PRD AC4-1): the nearest type and its similarity, then on a weak match the next type. */
+  nearestType: (type: string, similarity: number) => `Nearest ${type}, ${Math.round(similarity)}%`,
+  weakMatch: (second: string) => `Weak match, next ${second}`,
   complexityValue: (score: number) => `${Math.round(score)}/100`,
   /** Ends of the Complexity bar in its picture. */
   complexityScale: { low: '0', high: '100' },

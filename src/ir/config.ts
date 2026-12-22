@@ -1,3 +1,4 @@
+import { DEFAULT_METROPOLITAN, WEAK_SIMILARITY, type MetropolitanThresholds } from '../identity/archetypes';
 import { UNCLASSIFIED_DISTANCE } from '../identity/prototypes';
 
 export interface PreprocessConfig {
@@ -85,6 +86,10 @@ export interface IdentityConfig {
   secondaryRatio: number;
   /** Farther than this from every prototype means Unclassified (calibrated). */
   unclassifiedDistance: number;
+  /** Similarity (0-100) below which the nearest type is a weak match (OPEN YT-4). */
+  weakSimilarity: number;
+  /** Metropolitan Area thresholds of one city (v1-metro-poc MC2, OPEN W2). */
+  metropolitan: MetropolitanThresholds;
 }
 
 /**
@@ -142,7 +147,7 @@ export const DEFAULT_CONFIG: MetroConfig = {
   network: { maxLinesPerStation: 4 },
   layout: { strategy: 'auto', cell: 44, targetEdgeCells: 2, forceIterations: 350, optimizePasses: 8, seed: 11 },
   render: { theme: 'paper', showLabels: true, showLegend: true },
-  identity: { weights: {}, secondaryRatio: 1.2, unclassifiedDistance: UNCLASSIFIED_DISTANCE },
+  identity: { weights: {}, secondaryRatio: 1.2, unclassifiedDistance: UNCLASSIFIED_DISTANCE, weakSimilarity: WEAK_SIMILARITY, metropolitan: { ...DEFAULT_METROPOLITAN } },
   compression: { auto: true, threshold: 60, ratio: 0.6 },
 };
 
