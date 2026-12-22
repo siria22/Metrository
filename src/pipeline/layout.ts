@@ -81,6 +81,11 @@ interface CoreLayout {
   routes: Point[][];
 }
 
+/** Local-search cost of one grid cell of transfer passage beyond the shortest one (R14: short passages). */
+const PASSAGE_WEIGHT = 4;
+/** Force-model pull of a transfer passage relative to a line segment; v1 pulled 2, too weak to keep passage ends side by side. */
+const PASSAGE_PULL = 4;
+
 /** Grid layout of one city (or the whole map): force model, snapping, local search, final routes. */
 function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement, warm?: ReadonlyMap<StationId, Point>): CoreLayout {
   const ids = net.stations.map((s) => s.id);
@@ -134,7 +139,8 @@ function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement, 
       const dy = q.y - p.y;
       const len = Math.max(Math.abs(dx), Math.abs(dy));
       c += isOcti(dx, dy) ? 0 : 3;
-      c += Math.max(0, len - (e.transfer ? 1 : T)) * 0.9;
+      // A transfer passage pays for every cell past the neighbouring one, diagonal steps at sqrt 2 (R14).
+      c += e.transfer ? (Math.SQRT2 * Math.min(Math.abs(dx), Math.abs(dy)) + Math.abs(Math.abs(dx) - Math.abs(dy)) - 1) * PASSAGE_WEIGHT : Math.max(0, len - T) * 0.9;
       const r = routes[ei];
       for (const cell of cellsOn(r)) if (occupied.has(key(cell))) c += 15;
       c += 2.5 * routeCrossings(r, routes.filter((_, j) => j !== ei && !shares(gedges[j], e)));
@@ -161,14 +167,21 @@ function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement, 
   };
 
   const order = [...Array(n).keys()].sort((a, b) => cmp(ids[a], ids[b]));
+  // A transfer end may also jump next to its partner, so a long passage need not shorten one cell at a time (R14).
+  const partners: number[][] = Array.from({ length: n }, () => []);
+  for (const e of gedges)
+    if (e.transfer) {
+      partners[e.a].push(e.b);
+      partners[e.b].push(e.a);
+    }
   for (let pass = 0; pass < cfg.optimizePasses; pass++) {
     let improved = false;
     for (const s of order) {
       const before = localCost(s);
       const home = grid[s];
       let best = { cost: before, p: home };
-      for (const d of MOVES) {
-        const cand = { x: home.x + d.x, y: home.y + d.y };
+      const cands = [...MOVES.map((d) => ({ x: home.x + d.x, y: home.y + d.y })), ...partners[s].flatMap((t) => MOVES.map((d) => ({ x: grid[t].x + d.x, y: grid[t].y + d.y })))];
+      for (const cand of cands) {
         if (occupied.has(key(cand))) continue;
         occupied.delete(key(home));
         occupied.set(key(cand), s);
@@ -694,7 +707,7 @@ function forceLayout(
       const dy = pos[e.a].y - pos[e.b].y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1e-3;
       const ideal = e.transfer ? 0.6 * k : k;
-      const f = ((d - ideal) * (e.transfer ? 2 : 1) * Math.max(1, e.lines.length)) / d;
+      const f = ((d - ideal) * (e.transfer ? PASSAGE_PULL : 1) * Math.max(1, e.lines.length)) / d;
       disp[e.a].x -= dx * f;
       disp[e.a].y -= dy * f;
       disp[e.b].x += dx * f;
@@ -816,42 +829,100 @@ export function textWidth(text: string, size = LABEL_FONT): number {
   return w * size;
 }
 
-function boxHitsSegment(b: { x: number; y: number; width: number; height: number }, p: Point, q: Point): boolean {
-  const inside = (pt: Point) => pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height;
-  if (inside(p) || inside(q)) return true;
-  const c = [
-    { x: b.x, y: b.y },
-    { x: b.x + b.width, y: b.y },
-    { x: b.x + b.width, y: b.y + b.height },
-    { x: b.x, y: b.y + b.height },
-  ];
-  for (let i = 0; i < 4; i++) if (segCross(p, q, c[i], c[(i + 1) % 4])) return true;
-  return false;
-}
+type Rect = { x: number; y: number; width: number; height: number };
 
-function overlap(a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }): number {
+function overlap(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+/** Station marker diameter the labels keep clear of, the one the quality measure uses (OPEN FB4). */
+const MARKER = 16;
+
+/** Pieces of the straight run p→q that lie outside both end markers (a rail is hidden under its stations). */
+function visiblePieces(p: Point, q: Point, ends: Point[]): [Point, Point][] {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const a = dx * dx + dy * dy;
+  if (a <= 1e-9) return [];
+  const r = MARKER / 2;
+  const hidden: [number, number][] = [];
+  for (const c of ends) {
+    const fx = p.x - c.x;
+    const fy = p.y - c.y;
+    const b = 2 * (dx * fx + dy * fy);
+    const disc = b * b - 4 * a * (fx * fx + fy * fy - r * r);
+    if (disc <= 0) continue;
+    const sq = Math.sqrt(disc);
+    const lo = Math.max(0, (-b - sq) / (2 * a));
+    const hi = Math.min(1, (-b + sq) / (2 * a));
+    if (hi > lo) hidden.push([lo, hi]);
+  }
+  hidden.sort((x, y) => x[0] - y[0]);
+  const at = (t: number): Point => ({ x: p.x + dx * t, y: p.y + dy * t });
+  const out: [Point, Point][] = [];
+  let t = 0;
+  for (const [lo, hi] of hidden) {
+    if (lo > t) out.push([at(t), at(lo)]);
+    t = Math.max(t, hi);
+  }
+  if (t < 1) out.push([at(t), at(1)]);
+  return out;
+}
+
+/** True when the straight piece p→q runs through the open interior of the box (running along an edge does not count). */
+function pieceInBox(p: Point, q: Point, b: Rect): boolean {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [pp, qq] of [
+    [-dx, p.x - b.x],
+    [dx, b.x + b.width - p.x],
+    [-dy, p.y - b.y],
+    [dy, b.y + b.height - p.y],
+  ]) {
+    if (pp === 0) {
+      if (qq < 0) return false;
+      continue;
+    }
+    const r = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  if (Math.hypot(dx, dy) * (t1 - t0) <= 1e-9) return false;
+  const mx = p.x + dx * ((t0 + t1) / 2);
+  const my = p.y + dy * ((t0 + t1) / 2);
+  const e = 1e-9;
+  return mx > b.x + e && mx < b.x + b.width - e && my > b.y + e && my < b.y + b.height - e;
+}
+
+/**
+ * Station labels (R14: fewer label overlaps). Each label tries spots around its station; a spot pays for every
+ * other label it overlaps, every rail it covers (line rails most, passages and intercity rail less) and every
+ * other station marker under it. A greedy pass in priority order places the labels, then repair passes move any
+ * label whose best spot changed until nothing moves.
+ */
 function placeLabels(net: MetroNetwork, positions: Record<StationId, Point>, edges: RoutedEdge[], cell: number): LabelBox[] {
   const h = LABEL_FONT * 1.25;
   const r = 10;
-  const segs: [Point, Point][] = [];
-  for (const e of edges)
-    for (let i = 0; i + 1 < e.grid.length; i++)
-      segs.push([
-        { x: e.grid[i].x * cell, y: e.grid[i].y * cell },
-        { x: e.grid[i + 1].x * cell, y: e.grid[i + 1].y * cell },
-      ]);
-  const stationBoxes = net.stations.map((s) => ({ id: s.id, x: positions[s.id].x - 8, y: positions[s.id].y - 8, width: 16, height: 16 }));
+  const pieces: { p: Point; q: Point; cost: number; box: Rect }[] = [];
+  for (const e of edges) {
+    const pts = e.grid.map((g) => ({ x: g.x * cell, y: g.y * cell }));
+    const ends = [pts[0], pts[pts.length - 1]];
+    const cost = e.transfer || e.intercity ? 4 : 10;
+    for (let i = 0; i + 1 < pts.length; i++)
+      for (const [p, q] of visiblePieces(pts[i], pts[i + 1], ends))
+        pieces.push({ p, q, cost, box: { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(q.x - p.x), height: Math.abs(q.y - p.y) } });
+  }
+  const markers = net.stations.map((s) => ({ id: s.id, c: positions[s.id] }));
   const order = [...net.stations].sort((a, b) => Number(b.interchange) - Number(a.interchange) || b.score - a.score || cmp(a.id, b.id));
-  const placed: LabelBox[] = [];
-  for (const s of order) {
+  const spots = (s: (typeof order)[number]): LabelBox[] => {
     const p = positions[s.id];
     const w = textWidth(s.label);
-    const cands: { dx: number; dy: number; anchor: LabelBox['anchor'] }[] = [
+    const c: { dx: number; dy: number; anchor: LabelBox['anchor'] }[] = [
       { dx: r, dy: 0, anchor: 'start' },
       { dx: -r, dy: 0, anchor: 'end' },
       { dx: 0, dy: -r - h / 2, anchor: 'middle' },
@@ -860,24 +931,81 @@ function placeLabels(net: MetroNetwork, positions: Record<StationId, Point>, edg
       { dx: r * 0.8, dy: r * 0.8 + h / 3, anchor: 'start' },
       { dx: -r * 0.8, dy: r * 0.8 + h / 3, anchor: 'end' },
       { dx: -r * 0.8, dy: -r * 0.8 - h / 3, anchor: 'end' },
+      // Shifted spots for crowded places: flush above or below the marker, or right and left a half line off.
+      { dx: -r * 0.6, dy: -r - h / 2, anchor: 'start' },
+      { dx: r * 0.6, dy: -r - h / 2, anchor: 'end' },
+      { dx: -r * 0.6, dy: r + h / 2, anchor: 'start' },
+      { dx: r * 0.6, dy: r + h / 2, anchor: 'end' },
+      { dx: r, dy: -h * 0.8, anchor: 'start' },
+      { dx: r, dy: h * 0.8, anchor: 'start' },
+      { dx: -r, dy: -h * 0.8, anchor: 'end' },
+      { dx: -r, dy: h * 0.8, anchor: 'end' },
+      // In the wedge between a horizontal rail and a diagonal one, for stations with rails all round.
+      { dx: h + 2, dy: 1 + h / 2, anchor: 'start' },
+      { dx: h + 2, dy: -1 - h / 2, anchor: 'start' },
+      { dx: -h - 2, dy: 1 + h / 2, anchor: 'end' },
+      { dx: -h - 2, dy: -1 - h / 2, anchor: 'end' },
+      // A long label slides sideways above or below its marker to clear a rail.
+      { dx: w / 3, dy: -r - h / 2, anchor: 'middle' },
+      { dx: -w / 3, dy: -r - h / 2, anchor: 'middle' },
+      { dx: w / 3, dy: r + h / 2, anchor: 'middle' },
+      { dx: -w / 3, dy: r + h / 2, anchor: 'middle' },
     ];
-    let best: LabelBox | null = null;
+    return c.map(({ dx, dy, anchor }) => {
+      const tx = p.x + dx;
+      const ty = p.y + dy;
+      const x = anchor === 'start' ? tx : anchor === 'end' ? tx - w : tx - w / 2;
+      return { station: s.id, x, y: ty - h / 2, width: w, height: h, anchor, textX: tx, textY: ty + LABEL_FONT * 0.35 };
+    });
+  };
+  const fixed = (box: LabelBox): number => {
+    let cost = 0;
+    for (const pc of pieces) if (overlap(box, { x: pc.box.x - 1, y: pc.box.y - 1, width: pc.box.width + 2, height: pc.box.height + 2 }) > 0 && pieceInBox(pc.p, pc.q, box)) cost += pc.cost;
+    for (const m of markers) {
+      if (m.id === box.station) continue;
+      const nx = Math.max(box.x, Math.min(m.c.x, box.x + box.width));
+      const ny = Math.max(box.y, Math.min(m.c.y, box.y + box.height));
+      if (Math.hypot(m.c.x - nx, m.c.y - ny) < MARKER / 2) cost += 14;
+    }
+    return cost;
+  };
+  const pairCost = (a: LabelBox, b: LabelBox) => {
+    const o = overlap(a, b);
+    return o > 0 ? 12 + (o / (a.width * a.height)) * 20 : 0;
+  };
+  const cands = order.map((s) => spots(s).map((box, ci) => ({ box, base: ci * 0.15 + fixed(box) })));
+  const chosen: (LabelBox | null)[] = order.map(() => null);
+  const costAt = (k: number, c: { box: LabelBox; base: number }) => {
+    let cost = c.base;
+    chosen.forEach((o, j) => {
+      if (o && j !== k) cost += pairCost(c.box, o);
+    });
+    return cost;
+  };
+  const bestFor = (k: number) => {
+    let best = cands[k][0];
     let bestCost = Infinity;
-    cands.forEach((c, ci) => {
-      const tx = p.x + c.dx;
-      const ty = p.y + c.dy;
-      const x = c.anchor === 'start' ? tx : c.anchor === 'end' ? tx - w : tx - w / 2;
-      const box = { station: s.id, x, y: ty - h / 2, width: w, height: h, anchor: c.anchor, textX: tx, textY: ty + LABEL_FONT * 0.35 };
-      let cost = ci * 0.15;
-      for (const o of placed) cost += (overlap(box, o) / (w * h)) * 20;
-      for (const sb of stationBoxes) if (sb.id !== s.id && overlap(box, sb) > 0) cost += 8;
-      for (const [a, b] of segs) if (boxHitsSegment(box, a, b)) cost += 2;
+    for (const c of cands[k]) {
+      const cost = costAt(k, c);
       if (cost < bestCost - 1e-9) {
         bestCost = cost;
-        best = box;
+        best = c;
+      }
+    }
+    return { best, bestCost };
+  };
+  order.forEach((_, k) => (chosen[k] = bestFor(k).best.box));
+  for (let round = 0; round < 8; round++) {
+    let moved = false;
+    order.forEach((_, k) => {
+      const cur = cands[k].find((c) => c.box === chosen[k])!;
+      const { best, bestCost } = bestFor(k);
+      if (best.box !== chosen[k] && bestCost < costAt(k, cur) - 1e-9) {
+        chosen[k] = best.box;
+        moved = true;
       }
     });
-    placed.push(best!);
+    if (!moved) break;
   }
-  return placed.sort((a, b) => cmp(a.station, b.station));
+  return (chosen as LabelBox[]).sort((a, b) => cmp(a.station, b.station));
 }

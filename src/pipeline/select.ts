@@ -116,16 +116,17 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
   lines.forEach((l, i) => pinnedIn[i].forEach((f) => take(l.id, f, 'pinned')));
 
   // Keep one representative file pair for each strongly connected line pair.
-  const pairs = new Map<string, { la: LineId; lb: LineId; total: number; best: { a: FileId; b: FileId; w: number } }>();
+  const pairs = new Map<string, { la: LineId; lb: LineId; total: number; best: { a: FileId; b: FileId; w: number }; all: { a: FileId; b: FileId; w: number }[] }>();
   for (const e of graph.edges) {
     if (ex.has(e.source) || ex.has(e.target)) continue;
     const la = clustered.fileLine[e.source];
     const lb = clustered.fileLine[e.target];
     if (la === lb) continue;
     const key = pairKey(la, lb);
-    const rec = pairs.get(key) ?? { la, lb, total: 0, best: { a: e.source, b: e.target, w: -1 } };
+    const rec = pairs.get(key) ?? { la, lb, total: 0, best: { a: e.source, b: e.target, w: -1 }, all: [] };
     rec.total += e.weight;
     const w = e.weight * (1 + score(e.source) + score(e.target));
+    rec.all.push({ a: e.source, b: e.target, w });
     const better =
       w > rec.best.w + 1e-12 ||
       (Math.abs(w - rec.best.w) <= 1e-12 && cmp(`${e.source}>${e.target}`, `${rec.best.a}>${rec.best.b}`) < 0);
@@ -135,16 +136,19 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
   const transferCap = new Map(lines.map((l) => [l.id, Math.max(1, Math.floor(budget[l.id] * 0.6))]));
   const used = (line: LineId) => chosen.get(line)!.length;
   const ordered = [...pairs.entries()].sort((x, y) => y[1].total - x[1].total || cmp(x[0], y[0])).slice(0, cfg.maxTransferPairs);
+  const fresh = (f: FileId) => (reasons[f] ? 0 : 1);
+  const fits = (f: FileId) => {
+    const l = clustered.fileLine[f];
+    return used(l) + fresh(f) <= Math.min(budget[l], transferCap.get(l)! + pinnedIn[lines.findIndex((x) => x.id === l)].length);
+  };
+  const spare = (p: { all: { a: FileId; b: FileId; w: number }[] }) =>
+    [...p.all].sort((x, y) => fresh(x.a) + fresh(x.b) - fresh(y.a) - fresh(y.b) || y.w - x.w || cmp(`${x.a}>${x.b}`, `${y.a}>${y.b}`));
   for (const [, p] of ordered) {
-    const la = clustered.fileLine[p.best.a];
-    const lb = clustered.fileLine[p.best.b];
-    const needA = reasons[p.best.a] ? 0 : 1;
-    const needB = reasons[p.best.b] ? 0 : 1;
-    const fitsA = used(la) + needA <= Math.min(budget[la], transferCap.get(la)! + pinnedIn[lines.findIndex((l) => l.id === la)].length);
-    const fitsB = used(lb) + needB <= Math.min(budget[lb], transferCap.get(lb)! + pinnedIn[lines.findIndex((l) => l.id === lb)].length);
-    if (!fitsA || !fitsB) continue;
-    take(la, p.best.a, 'transfer');
-    take(lb, p.best.b, 'transfer');
+    // The strongest file pair; when it does not fit, the pair needing the fewest new stations keeps the relation (R34).
+    const pick = fits(p.best.a) && fits(p.best.b) ? p.best : spare(p).find((c) => fits(c.a) && fits(c.b));
+    if (!pick) continue;
+    take(clustered.fileLine[pick.a], pick.a, 'transfer');
+    take(clustered.fileLine[pick.b], pick.b, 'transfer');
   }
 
   lines.forEach((l, i) => {
@@ -154,6 +158,7 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
       take(l.id, f, used(l.id) < minimum[i] ? 'minimum' : 'importance');
     }
   });
+  keepRelations(ordered.map(([, p]) => p), [...pairs.values()], clustered.fileLine, chosen, reasons, byScore, spare, take);
 
   const byLine: Record<LineId, FileId[]> = {};
   for (const l of lines) byLine[l.id] = [...chosen.get(l.id)!].sort(cmp);
@@ -164,4 +169,52 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
     excluded,
     budget,
   };
+}
+
+/**
+ * R34: a related line pair that still has no chosen file pair trades the weakest importance station of each line
+ * it needs for one. A station is traded only when it has no import to a chosen file of another line, so no direct
+ * file pair already kept is lost. Line counts stay the same.
+ */
+function keepRelations(
+  pairs: { all: { a: FileId; b: FileId; w: number }[] }[],
+  every: { all: { a: FileId; b: FileId; w: number }[] }[],
+  fileLine: Record<FileId, LineId>,
+  chosen: Map<LineId, FileId[]>,
+  reasons: Record<FileId, SelectReason>,
+  byScore: (a: FileId, b: FileId) => number,
+  spare: (p: { all: { a: FileId; b: FileId; w: number }[] }) => { a: FileId; b: FileId; w: number }[],
+  take: (line: LineId, f: FileId, why: SelectReason) => void,
+): void {
+  const cross = new Map<FileId, FileId[]>();
+  for (const p of every)
+    for (const c of p.all) {
+      (cross.get(c.a) ?? cross.set(c.a, []).get(c.a)!).push(c.b);
+      (cross.get(c.b) ?? cross.set(c.b, []).get(c.b)!).push(c.a);
+    }
+  const weakest = (line: LineId, keep: FileId) =>
+    chosen
+      .get(line)!
+      .filter((f) => reasons[f] === 'importance' && f !== keep && !(cross.get(f) ?? []).some((g) => reasons[g]))
+      .sort(byScore)
+      .pop();
+  const drop = (line: LineId, f: FileId) => {
+    chosen.set(line, chosen.get(line)!.filter((x) => x !== f));
+    delete reasons[f];
+  };
+  for (const p of pairs) {
+    if (p.all.some((c) => reasons[c.a] && reasons[c.b])) continue;
+    for (const c of spare(p)) {
+      const la = fileLine[c.a];
+      const lb = fileLine[c.b];
+      const outA = reasons[c.a] ? null : weakest(la, c.a);
+      const outB = reasons[c.b] ? null : weakest(lb, c.b);
+      if ((!reasons[c.a] && !outA) || (!reasons[c.b] && !outB)) continue;
+      if (outA) drop(la, outA);
+      if (outB) drop(lb, outB);
+      take(la, c.a, 'transfer');
+      take(lb, c.b, 'transfer');
+      break;
+    }
+  }
 }

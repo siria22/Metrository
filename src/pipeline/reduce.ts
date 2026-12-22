@@ -89,7 +89,8 @@ export function reduceDependencies(
       isolatedFiles: graph.isolated.length,
       files: graph.files.length,
       stations: S.size,
-      modules: modules.modules.length,
+      // Lines are built from these modules; a city that splits a big module counts its parts (R35).
+      modules: Math.max(modules.modules.length, new Set(clustered.lines.flatMap((l) => l.modules)).size),
       lines: clustered.lines.length,
       cities: clustered.cities.length,
       edges: graph.edges.length,
