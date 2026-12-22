@@ -74,7 +74,7 @@ async function main() {
   search.value = 'layoutt';
   search.dispatchEvent(new Event('input', { bubbles: true }));
   await until(() => !!$('.tree-empty'), 'empty search');
-  check('empty search text', ($('.tree-empty')!.textContent ?? '').startsWith('layoutt와 맞는 파일이나 폴더가 없습니다.'));
+  check('empty search text', ($('.tree-empty')!.textContent ?? '').startsWith("'layoutt'에 맞는 파일이나 폴더가 없어요."));
   check('search keeps focus', (document.activeElement as HTMLElement)?.dataset.key === 'tree-search');
   if (shot === 'empty') return;
   search.value = '';
@@ -101,14 +101,14 @@ async function main() {
     }
   }
   const alert = $('.advanced .alert-error');
-  check('a check over the cap is refused above the tree', !!alert && /더 포함할 수 있는 역 \d+개를 넘습니다\./.test(alert.textContent ?? ''), alert?.textContent);
+  check('a check over the cap is refused above the tree', !!alert && /더 포함할 수 있는 역 \d+개를 넘어요\./.test(alert.textContent ?? ''), alert?.textContent);
   check('the refusal sits right above the tree header', alert?.nextElementSibling?.classList.contains('tree-head') === true);
   check('tree checks made no GitHub request', github().length === refusedBefore);
   if (shot === 'refused') return;
 
   click('controls-close');
   await until(() => !$('.panel') && !!$('[data-key="controls-open"]'), 'panel closed');
-  check('closing the panel puts 노선도 조절 in the card foot', !!$('.card-foot [data-key="controls-open"]'));
+  check('closing the panel puts 노선도 설정 in the card foot', !!$('.card-foot [data-key="controls-open"]'));
   click('controls-open');
   await until(() => !!$('.panel'), 'panel back');
   check('panel opens again', !!$('.panel'));

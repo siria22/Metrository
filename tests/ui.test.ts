@@ -268,9 +268,9 @@ describe('SC2 Identity card (IA SC2.7, AC4-1 screen part, OPEN W6)', () => {
   it('shows the frame texts for an unclassified, weak repository', () => {
     const card = identityCard(unclassified(17, true), screenCopy.ko);
     expect(card.map((i) => [i.name, i.value, ...i.glosses])).toEqual([
-      ['유형', '미분류', '가장 가까운 유형 Modular Metropolis, 유사도 17%', '약한 일치입니다. 다음으로 가까운 유형은 Loop Network입니다.'],
-      ['도시 구성', 'Single City', '중심 구조가 하나인 도시'],
-      ['규모', 'Town', '파일 300개 미만'],
+      ['유형', '미분류', '가장 가까운 유형 Modular Metropolis, 유사도 17%', '약한 일치예요. Loop Network에도 가까워요.'],
+      ['도시 구성', 'Single City', '모든 길이 한 도심으로 모이는 도시예요'],
+      ['규모', 'Town', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요'],
       ['복잡도', '63/100'],
     ]);
   });

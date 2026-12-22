@@ -97,7 +97,7 @@ describe('SC4 slider stops (PRD AC5-1, SYSTEM §4-7)', () => {
       expect(growthModel(setGrowthIndex(s, expected.length + 3).growth!).index).toBe(expected.length - 1);
       // The caption says how the stops were picked (SC4.7): n is the snapshots picked, at most 12 (OPEN YT-14).
       expect(ko.growth.basis(m.basis!.mode, m.basis!.points, m.basis!.cap)).toBe(
-        `릴리스 태그 ${expected.length}개로 시점을 나눴습니다. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`,
+        `릴리스 태그 ${expected.length}개로 시점을 나눴어요. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.`,
       );
     });
   }
@@ -157,7 +157,7 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
     expect(m.notice).toEqual({ kind: 'stopped', code: 'rate-limit', made: 2, rest: 3, resetAt: FAKE_RESET * 1000 });
     expect(m.dots).toEqual(['missing', 'missing', 'missing', 'done', 'current']);
     const clock = clockOf(FAKE_RESET * 1000);
-    expect(ko.growth.stopped('rate-limit', 2, 3, clock)).toBe(`GitHub 호출 한도에 걸려 시점 2개까지만 만들었습니다. ${clock} 뒤에 다시 시도하면 남은 3개를 이어서 만듭니다.`);
+    expect(ko.growth.stopped('rate-limit', 2, 3, clock)).toBe(`GitHub 호출 한도에 걸려 시점 2개까지만 만들었어요. ${clock} 뒤에 다시 시도하면 남은 3개를 이어서 만들어요.`);
 
     // 다시 시도: the stopped series stays on screen while the new one is built, then the full series replaces it.
     const before = store.get().growth!.series;
@@ -176,9 +176,9 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
     expect(m.stops).toEqual([]);
     expect(m.notice).toEqual({ kind: 'stopped', code: 'rate-limit', made: 0, rest: 5, resetAt: FAKE_RESET * 1000 });
     expect(m.empty).toBeNull();
-    expect(ko.growth.stopped('rate-limit', 0, 5, '15:20')).toBe('GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했습니다. 15:20 뒤에 다시 시도해 주세요.');
+    expect(ko.growth.stopped('rate-limit', 0, 5, '15:20')).toBe('GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했어요. 15:20 뒤에 다시 시도해 주세요.');
     expect(ko.growth.stopped('network', 7, 5, null)).toBe(
-      'GitHub에서 파일을 받지 못해 시점 7개까지만 만들었습니다. 네트워크 연결을 확인하고 다시 시도하면 남은 5개를 이어서 만듭니다.',
+      'GitHub에서 파일을 받지 못해 시점 7개까지만 만들었어요. 네트워크 연결을 확인하고 다시 시도하면 남은 5개를 이어서 만들어요.',
     );
   });
 
@@ -211,7 +211,7 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
       expect(m.stops).toHaveLength(5);
       expect(m.dots).toHaveLength(5);
       expect(m.skipped).toEqual(['v0.0.9', 'v0.0.10']);
-      expect(ko.growth.skipped(m.skipped)).toBe('분석할 소스 파일이 없는 시점 2개(v0.0.9, v0.0.10)는 건너뛰었습니다.');
+      expect(ko.growth.skipped(m.skipped)).toBe('분석할 소스 파일이 없는 시점 2개(v0.0.9, v0.0.10)는 건너뛰었어요.');
       expect(screenCopy.en.growth.skipped(['v0.0.9'])).toBe('Left out 1 snapshot with no source files to analyze: v0.0.9.');
     });
 
@@ -219,7 +219,7 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
       const m = shown({ ...full, available: 30 });
       expect(m.basis).toEqual({ mode: 'releases', points: SNAPSHOT_CAP, cap: SNAPSHOT_CAP });
       expect(ko.growth.basis(m.basis!.mode, m.basis!.points, m.basis!.cap)).toBe(
-        '릴리스 태그 12개로 시점을 나눴습니다. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.',
+        '릴리스 태그 12개로 시점을 나눴어요. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.',
       );
     });
 
@@ -227,14 +227,14 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
       const m = shown({ mode: 'monthly', snapshots: [full.snapshots[4]], available: 1, skipped: [] });
       expect(m.empty).toEqual({ monthly: true, drawable: 1 });
       expect(ko.growth.emptyMonthly).toBe(
-        '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐입니다. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.',
+        '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐이에요. 노선도로 돌아가면 지금 구조를 볼 수 있어요.',
       );
     });
 
     it('nothing drawable at any snapshot: the empty state says so', () => {
       const m = shown({ mode: 'releases', snapshots: [], available: 5, skipped: GROWTH_VERSIONS.map((v) => v.tag) });
       expect(m.empty).toEqual({ monthly: false, drawable: 0 });
-      expect(ko.growth.emptyDrawable(0)).toBe('이 저장소는 그릴 소스 파일이 있는 시점이 없습니다. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.');
+      expect(ko.growth.emptyDrawable(0)).toBe('이 저장소는 그릴 소스 파일이 있는 시점이 없어요. 노선도로 돌아가면 지금 구조를 볼 수 있어요.');
     });
 
     it('two snapshots or more are never the empty state', () => {
