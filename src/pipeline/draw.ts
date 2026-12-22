@@ -33,7 +33,11 @@ export interface MapDraw {
   result: MetroResult;
   compression: CompressionNote;
   tree: TreeResolution;
-  /** The config the map was drawn with: compressed values and the pinned and excluded files of the tree. */
+  /**
+   * The config the map was drawn with: compressed values and the pinned and excluded files of the tree.
+   * For reading. Passed back in, its folder representatives would count as file includes; pass the
+   * tree separately instead.
+   */
   config: MetroConfig;
 }
 
