@@ -34,6 +34,9 @@ import { closeGrowth, growthOpen, setGrowthIndex, togglePick } from './state';
 import { openLimitToken } from './state';
 import { closeGuide, openGuide } from './state';
 import type { GrowthHandlers } from './view';
+import { screenCopy } from '../design/copy';
+import { pngFile } from '../export';
+import { prepareShareFile, shareFileWanted, sharePayload, shareToDevice } from './share';
 
 // Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2): the light
 // set by default, the dark set when the browser or system is in dark mode (R31).
@@ -56,6 +59,7 @@ const store: Store = {
     if (next === state) return;
     state = next;
     draw();
+    syncShareFile();
   },
 };
 
@@ -71,7 +75,21 @@ function art(view: MapView, dialog: DialogState): string {
 const env: ViewEnv = {
   link: (view) => shareLink(view, location, SITE_URL),
   art,
+  // S32: read at each draw, so the button follows the browser (Firefox desktop has no share sheet).
+  deviceShare: () => typeof navigator.share === 'function',
 };
+
+/**
+ * S32 (OPEN YT-21): once the dialog shows a public poster with its date, M7 makes the share PNG ahead of any click and
+ * keeps it in the dialog state, and again whenever that image changes. Only when the browser has a share sheet.
+ */
+function syncShareFile(): void {
+  const { view, dialog } = state;
+  if (!view || !dialog || !env.deviceShare?.()) return;
+  const svg = shareFileWanted(state, env.link(view), () => art(view, dialog));
+  if (svg === null) return;
+  void prepareShareFile(store, view, svg, (s) => pngFile(s, { poster: true }, `${fileBase(view)}.png`)).then((e) => e && console.warn(e));
+}
 
 /** After the next paint; a background tab paints nothing, so a short timer stands in for the frame there. */
 const nextFrame = () =>
@@ -126,7 +144,24 @@ const on: Handlers = {
   // The Clipboard API is missing outside secure contexts; that counts as a failed copy and the dialog says so.
   copyLink: () => {
     const { view } = state;
-    if (view) void copyLink(store, env.link(view), (text) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))));
+    if (!view) return;
+    void copyLink(store, env.link(view), (text) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard')))).then(() => {
+      // S32 (SYSTEM §4-11): a failed copy selects the link field, so the address can be copied by hand.
+      if (state.dialog?.copy !== 'failed') return;
+      const field = root.querySelector<HTMLInputElement>('[data-key="share-link"]');
+      field?.focus({ preventScroll: true });
+      field?.select();
+    });
+  },
+  // S32: X and Facebook open their share address in a new tab; the page itself stays.
+  openShare: (url) => void window.open(url, '_blank', 'noopener,noreferrer'),
+  // S32: the sheet is called inside the click with the PNG made ahead (SYSTEM §4-11, RISKS K5).
+  deviceShare: () => {
+    const { view, dialog } = state;
+    if (!view || !dialog) return;
+    const c = screenCopy[state.locale];
+    const payload = sharePayload(view, dialog, env.link(view), art(view, dialog), c);
+    if (payload) void shareToDevice(navigator, payload, c.brand);
   },
   // S25: SC6 token guide; the view moves focus into it and back to the opening link.
   openGuide: (opener) => store.set(openGuide(state, opener)),

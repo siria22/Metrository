@@ -17,6 +17,7 @@ import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, sna
 import { SNAPSHOT_CAP } from '../growth';
 import { isLocked } from './state';
 import { noticeLimit } from './state';
+import { deviceShareReady, facebookShareUrl, shareText, xShareUrl } from './share';
 
 export interface Handlers extends GrowthHandlers, ControlHandlers {
   build(): void;
@@ -33,6 +34,10 @@ export interface Handlers extends GrowthHandlers, ControlHandlers {
   downloadPng(): void;
   /** 「링크 복사」 in the dialog (S17). */
   copyLink(): void;
+  /** S32: 「X에 공유」 or 「Facebook에 공유」 pressed; opens that share address in a new tab. */
+  openShare(url: string): void;
+  /** S32: 「다른 앱으로 공유」 pressed; opens the device share sheet. */
+  deviceShare(): void;
   /** S25: opens the SC6 token guide; `opener` is the `data-key` of the link pressed, focused again on close. */
   openGuide(opener: string): void;
   closeGuide(): void;
@@ -43,6 +48,8 @@ export interface ViewEnv {
   link(view: MapView): string | null;
   /** SVG of the dialog preview, the same string the downloads save. */
   art(view: MapView, dialog: DialogState): string;
+  /** S32: the browser has a device share sheet (`navigator.share`); absent means it has none. */
+  deviceShare?(): boolean;
 }
 
 type Child = Node | string | null | false | undefined;
@@ -588,16 +595,17 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
       ),
       sizeLine(d, c, previewNode(env.art(view, d))),
       h('p', { class: 'muted' }, c.dialog.englishNote),
-      d.png === 'error' && errorAlert(c.export.pngFailed(...pngSize(previewNode(env.art(view, d))))),
       h(
         'div',
         { class: 'btn-row' },
         h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'svg', onclick: () => on.downloadSvg() }, c.export.svg),
         h('button', { type: 'button', class: 'btn btn-primary btn-png', disabled: busy, 'data-key': 'png', onclick: () => on.downloadPng() }, busy ? c.export.pngBusy : c.export.png),
       ),
+      // S32 (Figma SC5 오류 189:257, IA rule 「피드백」): the error sits under the button row, so the pressed button stays put.
+      d.png === 'error' && errorAlert(c.export.pngFailed(...pngSize(previewNode(env.art(view, d))))),
     ),
     h('hr', { class: 'divider' }),
-    shareBlock(link, d, c, on),
+    shareBlock(view, link, d, c, on, env),
   );
   const box = h(
     'div',
@@ -630,11 +638,13 @@ function infoAlert(text: string): HTMLElement {
 }
 
 /**
- * Share link field with 「링크 복사」 (IA SC5.8), or for a private repository the reason there is no link and no
- * QR (Figma 비공개 저장소 참고 105:6296, AC1-2). The copy result shows beside the button, so nothing moves.
+ * Share link field and the share buttons (Figma SC5 189:213 「공유」 189:228; IA SC5.7, SC5.8; SYSTEM §4-11): 「링크 복사」,
+ * 「X에 공유」, 「Facebook에 공유」 and, when the browser has a share sheet, 「다른 앱으로 공유」, wrapping in one row 8px
+ * under the field. The copy result shows after the buttons. A private repository gets only the reason there is no
+ * link, no share button and no QR (Figma 비공개 저장소 참고 189:294, AC7-3).
  */
-function shareBlock(link: string | null, d: DialogState, c: ScreenCopy, on: Handlers): HTMLElement {
-  if (link === null) return h('div', { class: 'share', 'data-key': 'private-reason' }, infoAlert(c.download.privateReason));
+function shareBlock(view: MapView, link: string | null, d: DialogState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLElement {
+  if (link === null || view.isPrivate) return h('div', { class: 'share', 'data-key': 'private-reason' }, infoAlert(c.download.privateReason));
   const input = h('input', {
     type: 'text',
     class: 'input',
@@ -644,14 +654,40 @@ function shareBlock(link: string | null, d: DialogState, c: ScreenCopy, on: Hand
     onfocus: (e: Event) => (e.target as HTMLInputElement).select(),
   });
   const status = d.copy === 'done' ? c.download.copied : d.copy === 'failed' ? c.download.copyFailed : '';
+  // X and Facebook are real links (their address is readable and opens with a middle click); a plain click goes
+  // through the handler, which opens a new tab.
+  const shareAnchor = (key: string, href: string, label: string) =>
+    h(
+      'a',
+      {
+        class: 'btn btn-secondary',
+        href,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        'data-key': key,
+        onclick: (e: Event) => {
+          e.preventDefault();
+          on.openShare(href);
+        },
+      },
+      label,
+    );
+  const text = shareText(view, c);
+  const art = env.art(view, d);
+  const ready = deviceShareReady(d, art);
   return h(
     'div',
     { class: 'share' },
     field('share-link', c.dialog.shareLabel, input, c.dialog.shareHelp),
     h(
       'div',
-      { class: 'copy-row' },
+      { class: 'share-buttons' },
       h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'copy-link', onclick: () => on.copyLink() }, c.download.copyLink),
+      shareAnchor('share-x', xShareUrl(link, text), c.download.shareX),
+      shareAnchor('share-facebook', facebookShareUrl(link), c.download.shareFacebook),
+      // Locked until the poster PNG is made, so the click can hand the sheet a file at once (OPEN YT-21).
+      env.deviceShare?.() &&
+        h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'share-device', disabled: !ready, 'aria-busy': ready ? null : 'true', onclick: () => on.deviceShare() }, c.download.shareDevice),
       h('p', { class: d.copy === 'failed' ? 'copy-status copy-failed' : 'copy-status', role: 'status' }, status),
     ),
   );

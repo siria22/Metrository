@@ -60,6 +60,15 @@ export interface DialogState {
   aspect: ArtOptions['aspect'];
   /** Result of the last 「링크 복사」 press (S17). */
   copy: CopyState;
+  /** S32: the poster PNG made ahead for the device share sheet (OPEN YT-21, src/ui/share.ts); absent until one is asked for. */
+  shareFile?: ShareFile | null;
+}
+
+/** S32: the share PNG of one poster image, `art` being its SVG. `file` is null while it is made, or when it could not be. */
+export interface ShareFile {
+  art: string;
+  busy: boolean;
+  file: File | null;
 }
 
 export interface AppState extends GrowthSlice {

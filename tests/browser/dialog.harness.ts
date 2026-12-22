@@ -1,6 +1,7 @@
 // In-page driver for tests/browser/dialog.slow.ts (S17). The slow test injects this module before src/ui/main.ts.
 // It answers GitHub with a fake built from the ky fixture, drives the real screen (SC1, SC2, SC5) and POSTs what it
 // saw to /__dialog_result. Results are booleans and numbers only: the fake token never leaves this page.
+// v3 (S23): the poster date line is the map head's `text.hd-date` (src/render/render.ts `headLines`); v2 named it `text.date`.
 export {};
 
 const FAKE_TOKEN = 'github_pat_FAKE_S17_NOT_A_REAL_TOKEN_0000';
@@ -133,7 +134,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
 
   // Public repository, default settings (AC6-1).
   click('[data-key="download"]');
-  await waitFor('date on the poster', () => previewSvg()?.querySelector('text.date'));
+  await waitFor('date on the poster', () => previewSvg()?.querySelector('text.hd-date'));
   const svg = previewSvg()!;
   const link = $<HTMLInputElement>('[data-key="share-link"]')?.value ?? '';
   r.posterSize = [Number(svg.getAttribute('width')), Number(svg.getAttribute('height'))];
@@ -141,7 +142,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.linkStartsWithPage = link.startsWith(location.origin + location.pathname);
   r.qrIsLink = svg.querySelector('g.qr')?.getAttribute('data-link') === link;
   r.previewHangul = textHangul(svg);
-  r.dateText = svg.querySelector('text.date')?.textContent;
+  r.dateText = svg.querySelector('text.hd-date')?.textContent;
   r.sizeText = $('[data-key="size"]')?.textContent;
   r.reasonShownPublic = $('[data-key="private-reason"]') !== null;
 
@@ -155,7 +156,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.svgFileSize = [Number(svgFile.getAttribute('width')), Number(svgFile.getAttribute('height'))];
   r.svgFileQrIsLink = svgFile.querySelector('g.qr')?.getAttribute('data-link') === link;
   r.svgFileHangul = textHangul(svgFile);
-  r.svgFileHasDate = svgFile.querySelector('text.date')?.textContent === r.dateText;
+  r.svgFileHasDate = svgFile.querySelector('text.hd-date')?.textContent === r.dateText;
 
   click('[data-key="png"]');
   const png = await createImageBitmap(await lastDownload('sindresorhus-ky.png'));
@@ -188,7 +189,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.leaksAfterBuild = leaks();
 
   click('[data-key="download"]');
-  await waitFor('private poster date', () => previewSvg()?.querySelector('text.date'));
+  await waitFor('private poster date', () => previewSvg()?.querySelector('text.hd-date'));
   const priv = previewSvg()!;
   r.privateLinkField = $('[data-key="share-link"]') !== null;
   r.privateCopyButton = $('[data-key="copy-link"]') !== null;

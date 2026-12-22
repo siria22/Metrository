@@ -382,7 +382,12 @@ const ko = {
     copyLink: '링크 복사',
     copied: '링크를 복사했어요.',
     copyFailed: '링크를 복사하지 못했어요. 링크 칸의 주소를 직접 복사해 주세요.',
-    privateReason: '비공개 저장소라 공유 링크를 만들지 않고, 포스터에도 QR을 넣지 않아요. 링크를 받은 사람은 이 저장소를 열 수 없어요.',
+    privateReason: '비공개 저장소라 공유 링크와 공유 버튼을 두지 않고, 포스터에도 QR을 넣지 않아요. 링크를 받은 사람은 이 저장소를 열 수 없어요.',
+    /** S32: share buttons (ia.json SC5.8) and the text the X post and the device share sheet carry (OPEN D6). */
+    shareX: 'X에 공유',
+    shareFacebook: 'Facebook에 공유',
+    shareDevice: '다른 앱으로 공유',
+    shareText: (repo: string) => `${repo}의 지하철 노선도예요.`,
   },
 
   /** SC1.7: the example maps that change every five seconds. Each picture is labelled with `map.label`. */
@@ -620,7 +625,11 @@ const en: ScreenCopy = {
     copyLink: 'Copy link',
     copied: 'Copied the link.',
     copyFailed: 'Could not copy the link. Copy the address in the link field yourself.',
-    privateReason: 'This is a private repository, so no share link is made and the poster has no QR. People who get a link cannot open this repository.',
+    privateReason: 'This is a private repository, so there is no share link or share button, and the poster has no QR. People who get a link cannot open this repository.',
+    shareX: 'Share on X',
+    shareFacebook: 'Share on Facebook',
+    shareDevice: 'Share to other apps',
+    shareText: (repo) => `${repo} as a metro map.`,
   },
 
   example: {

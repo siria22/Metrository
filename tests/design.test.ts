@@ -71,6 +71,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   'growth.commitMeta': [['kim', '2024-11-28'], ['', '2024-11-28']],
   'export.pngFailed': [[2400, 3600]],
   'download.mapSize': [['auto', 3072, 2000], ['square', 1800, 1800]],
+  'download.shareText': [['vitejs/vite']],
   'rateLimit.refill': [[1798761600000], [null]],
   identity: [['Hub City', 'Single City', 'Town']],
   nearestType: [['Modular Metropolis', 17], ['Grid City', 43.4]],

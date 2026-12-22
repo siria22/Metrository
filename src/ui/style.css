@@ -778,6 +778,7 @@ input {
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
+/* S32 (Figma SC5 189:213): the poster preview is the 384x576 poster itself, with no frame around it. */
 .preview {
   display: flex;
   flex: none;
@@ -785,7 +786,6 @@ input {
   justify-content: center;
   width: 384px;
   height: 576px;
-  border: 1px solid var(--color-border-default);
   background: var(--color-bg-surface);
 }
 
@@ -876,22 +876,27 @@ input {
   height: auto;
 }
 
-/* Share link block (Figma 105:5776): labelled field, then 「링크 복사」 8px below. */
+/* Share block (Figma SC5 「공유」 189:228): labelled field, then the share buttons 8px below, wrapping 8px apart. */
 .share {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.copy-row {
+.share-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 44px;
+  gap: var(--space-2);
 }
 
+.share-buttons a.btn {
+  text-decoration: none;
+}
+
+/* The copy result follows the buttons: it takes the room left in their row, or the next row when it does not fit. */
 .copy-status {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--color-text-secondary);
   font-size: 12px;
@@ -1672,11 +1677,7 @@ figure.example {
     aspect-ratio: auto;
   }
 
-  /* Share link copy row and the private-repository notice (S17) wrap instead of widening the dialog. */
-  .copy-row {
-    flex-wrap: wrap;
-  }
-
+  /* The private-repository notice (S17) wraps instead of widening the dialog; the share buttons always wrap (S32). */
   .share .input {
     min-width: 0;
     overflow-wrap: anywhere;

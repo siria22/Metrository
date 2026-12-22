@@ -134,6 +134,14 @@ export async function pngBlob(svg: string, opts: ExportOptions, env: PngEnv = br
   );
 }
 
+/**
+ * The 2x PNG of `svg` as a `File` named `name` (S32): the poster the device share sheet carries, made before the click
+ * so the share call stays inside the user gesture (SYSTEM §4-11, OPEN YT-21, RISKS K5).
+ */
+export async function pngFile(svg: string, opts: ExportOptions, name: string, env: PngEnv = browserEnv): Promise<File> {
+  return new File([await pngBlob(svg, opts, env)], name, { type: 'image/png' });
+}
+
 /** Starts a browser download of `blob` named `name`. */
 export function saveFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
