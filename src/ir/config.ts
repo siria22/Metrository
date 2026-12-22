@@ -87,6 +87,17 @@ export interface IdentityConfig {
   unclassifiedDistance: number;
 }
 
+/**
+ * Automatic structure compression (SYSTEM §4-4, OPEN YT-2): when the map drawn with the preset values
+ * scores above `threshold` NCS, maxLines, maxCities and maxStations are cut to `ratio` and the map is
+ * drawn again. Only the automatic first draw sets `auto`; a value the user changes turns it off.
+ */
+export interface CompressionConfig {
+  auto: boolean;
+  threshold: number;
+  ratio: number;
+}
+
 export interface MetroConfig {
   preprocess: PreprocessConfig;
   aggregation: AggregationConfig;
@@ -98,6 +109,7 @@ export interface MetroConfig {
   layout: LayoutConfig;
   render: RenderConfig;
   identity: IdentityConfig;
+  compression: CompressionConfig;
 }
 
 export const DEFAULT_CONFIG: MetroConfig = {
@@ -131,6 +143,7 @@ export const DEFAULT_CONFIG: MetroConfig = {
   layout: { strategy: 'auto', cell: 44, targetEdgeCells: 2, forceIterations: 350, optimizePasses: 8, seed: 11 },
   render: { theme: 'paper', showLabels: true, showLegend: true },
   identity: { weights: {}, secondaryRatio: 1.2, unclassifiedDistance: UNCLASSIFIED_DISTANCE },
+  compression: { auto: true, threshold: 60, ratio: 0.6 },
 };
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };

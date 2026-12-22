@@ -48,6 +48,18 @@ export function allocate(total: number, weights: number[], caps: number[]): numb
   return out;
 }
 
+/**
+ * Stations the selection must place before it spends anything on importance: every pinned file, and
+ * on each line at least `minPerLine` stations (or all its eligible files when it has fewer).
+ */
+export function stationNeed(clustered: ClusteredGraph, pinned: Set<FileId>, excluded: Set<FileId>, minPerLine: number) {
+  const eligible = clustered.lines.map((l) => l.files.filter((f) => !excluded.has(f)));
+  const pinnedIn = clustered.lines.map((l) => l.files.filter((f) => pinned.has(f)));
+  const minimum = eligible.map((e) => Math.min(minPerLine, e.length));
+  const need = minimum.map((m, i) => Math.max(m, pinnedIn[i].length));
+  return { eligible, pinnedIn, minimum, need, total: need.reduce((s, v) => s + v, 0) };
+}
+
 /** Stage E: hierarchical station budget (city > line > file) and representative selection. */
 export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, scored: ScoredGraph, cfg: SelectionConfig): SelectedGraph {
   const pinned = clean(cfg.pinned);
@@ -65,11 +77,7 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
   const byScore = (a: FileId, b: FileId) => score(b) - score(a) || cmp(a, b);
 
   const lines = clustered.lines;
-  const eligible = lines.map((l) => l.files.filter((f) => !ex.has(f)));
-  const pinnedIn = lines.map((l) => l.files.filter((f) => pin.has(f)));
-  const minimum = eligible.map((e) => Math.min(cfg.minStationsPerLine, e.length));
-  const need = minimum.map((m, i) => Math.max(m, pinnedIn[i].length));
-  const needSum = need.reduce((s, v) => s + v, 0);
+  const { eligible, pinnedIn, minimum, need, total: needSum } = stationNeed(clustered, pin, ex, cfg.minStationsPerLine);
   if (needSum > cfg.maxStations) throw new SelectionError('minimum-over-budget', [], needSum);
 
   // City first, then line: each city gets a square-root share of what is left after the minimums,
