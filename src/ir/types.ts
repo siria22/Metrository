@@ -14,6 +14,15 @@ export interface RepositoryMetadata {
   treeSha: string;
 }
 
+/** Read from the repository info response of the first collection (SYSTEM §1). */
+export interface RepoMeta {
+  defaultBranch: string;
+  isPrivate: boolean;
+}
+
+/** Date of the last commit on the default branch, read once when the download dialog first opens; null when that call fails. */
+export type LastCommit = { date: string } | null;
+
 /** One downloaded file: collection (src/source) hands these to language analysis (src/lang). */
 export interface SourceFile {
   path: string;

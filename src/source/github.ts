@@ -1,13 +1,25 @@
 import { isAuxPath, isConfigPath, isFetchableSource, isTestPath } from '../ir/paths';
-import type { BuildInput, SourceFile } from '../ir/types';
+import type { BuildInput, LastCommit, RepoMeta, RepositoryMetadata, SourceFile } from '../ir/types';
 import { cmp } from '../ir/util';
 
-export type CollectErrorCode = 'bad-input' | 'not-found' | 'rate-limit' | 'empty' | 'no-source' | 'network';
+export type { LastCommit, RepoMeta } from '../ir/types';
+
+/** Collection error codes (SYSTEM §4-1). GitHub answers 404 for a private repository opened without a token, so the two cannot be told apart. */
+export type CollectErrorCode =
+  | 'bad-input'
+  | 'not-found-or-private'
+  | 'bad-token'
+  | 'rate-limit'
+  | 'empty'
+  | 'no-source'
+  | 'network';
 
 export class CollectError extends Error {
   constructor(
     public code: CollectErrorCode,
     public detail = '',
+    /** For `rate-limit`: when the limit resets (epoch ms, from `x-ratelimit-reset`), null when GitHub did not say. */
+    public resetAt: number | null = null,
   ) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = 'CollectError';
@@ -43,11 +55,21 @@ export type CollectProgress =
 
 export interface CollectOptions {
   fetch?: typeof fetch;
+  /**
+   * Token for a private repository. It lives only in this call: it goes into the Authorization header of
+   * api.github.com requests and nowhere else. With a token every request goes to api.github.com, none to
+   * raw.githubusercontent.com, which refuses the Authorization preflight (RISKS K2, E1).
+   */
+  token?: string;
   maxFiles?: number;
   maxFileBytes?: number;
   concurrency?: number;
   /** Tests are left out of the download unless asked for; the default preprocessing drops them anyway. */
   includeTests?: boolean;
+  /** Tool configuration files (vite.config.ts and the like), left out by default (R9). */
+  includeConfig?: boolean;
+  /** Side folders (benchmarks, examples, docs). By default they are left out unless that would leave almost nothing (R9). */
+  includeAux?: boolean;
   onProgress?: (p: CollectProgress) => void;
 }
 
@@ -63,71 +85,124 @@ export interface CollectStats {
   truncatedTree: boolean;
 }
 
-/** What collection returns: the files for language analysis and the download counts. */
+/** One file of the tree. */
+export interface TreeBlob {
+  path: string;
+  sha?: string;
+  size?: number;
+}
+
+/** The tree of the first collection, kept in memory so a scope toggle downloads only the new paths (SYSTEM §4-1, RISKS K10). */
+export interface SourceTree {
+  ref: RepoRef;
+  branch: string;
+  treeSha: string;
+  truncated: boolean;
+  /** Number of tree entries, folders included. */
+  entryCount: number;
+  blobs: TreeBlob[];
+}
+
+/** What collection returns: the files for language analysis, the download counts, and what a later collection reuses. */
 export interface CollectedSources {
   input: BuildInput;
   stats: CollectStats;
+  repo: RepoMeta;
+  tree: SourceTree;
+  /** Downloaded source text by path, in memory only. */
+  contents: ReadonlyMap<string, string>;
 }
 
 interface TreeEntry {
   path: string;
   type: string;
+  sha?: string;
   size?: number;
 }
 
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
+const JSON_TYPE = 'application/vnd.github+json';
+/** contents API media type that returns the file itself instead of base64 JSON. */
+const RAW_TYPE = 'application/vnd.github.raw+json';
 
 function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
-/** Downloads a repository's source files. Turning them into a RawGraph is src/lang's job (SYSTEM §3-2). */
-export async function fetchSources(input: string, opts: CollectOptions = {}): Promise<CollectedSources> {
-  const ref = parseRepoInput(input);
-  if (!ref) throw new CollectError('bad-input', input);
-  const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
+function repoUrl(ref: RepoRef): string {
+  return `${API}/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`;
+}
+
+/** An empty token means a public repository. A header value must be visible ASCII, so anything else cannot be a token. */
+function cleanToken(token: string | undefined): string | undefined {
+  const t = token?.trim();
+  if (!t) return undefined;
+  if (!/^[\x21-\x7e]+$/.test(t)) throw new CollectError('bad-token');
+  return t;
+}
+
+function apiInit(accept: string, token: string | undefined): RequestInit {
+  const headers: Record<string, string> = { Accept: accept };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return { headers };
+}
+
+function resetAt(res: Response): number | null {
+  const v = Number(res.headers.get('x-ratelimit-reset'));
+  return Number.isFinite(v) && v > 0 ? v * 1000 : null;
+}
+
+/** Maps a failed GitHub response to a collection error (SYSTEM §3-1, §4-1). */
+function failure(res: Response, url: string, token: string | undefined): CollectError {
+  const s = res.status;
+  if (s === 401) return new CollectError('bad-token', url);
+  if (s === 429) return new CollectError('rate-limit', url, resetAt(res));
+  if (s === 403) {
+    const limited = res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after');
+    // With a token and quota left, 403 means the token may not open this repository
+    // (an organization can refuse fine-grained tokens, RISKS K2).
+    if (!limited && token) return new CollectError('bad-token', url);
+    // Without a token a 403 stays rate-limit even with neither header: GitHub's secondary rate limit can answer
+    // that way ("otherwise, wait for at least one minute"), and SYSTEM §3-1 maps 403 to rate-limit.
+    return new CollectError('rate-limit', url, resetAt(res));
+  }
+  if (s === 404 || s === 451) return new CollectError('not-found-or-private', url);
+  if (s === 409) return new CollectError('empty', url);
+  return new CollectError('network', `${s} ${url}`);
+}
+
+async function getJson<T>(f: typeof fetch, url: string, token: string | undefined): Promise<T> {
+  let res: Response;
+  try {
+    res = await f(url, apiInit(JSON_TYPE, token));
+  } catch (e) {
+    throw new CollectError('network', String(e));
+  }
+  if (!res.ok) throw failure(res, url, token);
+  return (await res.json()) as T;
+}
+
+interface Selection {
+  fetchable: number;
+  candidates: TreeBlob[];
+  small: TreeBlob[];
+  chosen: TreeBlob[];
+}
+
+/**
+ * Picks the files to download: what the default preprocessing keeps (no tests, configs or side folders,
+ * unless dropping the side folders would leave almost nothing), plus what the scope toggles turn on.
+ */
+function selectSources(blobs: TreeBlob[], opts: CollectOptions): Selection {
   const maxFiles = opts.maxFiles ?? 1500;
   const maxBytes = opts.maxFileBytes ?? 400_000;
-  const concurrency = opts.concurrency ?? 12;
-
-  const get = async (url: string, accept = 'application/vnd.github+json'): Promise<Response> => {
-    let res: Response;
-    try {
-      res = await f(url, { headers: { Accept: accept } });
-    } catch (e) {
-      throw new CollectError('network', String(e));
-    }
-    if (res.ok) return res;
-    if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
-      throw new CollectError('rate-limit');
-    }
-    if (res.status === 404 || res.status === 451) throw new CollectError('not-found', url);
-    if (res.status === 409) throw new CollectError('empty', url);
-    throw new CollectError('network', `${res.status} ${url}`);
-  };
-
-  opts.onProgress?.({ phase: 'repo' });
-  const repoJson = (await (await get(`${API}/repos/${ref.owner}/${ref.repo}`)).json()) as {
-    name: string;
-    owner: { login: string };
-    default_branch: string;
-  };
-  const branch = ref.ref ?? repoJson.default_branch;
-
-  opts.onProgress?.({ phase: 'tree' });
-  const treeJson = (await (
-    await get(`${API}/repos/${ref.owner}/${ref.repo}/git/trees/${encodePath(branch)}?recursive=1`)
-  ).json()) as { sha: string; tree: TreeEntry[]; truncated: boolean };
-
-  const blobs = treeJson.tree.filter((e) => e.type === 'blob');
-  // Download only what the default preprocessing keeps: no tests, configs or side folders
-  // (benchmarks, examples), unless dropping the side folders would leave almost nothing.
   const fetchable = blobs.filter((e) => isFetchableSource(e.path));
   const sourcesAll = fetchable.filter((e) => !isConfigPath(e.path));
   if (sourcesAll.length === 0) throw new CollectError('no-source');
-  const wanted = sourcesAll.filter((e) => opts.includeTests || !isTestPath(e.path));
-  const dropAux = wanted.filter((e) => !isAuxPath(e.path)).length >= 10;
+  const scoped = opts.includeConfig ? fetchable : sourcesAll;
+  const wanted = scoped.filter((e) => opts.includeTests || !isTestPath(e.path));
+  const dropAux = !opts.includeAux && wanted.filter((e) => !isAuxPath(e.path) && !isConfigPath(e.path)).length >= 10;
   const candidates = wanted.filter((e) => !dropAux || !isAuxPath(e.path));
   if (candidates.length === 0) throw new CollectError('no-source');
   const small = candidates.filter((e) => (e.size ?? 0) <= maxBytes);
@@ -139,16 +214,31 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
     )
     .slice(0, maxFiles)
     .sort((a, b) => cmp(a.path, b.path));
-  const packageFiles = blobs.filter(
-    (e) => (e.path === 'package.json' || e.path.endsWith('/package.json')) && !e.path.split('/').includes('node_modules'),
-  );
+  return { fetchable: fetchable.length, candidates, small, chosen };
+}
 
-  const rawUrl = (path: string) => `${RAW}/${ref.owner}/${ref.repo}/${encodePath(branch)}/${encodePath(path)}`;
-  const jobs = [...chosen.map((e) => ({ path: e.path, pkg: false })), ...packageFiles.map((e) => ({ path: e.path, pkg: true }))];
-  const sources: SourceFile[] = [];
-  const packageJsons: SourceFile[] = [];
+interface Job {
+  path: string;
+  pkg: boolean;
+}
+
+/** Downloads file bodies: raw.githubusercontent.com without a token, the contents API with one. Failed files are counted, not thrown. */
+async function download(
+  jobs: Job[],
+  tree: SourceTree,
+  f: typeof fetch,
+  token: string | undefined,
+  opts: CollectOptions,
+): Promise<{ sources: Map<string, string>; packages: SourceFile[] }> {
+  const { owner, repo } = tree.ref;
+  const fileUrl = (path: string) =>
+    token
+      ? `${repoUrl(tree.ref)}/contents/${encodePath(path)}?ref=${encodeURIComponent(tree.branch)}`
+      : `${RAW}/${owner}/${repo}/${encodePath(tree.branch)}/${encodePath(path)}`;
+  const concurrency = opts.concurrency ?? 12;
+  const sources = new Map<string, string>();
+  const packages: SourceFile[] = [];
   let done = 0;
-  let failed = 0;
   let cursor = 0;
   const total = jobs.length;
   opts.onProgress?.({ phase: 'files', done, total });
@@ -157,36 +247,154 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
     while (cursor < jobs.length) {
       const job = jobs[cursor++];
       try {
-        const res = await f(rawUrl(job.path));
+        const res = token ? await f(fileUrl(job.path), apiInit(RAW_TYPE, token)) : await f(fileUrl(job.path));
         if (res.ok) {
           const content = await res.text();
-          (job.pkg ? packageJsons : sources).push({ path: job.path, content });
-        } else if (!job.pkg) failed++;
+          if (job.pkg) packages.push({ path: job.path, content });
+          else sources.set(job.path, content);
+        }
       } catch {
-        if (!job.pkg) failed++;
+        // counted as failed by assemble()
       }
       done++;
       opts.onProgress?.({ phase: 'files', done, total });
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
-  if (sources.length === 0) throw new CollectError('network', 'no source file could be downloaded');
+  packages.sort((a, b) => cmp(a.path, b.path));
+  return { sources, packages };
+}
 
+function assemble(
+  meta: RepositoryMetadata,
+  repo: RepoMeta,
+  tree: SourceTree,
+  packageJsons: SourceFile[],
+  sel: Selection,
+  contents: Map<string, string>,
+): CollectedSources {
+  const sources: SourceFile[] = [];
+  for (const e of sel.chosen) {
+    const content = contents.get(e.path);
+    if (content !== undefined) sources.push({ path: e.path, content });
+  }
+  if (sources.length === 0) throw new CollectError('network', 'no source file could be downloaded');
   return {
-    input: {
-      meta: { owner: repoJson.owner.login, name: repoJson.name, ref: branch, treeSha: treeJson.sha },
-      sources,
-      packageJsons,
-    },
+    input: { meta, sources, packageJsons },
     stats: {
-      treeEntries: treeJson.tree.length,
-      sourceFiles: candidates.length,
-      skippedOther: fetchable.length - candidates.length,
+      treeEntries: tree.entryCount,
+      sourceFiles: sel.candidates.length,
+      skippedOther: sel.fetchable - sel.candidates.length,
       fetched: sources.length,
-      failed,
-      skippedLarge: candidates.length - small.length,
-      cappedFiles: small.length - chosen.length,
-      truncatedTree: Boolean(treeJson.truncated),
+      failed: sel.chosen.length - sources.length,
+      skippedLarge: sel.candidates.length - sel.small.length,
+      cappedFiles: sel.small.length - sel.chosen.length,
+      truncatedTree: tree.truncated,
     },
+    repo,
+    tree,
+    contents,
+  };
+}
+
+/**
+ * Downloads a repository's source files: repository info and tree from the API (2 calls), then the bodies.
+ * Turning them into a RawGraph is src/lang's job (SYSTEM §3-2).
+ */
+export async function fetchSources(input: string, opts: CollectOptions = {}): Promise<CollectedSources> {
+  const ref = parseRepoInput(input);
+  if (!ref) throw new CollectError('bad-input', input);
+  const token = cleanToken(opts.token);
+  const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
+
+  opts.onProgress?.({ phase: 'repo' });
+  const repoJson = await getJson<{ name: string; owner: { login: string }; default_branch: string; private?: boolean }>(
+    f,
+    repoUrl(ref),
+    token,
+  );
+  const branch = ref.ref ?? repoJson.default_branch;
+
+  opts.onProgress?.({ phase: 'tree' });
+  const treeJson = await getJson<{ sha: string; tree: TreeEntry[]; truncated: boolean }>(
+    f,
+    `${repoUrl(ref)}/git/trees/${encodePath(branch)}?recursive=1`,
+    token,
+  );
+
+  const tree: SourceTree = {
+    ref,
+    branch,
+    treeSha: treeJson.sha,
+    truncated: Boolean(treeJson.truncated),
+    entryCount: treeJson.tree.length,
+    blobs: treeJson.tree.filter((e) => e.type === 'blob').map(({ path, sha, size }) => ({ path, sha, size })),
+  };
+  const repo: RepoMeta = { defaultBranch: repoJson.default_branch, isPrivate: repoJson.private === true };
+  const meta: RepositoryMetadata = { owner: repoJson.owner.login, name: repoJson.name, ref: branch, treeSha: treeJson.sha };
+
+  const sel = selectSources(tree.blobs, opts);
+  const packageFiles = tree.blobs.filter(
+    (e) => (e.path === 'package.json' || e.path.endsWith('/package.json')) && !e.path.split('/').includes('node_modules'),
+  );
+  const jobs = [...sel.chosen.map((e) => ({ path: e.path, pkg: false })), ...packageFiles.map((e) => ({ path: e.path, pkg: true }))];
+  const got = await download(jobs, tree, f, token, opts);
+  return assemble(meta, repo, tree, got.packages, sel, got.sources);
+}
+
+/**
+ * Additional collection after a scope toggle (tests, configs, side folders): picks again from the kept tree and
+ * downloads only the paths not downloaded before (SYSTEM §4-1, R9). Turning a toggle off downloads nothing.
+ * The token, when there is one, comes in again with the options; collection does not keep it.
+ */
+export async function fetchMoreSources(prev: CollectedSources, opts: CollectOptions = {}): Promise<CollectedSources> {
+  const token = cleanToken(opts.token);
+  const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
+  const sel = selectSources(prev.tree.blobs, opts);
+  const jobs = sel.chosen.filter((e) => !prev.contents.has(e.path)).map((e) => ({ path: e.path, pkg: false }));
+  const got = await download(jobs, prev.tree, f, token, opts);
+  const contents = new Map(prev.contents);
+  for (const [path, text] of got.sources) contents.set(path, text);
+  return assemble(prev.input.meta, prev.repo, prev.tree, prev.input.packageJsons, sel, contents);
+}
+
+/**
+ * Reads the date of the last commit on the default branch with one call (`commit.committer.date`).
+ * Any failure (403, 429, network, an empty repository) gives null instead of an error: the poster is then drawn
+ * without the date line (SYSTEM §4-1, RISKS K1, OPEN D25).
+ */
+export async function fetchLastCommit(
+  ref: RepoRef,
+  opts: { token?: string; fetch?: typeof fetch } = {},
+): Promise<LastCommit> {
+  const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
+  try {
+    const token = cleanToken(opts.token);
+    const res = await f(`${repoUrl(ref)}/commits?per_page=1`, apiInit(JSON_TYPE, token));
+    if (!res.ok) return null;
+    const body = (await res.json()) as { commit?: { committer?: { date?: unknown } } }[];
+    const date = Array.isArray(body) ? body[0]?.commit?.committer?.date : undefined;
+    return typeof date === 'string' && date !== '' ? { date } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The screen calls the returned function each time the download dialog opens. The last-commit call goes out
+ * once per repository; later opens, failures included, reuse the first answer. A private repository answers
+ * 404 without a token, so an answer got without a token is not reused once a token is given (the key holds
+ * whether there was a token, never the token).
+ */
+export function createLastCommitReader(opts: { fetch?: typeof fetch } = {}): (ref: RepoRef, token?: string) => Promise<LastCommit> {
+  const seen = new Map<string, Promise<LastCommit>>();
+  return (ref, token) => {
+    const key = `${ref.owner}/${ref.repo}`.toLowerCase() + (token?.trim() ? ' with-token' : '');
+    let answer = seen.get(key);
+    if (!answer) {
+      answer = fetchLastCommit(ref, { token, fetch: opts.fetch });
+      seen.set(key, answer);
+    }
+    return answer;
   };
 }
