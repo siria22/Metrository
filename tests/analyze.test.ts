@@ -182,7 +182,7 @@ describe('fetchRepository (LA4)', () => {
 
   it('maps GitHub failures to error codes', async () => {
     await expect(fetchRepository('o/fixture', { fetch: fakeFetch({}, { status: 404 }).fn })).rejects.toMatchObject({
-      code: 'not-found',
+      code: 'not-found-or-private',
     });
     const limited = fakeFetch({}, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }).fn;
     await expect(fetchRepository('o/fixture', { fetch: limited })).rejects.toMatchObject({ code: 'rate-limit' });
