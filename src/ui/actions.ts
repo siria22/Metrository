@@ -60,7 +60,12 @@ export async function openDownload(store: Store, readLastCommit: (ref: RepoRef, 
   const view = store.get().view;
   if (!view) return;
   store.set(openDialog(store.get()));
-  const lastCommit = await readLastCommit({ owner: view.owner, repo: view.name }, store.get().token.trim() || undefined);
+  let lastCommit: LastCommit = null;
+  try {
+    lastCommit = await readLastCommit({ owner: view.owner, repo: view.name }, store.get().token.trim() || undefined);
+  } catch {
+    // M1 answers null on failure; a reader that throws counts the same: the poster leaves the date line out.
+  }
   store.set(setLastCommit(store.get(), view, lastCommit));
 }
 

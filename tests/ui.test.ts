@@ -217,6 +217,14 @@ describe('download dialog state (SC5, R23, R30)', () => {
     expect(renderArt(artInput(kyView), artOptions(d, null))).toContain('Last commit 2026-12-19');
   });
 
+  it('settles the date as none when the last-commit reader throws', async () => {
+    const store = recordingStore(onMap);
+    await openDownload(store, async () => {
+      throw new Error('network');
+    });
+    expect(store.get().dialog?.lastCommit).toBeNull();
+  });
+
   it('drops a last-commit answer that comes back after the map changed', async () => {
     const store = recordingStore(onMap);
     let answer!: (v: { date: string }) => void;
