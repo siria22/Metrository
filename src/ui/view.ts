@@ -787,7 +787,7 @@ function syncTopbar(root: HTMLElement): void {
 }
 
 // ---- S15: SC2 map controls (73:5785, 불러오는 중 73:6163, 오류 73:6539) and SC3 advanced settings (73:6918, 빈 상태
-// 73:7392, 불러오는 중 73:7794, 오류 73:8271). The right panel is 440px: 노선도 조절, then the 고급 설정 row (IA rule 「자리」).
+// 73:7392, 불러오는 중 73:7794, 오류 73:8271). The right panel is 440px: 노선도 설정, then the 고급 설정 row (IA rule 「자리」).
 
 export interface ControlHandlers {
   preset(id: PresetId): void;
