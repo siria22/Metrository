@@ -1,5 +1,5 @@
 // Loaded after src/ui/main.ts by tests/browser/s18.slow.ts only. Drives the real app page and posts what it measured
-// to /__s18_result. Mode from `?s18=`: `first` (SC1, example rotation, then build vitejs/vite) or `map` (SC2 from
+// to /__s18_result. Mode from `?s18=`: `first` (SC1 widths, then build vitejs/vite) or `map` (SC2 from
 // `?repo=`: widths, download dialog, screen language, two-finger zoom).
 type Measured = Record<string, unknown>;
 export {};
@@ -70,20 +70,14 @@ function touch(target: Element, type: string, id: number, x: number, y: number):
 const scaleOf = (svg: SVGSVGElement) => Number(svg.style.transform.match(/scale\(([\d.]+)\)/)?.[1] ?? 1);
 
 async function first(r: Measured): Promise<void> {
+  // The example maps are an inline SVG since v3 S26; their rotation is measured in tests/browser/s26.slow.ts.
   const fig = await until(() => $<HTMLElement>('figure.example'));
-  const img = fig.querySelector('img')!;
-  await until(() => img.complete && img.naturalWidth > 0);
+  await until(() => fig.querySelector('svg'));
   r.page = page();
   r.outside = outside();
   r.inside = inside(['.headline', '.intro', '[data-key="repo"]', '[data-key="build"]', '[data-key="token"]', 'figure.example', '[data-key="locale-en"]']);
   r.placeholder = $<HTMLInputElement>('[data-key="repo"]')!.placeholder;
   r.exampleLabel = fig.getAttribute('aria-label');
-  r.examples = [{ at: 0, repo: fig.dataset.repo, alt: img.alt, loaded: img.naturalWidth > 0 }];
-  const t0 = performance.now();
-  for (const at of [5600, 10600]) {
-    await wait(at - (performance.now() - t0));
-    (r.examples as unknown[]).push({ at, repo: fig.dataset.repo, alt: img.alt, loaded: img.complete && img.naturalWidth > 0 });
-  }
   // AC7-4 second line: the example address in the field, then 노선도 만들기.
   const input = $<HTMLInputElement>('[data-key="repo"]')!;
   input.value = 'vitejs/vite';

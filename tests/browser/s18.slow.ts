@@ -8,8 +8,8 @@
  * (s18-driver.ts), at 360x800 and 1280x800, and once more at 360 in dark mode. Checks:
  *  - AC7-1: at 360px no horizontal scroll; map, Identity card, download button and top bar controls inside the width;
  *    the token field and the download dialog too.
- *  - AC7-4 (automatic part): first screen guide, placeholder vitejs/vite, the example map changes after 5 s and again
- *    after 10 s, building vitejs/vite gives a map, console errors 0.
+ *  - AC7-4 (automatic part): first screen guide, placeholder vitejs/vite, building vitejs/vite gives a map, console
+ *    errors 0. The example maps' rotation (v2 AC7-4) was replaced by v3 S26 (AC1-4): tests/browser/s26.slow.ts.
  *  - AC7-3: after switching to English the screen text has 0 Hangul (the 한국어 button name aside, OPEN FB15) and
  *    the map SVG string is unchanged.
  *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
@@ -147,10 +147,6 @@ async function main(): Promise<number> {
       if (r.mode === 'first') {
         check(r.placeholder === 'vitejs/vite', `${name}: repository placeholder is vitejs/vite`);
         check(r.exampleLabel === '예시 노선도', `${name}: example slot is named (${r.exampleLabel})`);
-        const ex = r.examples ?? [];
-        check(ex.length === 3 && ex.every((e: Report) => e.loaded), `${name}: example pictures loaded`);
-        check(ex[0]?.repo !== ex[1]?.repo && ex[1]?.repo !== ex[2]?.repo, `${name}: example changes after 5 s and 10 s (${ex.map((e: Report) => e.repo)})`);
-        check(ex.every((e: Report) => e.alt === `${e.repo} 노선도`), `${name}: example picture alt names its repository`);
         check(r.built?.stations > 0, `${name}: vitejs/vite builds a map (${r.built?.stations} stations)`);
       } else {
         check(r.tokenOutside?.length === 0, `${name}: token field inside the width (${r.tokenOutside?.slice(0, 3)})`);
