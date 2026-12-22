@@ -1,4 +1,4 @@
-export const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'];
+export const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.kt', '.java', '.py', '.rs'];
 
 /** Directory names that only hold build output, caches or third-party code. */
 export const BUILD_SEGMENTS = [
@@ -16,6 +16,9 @@ export const BUILD_SEGMENTS = [
   '.cache',
   '.git',
   'vendor',
+  'venv',
+  'site-packages',
+  'target',
 ];
 
 /** Folders that sit beside the product code: benchmarks, examples, docs sites, playgrounds. */

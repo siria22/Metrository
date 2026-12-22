@@ -1,0 +1,12 @@
+# source -> target : kind
+# Not edges: kotlinx.coroutines.launch, java.util.UUID (external), com.acme.util.content (a constructor
+# property of Box, not a top-level declaration), imports inside comments and strings.
+app/src/main/kotlin/com/acme/app/Main.kt -> core/src/main/kotlin/com/acme/core/Engine.kt : import
+app/src/main/kotlin/com/acme/app/Main.kt -> core/src/main/kotlin/com/acme/core/model/Part.kt : wildcard
+app/src/main/kotlin/com/acme/app/Main.kt -> core/src/main/kotlin/com/acme/core/model/Wheel.kt : wildcard
+app/src/main/kotlin/com/acme/app/Main.kt -> misc/Gear.kt : wildcard
+app/src/main/kotlin/com/acme/app/Main.kt -> util/src/main/kotlin/com/acme/util/Braces.kt : import
+app/src/main/kotlin/com/acme/app/Main.kt -> util/src/main/kotlin/com/acme/util/Format.kt : import
+app/src/main/kotlin/com/acme/app/Main.kt -> util/src/main/kotlin/com/acme/util/Strings.kt : import
+app/src/main/kotlin/com/acme/app/Main.kt -> util/src/main/java/com/acme/util/Checks.java : import
+core/src/main/kotlin/com/acme/core/Engine.kt -> core/src/main/kotlin/com/acme/core/model/Part.kt : import

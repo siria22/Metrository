@@ -1,0 +1,12 @@
+# source -> target : kind
+# Not edges: java.util.List, com.google.gson.Gson (external), OrderService -> Audit (same package, no import),
+# the doc-comment link, imports inside comments, strings and the text block.
+src/main/java/org/shop/App.java -> src/main/java/org/shop/model/Item.java : wildcard
+src/main/java/org/shop/App.java -> src/main/java/org/shop/model/Order.java : import
+src/main/java/org/shop/App.java -> src/main/java/org/shop/model/Order.java : wildcard
+src/main/java/org/shop/App.java -> src/main/java/org/shop/service/Audit.java : import
+src/main/java/org/shop/App.java -> src/main/java/org/shop/service/OrderService.java : import
+src/main/java/org/shop/App.java -> src/main/java/org/shop/util/Money.java : import
+src/main/java/org/shop/App.java -> src/main/java/org/shop/util/Money.java : wildcard
+src/main/java/org/shop/service/OrderService.java -> src/main/java/org/shop/model/Order.java : import
+src/main/java/org/shop/service/OrderService.java -> src/main/java/org/shop/util/Money.java : import

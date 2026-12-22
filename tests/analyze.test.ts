@@ -190,7 +190,8 @@ describe('fetchRepository (LA4)', () => {
   });
 
   it('reports a repository without JS/TS sources', async () => {
-    const { fn } = fakeFetch({ 'main.py': 'print(1)' });
+    // v2 R5 analyzes Python too, so the repository holds a language outside the analyzer instead.
+    const { fn } = fakeFetch({ 'main.go': 'package main' });
     await expect(fetchRepository('o/fixture', { fetch: fn })).rejects.toMatchObject({ code: 'no-source' });
   });
 });

@@ -335,7 +335,7 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
 
   const sel = selectSources(tree.blobs, opts);
   const packageFiles = tree.blobs.filter(
-    (e) => (e.path === 'package.json' || e.path.endsWith('/package.json')) && !e.path.split('/').includes('node_modules'),
+    (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
   );
   const jobs = [...sel.chosen.map((e) => ({ path: e.path, pkg: false })), ...packageFiles.map((e) => ({ path: e.path, pkg: true }))];
   const got = await download(jobs, tree, f, token, opts);
