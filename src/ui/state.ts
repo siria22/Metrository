@@ -3,10 +3,12 @@
 // The token lives only in `AppState.token`: never in the address, storage, cookies, exported files or logs (R4).
 // Later steps (S15 controls, S16 growth, S17 dialog, S18 language and guide) add their fields here.
 import type { Locale } from '../design/copy';
-import { identityResult, type IdentityResult } from '../identity';
+import { STRIP_G } from '../design/strip';
+import { complexityOf, identityResult, repositoryComplexity, type ComplexityResult, type IdentityResult, type NetworkPlanner } from '../identity';
 import { withConfig, type MetroConfig } from '../ir/config';
 import type { LastCommit } from '../ir/types';
 import { EmptyMapError, type MapDraw } from '../pipeline/draw';
+import { createEngine } from '../pipeline/engine';
 import type { ArtInput, ArtOptions } from '../render/poster';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
@@ -167,6 +169,21 @@ export const setPng = (s: AppState, png: PngState): AppState => withDialog(s, { 
 
 // ---- derived values ----
 
+/** An engine of its own for G, so counting the base network leaves the drawn map's stage cache alone (SYSTEM §4-10). */
+let basePlanner: NetworkPlanner | null = null;
+
+/**
+ * G of a collected repository on its base network, placed on the strip of imaginary maps (decision ledger RC20,
+ * RC22). If the base settings leave nothing to draw, G is counted on the drawn map instead.
+ */
+function complexityOfView(collection: Collection, draw: MapDraw): ComplexityResult {
+  try {
+    return repositoryComplexity((basePlanner ??= createEngine()), collection.raw, STRIP_G);
+  } catch {
+    return complexityOf(draw.result.network, STRIP_G);
+  }
+}
+
 /** The view of a collected repository and its drawn map. */
 export function viewOf(collection: Collection, draw: MapDraw): MapView {
   return {
@@ -175,7 +192,7 @@ export function viewOf(collection: Collection, draw: MapDraw): MapView {
     isPrivate: collection.repo.isPrivate,
     collection,
     draw,
-    identity: identityResult(draw.result),
+    identity: identityResult(draw.result, complexityOfView(collection, draw)),
   };
 }
 
@@ -207,7 +224,7 @@ export function fileBase(view: MapView): string {
 /** What the renderer needs for the dialog preview and the downloads. */
 export function artInput(view: MapView): ArtInput {
   const r = view.draw.result;
-  return { layout: r.layout, report: r.reduced.report, identity: view.identity, ncs: view.identity.ncs };
+  return { layout: r.layout, report: r.reduced.report, identity: view.identity };
 }
 
 /** Download settings: poster on, paper theme (OPEN D22), auto aspect, the share link and the last commit date. */

@@ -183,7 +183,9 @@ describe('growth series (PRD AC5-1, SYSTEM §4-7)', () => {
     expect(drawn.compression.applied).toBe(true);
     expect(drawn.config.selection.excluded.length).toBeGreaterThan(0);
     const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: drawn.config, main });
-    expect(series.snapshots[series.snapshots.length - 1].svg).toBe(drawn.result.svg);
+    // Only the head's ref line differs: the snapshot names its commit (short sha), the main map its branch (S23, PRD R12).
+    const noRef = (svg: string) => svg.replace(/<text class="hd-branch"[^>]*>[^<]*<\/text>/, '');
+    expect(noRef(series.snapshots[series.snapshots.length - 1].svg)).toBe(noRef(drawn.result.svg));
     // The older snapshots had no devtools folder; they draw without the exclusion instead of failing.
     expect(series.snapshots).toHaveLength(GROWTH_VERSIONS.length);
   });

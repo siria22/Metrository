@@ -74,9 +74,11 @@ describe('SC4 slider stops (PRD AC5-1, SYSTEM §4-7)', () => {
       expect(m.dots.filter((d) => d !== 'missing')).toHaveLength(expected.length);
       expect(m.missing).toBe(0);
       expect(m.notice).toBeNull();
-      // The slider starts on the newest snapshot, which draws exactly like the main map.
+      // The slider starts on the newest snapshot, which draws exactly like the main map; only the head's ref line
+      // differs: the snapshot names its commit (short sha), the main map its branch (S23, PRD R12).
       expect(m.index).toBe(expected.length - 1);
-      expect(m.stops[m.index].svg).toBe(view.draw.result.svg);
+      const noRef = (svg: string) => svg.replace(/<text class="hd-branch"[^>]*>[^<]*<\/text>/, '');
+      expect(noRef(m.stops[m.index].svg)).toBe(noRef(view.draw.result.svg));
 
       // Slide from the first stop to the last: one map per stop, drawn from that tag's files.
       let s = setGrowthIndex(store.get(), 0);

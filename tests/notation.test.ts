@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { imageCopy } from '../src/design/copy';
 import { MAP_FONT, textAdvance } from '../src/design/font';
+import { STRIP_G } from '../src/design/strip';
 import { tokens } from '../src/design/tokens';
+import { complexityOf, identityResult } from '../src/identity';
 import { withConfig } from '../src/ir/config';
 import type { MetroLayout, MetroNetwork, RawGraph } from '../src/ir/types';
 import { generate, type MetroResult } from '../src/pipeline/generate';
 import { LABEL_FONT } from '../src/pipeline/layout';
-import { complexityReport } from '../src/pipeline/metrics';
 import { renderArt, type ArtInput, type ArtOptions } from '../src/render/poster';
 import {
   FONT,
@@ -39,7 +40,7 @@ const legendTexts = (svg: string) =>
 const legendKeyRows = (svg: string) =>
   [...svg.matchAll(/<g class="lg-key" data-key="(\w+)">([\s\S]*?)<\/g>/g)].map((m) => ({ key: m[1], text: unescape(/<text[^>]*>([^<]*)<\/text>/.exec(m[2])![1]) }));
 
-const input = (res: MetroResult): ArtInput => ({ layout: res.layout, report: res.reduced.report, identity: res.identity, ncs: complexityReport(res).representation.ncs });
+const input = (res: MetroResult): ArtInput => ({ layout: res.layout, report: res.reduced.report, identity: identityResult(res, complexityOf(res.network, STRIP_G)) });
 const art = (o: Partial<ArtOptions>): ArtOptions => ({ theme: 'paper', aspect: 'auto', poster: true, shareLink: null, lastCommit: null, ...o });
 
 /** The three images that carry the notation: the screen map, the map-only download and the poster. */
@@ -139,7 +140,7 @@ describe('line names stay distinct when the clustering repeats one (PRD R13, DRA
 
   it('draws the distinct names on the map and in the legend', () => {
     const layout = renamed(base, Array.from({ length: n }, () => ['packages/core', 0]));
-    const svg = renderSvg(layout, { theme: 'paper', showLabels: true, showLegend: true }, base.reduced.report, base.identity, { hitAreas: false });
+    const svg = renderSvg(layout, { theme: 'paper', showLabels: true, showLegend: true }, base.reduced.report, { hitAreas: false });
     expect(new Set(lineTitles(svg)).size).toBe(lineTitles(svg).length);
     expect(new Set(legendTexts(svg)).size).toBe(n);
   });
@@ -206,7 +207,7 @@ describe('notation marks', () => {
     const [, res] = AC_RESULTS.find(([n]) => n === 'components 600')!;
     const net: MetroNetwork = { ...res.network, intercity: [{ a: res.network.stations[0].id, b: res.network.stations[1].id }] as MetroNetwork['intercity'] };
     expect(legendKeys(net)).toContain('intercity');
-    const svg = renderSvg({ ...res.layout, network: net }, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, res.identity, { hitAreas: true });
+    const svg = renderSvg({ ...res.layout, network: net }, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, { hitAreas: true });
     const row = legendKeyRows(svg).find((r) => r.key === 'intercity');
     expect(row?.text).toBe(imageCopy.keys.intercity);
     expect(svg).toContain(`stroke="${THEMES.night.rail}"`);

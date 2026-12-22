@@ -1,0 +1,283 @@
+// S23 (v3): the map image head (PRD R12, AC2-1 image part) and the poster (PRD R28, R29, R30, AC7-1), measured on
+// the SVG strings the app downloads, and the IdentityResult contract the screen card reads (decision ledger RC22).
+// CASES D-2a to D-2g and I-1a to I-1n; SYSTEM §4-6 v3. Positions are SVG units; text widths are M9 `textAdvance`
+// estimates, which never draw narrower than the fonts measured for OPEN YT-10.
+import { describe, expect, it } from 'vitest';
+import { imageCopy } from '../src/design/copy';
+import { textAdvance } from '../src/design/font';
+import { STRIP_G } from '../src/design/strip';
+import { degreeOf, repositoryComplexity } from '../src/identity';
+import { withConfig } from '../src/ir/config';
+import type { RawGraph } from '../src/ir/types';
+import { drawMap } from '../src/pipeline/draw';
+import { createEngine } from '../src/pipeline/engine';
+import { POSTER_SIZE, renderArt } from '../src/render/poster';
+import type { CollectedSources, CollectStats } from '../src/source/github';
+import type { Collection } from '../src/ui/collect';
+import { artInput, artOptions, initialState, mapConfig, openDialog, shareLink, viewOf, type MapView } from '../src/ui/state';
+import { FIXTURE_REPOS, loadFixture } from './fixtures';
+
+const PAGE = { origin: 'https://example.github.io', pathname: '/metrository/' };
+const engine = createEngine();
+
+function viewFor(raw: RawGraph, config = mapConfig()): MapView {
+  const collection: Collection = { raw, stats: {} as CollectStats, repo: { defaultBranch: raw.meta.ref, isPrivate: false }, sources: {} as CollectedSources };
+  return viewOf(collection, drawMap(engine, raw, config));
+}
+
+const VIEWS = new Map(FIXTURE_REPOS.map((r) => [r, viewFor(loadFixture(r))]));
+
+/** The poster as downloaded with the dialog's settings untouched (CASES I-1: 「설정을 바꾸지 않은 채」). */
+function defaultPoster(view: MapView): string {
+  const dialog = openDialog({ ...initialState('ko'), screen: 'map', view }).dialog!;
+  return renderArt(artInput(view), artOptions({ ...dialog, lastCommit: { date: '2026-12-19T08:12:00Z' } }, shareLink(view, PAGE)));
+}
+
+// ---- a small reader for the SVG strings: text elements with their absolute position ----
+
+interface Text {
+  cls: string;
+  text: string;
+  /** Baseline start (or end, for `text-anchor="end"`) and baseline, in root units. */
+  x: number;
+  y: number;
+  size: number;
+  left: number;
+  right: number;
+}
+
+const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+
+/** Every `<text>` with its position through the `translate`/`scale` of the groups around it. */
+function textsOf(svg: string): Text[] {
+  const stack = [{ x: 0, y: 0, s: 1 }];
+  const out: Text[] = [];
+  for (const m of svg.matchAll(/<(\/?)(g|svg|text)\b([^>]*)>(?:([^<]*)<\/text>)?/g)) {
+    const [, close, tag, attrs, content] = m;
+    const top = stack[stack.length - 1];
+    if (close) {
+      if (tag !== 'text') stack.pop();
+      continue;
+    }
+    if (tag === 'g' || tag === 'svg') {
+      const t = /translate\(([-\d.]+) ([-\d.]+)\)(?: scale\(([-\d.]+)\))?/.exec(attr(m[0], 'transform') ?? '');
+      stack.push(t ? { x: top.x + top.s * Number(t[1]), y: top.y + top.s * Number(t[2]), s: top.s * Number(t[3] ?? 1) } : { ...top });
+      if (attrs.trimEnd().endsWith('/')) stack.pop();
+      continue;
+    }
+    const x = top.x + top.s * Number(attr(m[0], 'x') ?? 0);
+    const y = top.y + top.s * Number(attr(m[0], 'y') ?? 0);
+    const size = top.s * Number(attr(m[0], 'font-size') ?? 0);
+    const text = unescape(content ?? '');
+    const w = textAdvance(text, size, Number(attr(m[0], 'font-weight') ?? 400) >= 600);
+    const end = attr(m[0], 'text-anchor') === 'end';
+    out.push({ cls: attr(m[0], 'class') ?? '', text, x, y, size, left: end ? x - w : x, right: end ? x : x + w });
+  }
+  return out;
+}
+
+const rootSize = (svg: string) => {
+  const m = /<svg [^>]*width="([\d.]+)" height="([\d.]+)"/.exec(svg)!;
+  return { width: Number(m[1]), height: Number(m[2]) };
+};
+const STATS = /^\d+ files?, \d+ stations?, \d+ lines?$/;
+const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+/** The left column under the first line of the left half: the lines sharing its left edge, top to bottom. */
+function leftColumn(texts: Text[], width: number): Text[] {
+  const first = texts.filter((t) => t.left < width / 2).reduce((a, b) => (b.y < a.y ? b : a));
+  return texts.filter((t) => near(t.left, first.left) && t.y >= first.y).sort((a, b) => a.y - b.y);
+}
+
+// ---- AC2-1, image part: the map image head (CASES D-2a to D-2g) ----
+
+describe('AC2-1 map image head (PRD R12, Figma 152:889)', () => {
+  for (const repo of FIXTURE_REPOS) {
+    const view = VIEWS.get(repo)!;
+    const svg = view.draw.result.svg;
+    const { width: W, height: H } = rootSize(svg);
+    const texts = textsOf(svg);
+    const raw = loadFixture(repo);
+
+    it(`${repo}: D-2a/b/c the first line at the top left is the repository, then the branch, then the stats`, () => {
+      const col = leftColumn(texts, W);
+      expect(col[0].text).toBe(repo);
+      expect(col[0].left).toBeLessThan(W / 2);
+      expect(col[0].y).toBeLessThan(H / 4);
+      expect(col[1].text).toBe(raw.meta.ref);
+      expect(col[2].text).toMatch(STATS);
+      expect(col[2].text).toBe(imageCopy.stats(view.draw.result.reduced.report.files, view.draw.result.reduced.report.stations, view.draw.result.reduced.report.lines));
+      expect(col[2].y).toBeLessThan(H / 4);
+      // Nothing of the map is drawn above the head's last line.
+      const labels = texts.filter((t) => t.cls === 'lb');
+      expect(Math.min(...labels.map((t) => t.y - t.size))).toBeGreaterThan(col[2].y);
+    });
+
+    it(`${repo}: D-2d the Lines legend title starts right of those three lines`, () => {
+      const col = leftColumn(texts, W).slice(0, 3);
+      const title = texts.find((t) => t.text === imageCopy.legend)!;
+      expect(title).toBeDefined();
+      expect(title.left).toBeGreaterThan(Math.max(...col.map((t) => t.right)));
+      expect(title.y).toBeLessThan(H / 4);
+    });
+
+    it(`${repo}: D-2e/f Metrository and the slogan sit in the top right quarter`, () => {
+      for (const s of [imageCopy.brand, imageCopy.slogan]) {
+        const t = texts.find((x) => x.text === s)!;
+        expect(t, s).toBeDefined();
+        expect(t.left, s).toBeGreaterThanOrEqual(W / 2);
+        expect(t.right, s).toBeLessThanOrEqual(W);
+        expect(t.y, s).toBeLessThan(H / 4);
+      }
+    });
+
+    it(`${repo}: D-2g no type line — Type, Unclassified, close to and Nearest appear 0 times`, () => {
+      for (const word of ['Type', 'Unclassified', 'close to', 'Nearest']) expect(texts.filter((t) => t.text.includes(word)).map((t) => t.text), word).toEqual([]);
+      expect(svg).not.toContain('class="identity"');
+    });
+  }
+});
+
+// ---- AC7-1: the poster (CASES I-1a to I-1n) ----
+
+/** Each Identity cell's markup, in drawing order: Type, City, Scale, Complexity. */
+function cellBlocks(svg: string): string[] {
+  const from = svg.indexOf('<g class="identity">');
+  return svg.slice(from, svg.indexOf('\n</g>\n</g>', from)).split('<g class="cell" ').slice(1);
+}
+const cellText = (block: string, cls: string) => [...block.matchAll(new RegExp(`<text class="${cls}"[^>]*>([^<]*)</text>`, 'g'))].map((m) => unescape(m[1]));
+const rectOf = (tag: string) => ['x', 'y', 'width', 'height'].map((k) => Number(attr(tag, k)));
+
+describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
+  for (const repo of FIXTURE_REPOS) {
+    const view = VIEWS.get(repo)!;
+    const svg = defaultPoster(view);
+    const texts = textsOf(svg);
+    const W = POSTER_SIZE.width;
+    const area = rectOf(/<rect class="poster-map-area"[^>]*\/>/.exec(svg)![0]);
+    const head = texts.filter((t) => t.y < area[1]);
+    const cells = cellBlocks(svg);
+    const cellRects = cells.map((b) => rectOf(/^data-slot="\w+">\n(<rect [^>]*\/>)/.exec(b)![1]));
+    const cellsBottom = Math.max(...cellRects.map((r) => r[1] + r[3]));
+
+    it(`${repo}: is the 2:3 poster (1200x1800)`, () => {
+      expect(rootSize(svg)).toEqual({ width: 1200, height: 1800 });
+    });
+
+    it(`${repo}: I-1a to I-1d the head's top left reads the repository, the branch, the last commit and the stats`, () => {
+      const col = leftColumn(texts, W);
+      expect(col[0].text).toBe(repo);
+      expect(col[0].left).toBeLessThan(W / 2);
+      expect(col.slice(0, 4).map((t) => t.text)).toEqual([repo, loadFixture(repo).meta.ref, 'Last commit 2026-12-19', col[3].text]);
+      expect(col[2].text).toMatch(/^Last commit \d{4}-\d{2}-\d{2}$/);
+      expect(col[3].text).toMatch(STATS);
+      for (const t of col.slice(0, 4)) expect(t.y, t.text).toBeLessThan(area[1]);
+    });
+
+    it(`${repo}: I-1e the Lines legend is in the head, at the left, beside the text column`, () => {
+      const title = head.find((t) => t.text === imageCopy.legend)!;
+      expect(title).toBeDefined();
+      expect(title.left).toBeLessThan(W / 2);
+      expect(title.left).toBeGreaterThan(Math.max(...leftColumn(texts, W).slice(0, 4).map((t) => t.right)));
+      expect((svg.match(/<g class="lg" /g) ?? []).length).toBe(view.draw.result.network.lines.length);
+    });
+
+    it(`${repo}: I-1f/g Metrository and the slogan are at the head's top right`, () => {
+      for (const s of [imageCopy.brand, imageCopy.slogan]) {
+        const t = head.find((x) => x.text === s)!;
+        expect(t, s).toBeDefined();
+        expect(t.left, s).toBeGreaterThanOrEqual(W / 2);
+        expect(t.right, s).toBeLessThanOrEqual(W);
+      }
+    });
+
+    it(`${repo}: I-1h/i under the four cells only the QR and the scan line; no Drawn with Metrository`, () => {
+      const after = svg.slice(svg.indexOf('\n</g>\n</g>', svg.indexOf('<g class="identity">')) + '\n</g>\n</g>'.length);
+      expect(after).toMatch(/^\n<text class="scan"[^>]*>Scan to open the live map\.<\/text>\n<g class="qr" [^>]*>\n<rect [^>]*\/>\n<path [^>]*\/>\n<\/g>\n<\/svg>$/);
+      const below = texts.filter((t) => t.y - t.size > cellsBottom);
+      expect(below.map((t) => t.text)).toEqual([imageCopy.scanHint]);
+      expect(Number(attr(/<g class="qr"[^>]*>\n(<rect [^>]*\/>)/.exec(svg)![1], 'y'))).toBeGreaterThan(cellsBottom);
+      expect(texts.filter((t) => t.text.includes(imageCopy.drawnWith))).toEqual([]);
+      expect(svg).not.toContain(imageCopy.drawnWith);
+    });
+
+    it(`${repo}: I-1j the map area is the poster width less twice the repository name's left x (within 1 unit)`, () => {
+      const repoLeft = leftColumn(texts, W)[0].left;
+      expect(Math.abs(area[2] - (W - 2 * repoLeft))).toBeLessThanOrEqual(1);
+      // The map itself stays inside that area.
+      const map = /<g class="map" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(svg)!;
+      expect(Number(map[1])).toBeGreaterThanOrEqual(area[0] - 0.1);
+      expect(Number(map[2])).toBeGreaterThanOrEqual(area[1] - 0.1);
+    });
+
+    it(`${repo}: I-1k every cell has two or more lines under its slot name, a value and a note`, () => {
+      expect(cells).toHaveLength(4);
+      cells.forEach((b, i) => {
+        expect(cellText(b, 'slot'), `cell ${i}`).toHaveLength(1);
+        expect(cellText(b, 'value').length, `cell ${i}`).toBeGreaterThanOrEqual(1);
+        expect(cellText(b, 'note').length, `cell ${i}`).toBeGreaterThanOrEqual(1);
+        expect(cellText(b, 'value').length + cellText(b, 'note').length).toBeGreaterThanOrEqual(2);
+      });
+      expect(cells.map((b) => cellText(b, 'slot')[0])).toEqual(['Type', 'City', 'Scale', 'Complexity']);
+      expect(cellText(cells[1], 'note').join(' ')).toBe(imageCopy.urbanLine(view.identity.urban));
+      expect(cellText(cells[2], 'note').join(' ')).toBe(imageCopy.scaleLine(view.identity.scale));
+      expect(cellText(cells[3], 'note').join(' ')).toBe(imageCopy.measuredAgainst);
+    });
+
+    it(`${repo}: I-1l the Type note starts with the degree word and names the nearest type`, () => {
+      const note = cellText(cells[0], 'note').join(' ');
+      expect(note).toMatch(/^(Somewhat|Fairly|Very) close to /);
+      expect(note.startsWith(imageCopy.closeTo(view.identity.nearest, view.identity.degree))).toBe(true);
+      expect(note).not.toMatch(/\d%/);
+    });
+
+    it(`${repo}: I-1m the Complexity value is the comparison sentence`, () => {
+      const value = cellText(cells[3], 'value').join(' ');
+      expect(value).toMatch(/^(As complex as the |Simpler than |More complex than )/);
+      expect(value).toBe(imageCopy.compare(view.identity.complexity.nearest, view.identity.complexity.relation));
+    });
+
+    it(`${repo}: I-1n the Complexity cell holds the five imaginary maps in one row, one mark at the position, no bar`, () => {
+      const b = cells[3];
+      const cards = [...b.matchAll(/<g class="strip-card" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)"><svg /g)];
+      expect(cards).toHaveLength(5);
+      expect(new Set(cards.map((c) => c[2])).size).toBe(1);
+      const xs = cards.map((c) => Number(c[1]));
+      expect([...xs].sort((p, q) => p - q)).toEqual(xs);
+      expect(b).not.toContain('class="pic"');
+      const marks = [...b.matchAll(/<rect class="strip-mark" x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)"/g)];
+      expect(marks).toHaveLength(1);
+      const cardW = 132 * Number(cards[0][3]);
+      const centre = Number(marks[0][1]) + Number(marks[0][2]) / 2;
+      const expected = xs[0] + cardW / 2 + view.identity.complexity.position * (xs[4] - xs[0]);
+      expect(Math.abs(centre - expected)).toBeLessThan(0.2);
+    });
+  }
+});
+
+// ---- the IdentityResult contract (SYSTEM §1, §4-5 v3, §4-10; decision ledger RC22) ----
+
+describe('IdentityResult carries the degree word and ComplexityResult (RC22)', () => {
+  /** SYSTEM §4-6 지은 것(S22): the fixtures' places on the strip. */
+  const PLACES: Record<string, number> = { 'sindresorhus/ky': 0.154, 'vitejs/vite': 0.572, 'honojs/hono': 0.635, 'expressjs/express': 0 };
+
+  it('viewOf sets the degree from the similarity and G from the base network with the strip G', () => {
+    for (const repo of FIXTURE_REPOS) {
+      const id = VIEWS.get(repo)!.identity;
+      expect(id.degree, repo).toBe(degreeOf(id.similarity));
+      expect(id.complexity, repo).toEqual(repositoryComplexity(createEngine(), loadFixture(repo), STRIP_G));
+      expect(id.complexity.position, repo).toBeCloseTo(PLACES[repo], 3);
+    }
+  });
+
+  it('the map settings change neither G nor the sentence (SYSTEM §4-10 invariant)', () => {
+    for (const repo of FIXTURE_REPOS) {
+      const raw = loadFixture(repo);
+      const few = viewFor(raw, withConfig({ selection: { maxStations: 12 }, clustering: { maxLines: 3 } }));
+      const base = VIEWS.get(repo)!;
+      expect(few.draw.result.network.stations.length).toBeLessThan(base.draw.result.network.stations.length + 1);
+      expect(few.identity.complexity, repo).toEqual(base.identity.complexity);
+    }
+  });
+});

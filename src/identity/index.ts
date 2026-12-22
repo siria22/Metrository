@@ -14,6 +14,8 @@ import {
   type NetworkScale,
   type UrbanStructure,
 } from './archetypes';
+import type { ComplexityResult } from './complexity';
+import { degreeOf, type Degree } from './degree';
 import { fingerprint, type Fingerprint } from './fingerprint';
 import { PROTOTYPES } from './prototypes';
 
@@ -55,15 +57,25 @@ export interface RepositoryIdentity extends NearestMatch {
   scale: NetworkScale;
 }
 
-/** SYSTEM §1 IdentityResult: the identity plus the complexity score of the drawn network, all the Identity card shows. */
+/**
+ * SYSTEM §1 IdentityResult: the identity plus the complexity score of the drawn network, and (v3) the degree word of
+ * the Type cell and the repository's G against real metros. All the Identity card and the poster cells show.
+ */
 export interface IdentityResult extends RepositoryIdentity {
   /** Network complexity score (NCS) of the drawn network, 0-100. */
   ncs: number;
+  /** How close the nearest type is, from `similarity` (SYSTEM §4-5 v3). */
+  degree: Degree;
+  /** G of the base network, its nearest city and relation, and its place on the strip (SYSTEM §4-10). */
+  complexity: ComplexityResult;
 }
 
-/** The IdentityResult of one engine run (`MetroResult` fits the argument). */
-export function identityResult(res: { identity: RepositoryIdentity; network: MetroNetwork }): IdentityResult {
-  return { ...res.identity, ncs: representationMetrics(res.network).ncs };
+/**
+ * The IdentityResult of one engine run (`MetroResult` fits the first argument). `complexity` is counted apart, on
+ * the base network with the strip's G (`repositoryComplexity`), because the drawn map's settings must not change it.
+ */
+export function identityResult(res: { identity: RepositoryIdentity; network: MetroNetwork }, complexity: ComplexityResult): IdentityResult {
+  return { ...res.identity, ncs: representationMetrics(res.network).ncs, degree: degreeOf(res.identity.similarity), complexity };
 }
 
 export function structureOf(clean: CleanGraph, metrics: StructuralMetrics): StructureResult {

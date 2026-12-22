@@ -1,14 +1,19 @@
-// Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24): the portrait 2:3 poster, or the map alone at the chosen aspect.
-// Layout follows the Figma frame SC5 내려받기 기본 (73:9458), poster preview 105:5276 (384x576), scaled 3.125x to 1200x1800.
-// Text comes from `imageCopy` (English whatever the screen language), colours from the token palette only.
+// Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
+// Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
+// with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
+// each, then only the QR and its scan line. Text comes from `imageCopy` (English whatever the screen language),
+// colours from the token file only.
 import { imageCopy } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
-import { tokens, type MapTheme } from '../design/tokens';
+import { stripArt, type StripArt } from '../design/strip';
+import { tokens } from '../design/tokens';
+import type { ComplexityResult, Degree } from '../identity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
 import { placeQr, qrMatrix, qrPathData } from './qr';
-import { FONT, LEGEND_COL, THEMES, esc, f, legendHeight, pushLegend, pushMapBody, renderSvg, type MapAspect } from './render';
+import { FONT, THEMES, esc, f, fitSize, headLines, lineBaseline, pushHead, pushMapBody, renderSvg, type HeadStyle, type MapAspect } from './render';
+import { STRIP_CARD } from './strip';
 
 /** Settings of the download window (SYSTEM §1 ArtOptions). M8 makes them; M5 and M7 read them. */
 export interface ArtOptions {
@@ -24,26 +29,27 @@ export interface ArtOptions {
   lastCommit: { date: string } | null;
 }
 
-/** The parts of the Identity result the poster shows. `RepositoryIdentity` fits it. */
+/** The parts of the Identity result the poster cells show. `IdentityResult` fits it. */
 export interface PosterIdentity {
   archetype: { primary: string | null };
   /** Type name as shown: "Hub City", "The Modular Hub", or "Unclassified". */
   combined: string;
-  /** Nearest and second type, formula A similarity (whole percent) and weak match (SYSTEM §1 IdentityResult, §4-5). */
+  /** Nearest and second type and weak match (SYSTEM §1 IdentityResult, §4-5). */
   nearest: string;
   second: string;
-  similarity: number;
   weak: boolean;
+  /** How close the nearest type is (SYSTEM §4-5 v3). */
+  degree: Degree;
   urban: string;
   scale: string;
+  /** G against real metros: the nearest city, the relation and the place on the strip (SYSTEM §1 ComplexityResult). */
+  complexity: Pick<ComplexityResult, 'nearest' | 'relation' | 'position'>;
 }
 
 export interface ArtInput {
   layout: MetroLayout;
   report: ReductionReport;
   identity: PosterIdentity;
-  /** Network complexity score, 0-100 (SYSTEM §1 IdentityResult.ncs). */
-  ncs: number;
 }
 
 export const POSTER_SIZE = Object.freeze({ width: 1200, height: 1800 });
@@ -52,50 +58,67 @@ export const POSTER_SIZE = Object.freeze({ width: 1200, height: 1800 });
 const K = POSTER_SIZE.width / 384;
 const u = (figma: number) => figma * K;
 
-// Poster grid, from the Figma frame: padding 16, gap 12 between head, map, Identity and tail.
+// Poster grid (Figma 153:2138): padding 16, gap 10 between the map image, the Identity cells and the tail.
 const PAD = u(16);
 const CONTENT_W = POSTER_SIZE.width - 2 * PAD;
-const GAP = u(12);
-const HEAD_H = u(46);
-const IDENTITY_H = u(118);
-const TAIL_H = u(56);
-const MAP_TOP = PAD + HEAD_H + GAP;
-const MAP_H = POSTER_SIZE.height - 2 * PAD - HEAD_H - IDENTITY_H - TAIL_H - 3 * GAP;
-const IDENTITY_TOP = MAP_TOP + MAP_H + GAP;
-const TAIL_TOP = IDENTITY_TOP + IDENTITY_H + GAP;
-const CELL_GAP = u(8);
-const CELL_W = (CONTENT_W - CELL_GAP) / 2;
-const CELL_H = u(55);
-const CELL_PAD = u(8);
-/** Smallest padding above and below the text of a cell that carries note lines (the Unclassified Type cell). */
-const CELL_TEXT_PAD = u(4);
-const PIC_W = u(48);
-const PIC_H = u(36);
-/** The QR box (quiet zone included) is the tail height square at the right edge; integers so modules land on whole units. */
-const QR_BOX = Math.round(TAIL_H);
-const QR_X = Math.round(PAD + CONTENT_W - QR_BOX);
-const QR_Y = Math.round(TAIL_TOP);
+const SECTION_GAP = u(10);
 
-// Text styles of the frame (UI/Title Small 20, Label Medium 14, Body and Label Small 12).
-const TITLE = { size: u(20), line: u(26) };
-const SMALL = { size: u(12), line: u(18) };
-const VALUE = { size: u(14), line: u(21) };
-
+// The map image inside the poster (Figma 152:889 instance): padding 16, corner 3, the head, a gap of 8, the map.
+const PANEL_PAD = u(16);
+const PANEL_RADIUS = u(3);
+const HEAD_GAP = u(8);
+/**
+ * Head text of the poster (Figma Poster/Repo 11, Poster/Meta 7, Poster/Brand 8). The Figma legend is a box with 7 px
+ * text; the real one has a swatch and a name per line, so it draws at 5 px (15.6 units) to fit two or three columns.
+ */
+const POSTER_HEAD: HeadStyle = Object.freeze({
+  repo: u(11),
+  meta: u(7),
+  brand: u(8),
+  slogan: u(7),
+  lineGap: u(2),
+  colGap: u(16),
+  rowGap: u(6),
+  legendScale: u(5) / 13,
+});
+/** Size of the metro data source line at the foot of the map image (RISKS K3, decision ledger RC7). */
+const SOURCE_SIZE = u(5);
 /** Largest map scale on the poster, so a small map does not blow its labels up. */
-const MAP_MAX_SCALE = 1.5;
-/** Margin around the map inside the map area, in map units. */
-const MAP_MARGIN = 24;
-/** Narrowest map block, so the legend gets at least two columns. */
-const MAP_MIN_W = 2 * LEGEND_COL + 2 * MAP_MARGIN;
+const MAP_MAX_SCALE = 2;
+/** Margin around the map inside the map area, in map units (the layout bounds already hold the labels). */
+const MAP_MARGIN = 8;
 
-/** Baseline of one line of text whose line box starts at `top`. */
-const baseline = (top: number, style: { size: number; line: number }) => top + style.line / 2 + style.size * 0.35;
+// Identity cells (Figma 153:2399 and its row): 173 wide, gap 6, padding 6, corner 3, picture slot 36x28 (48x28 for
+// the strip), then the slot name (Poster/Label 8), the value (Poster/Value 10 bold) and the notes (Poster/Note 8).
+const CELL_GAP = u(6);
+const CELL_W = (CONTENT_W - CELL_GAP) / 2;
+const CELL_PAD = u(6);
+const CELL_RADIUS = u(3);
+const SLOT_H = u(28);
+const PIC_W = u(36);
+const STRIP_W = u(48);
+const SLOT_GAP = u(6);
+const LABEL_SIZE = u(8);
+const VALUE_SIZE = u(10);
+const NOTE_SIZE = u(8);
+/** Space between two strip cards and the width of the repository's mark on the strip. */
+const STRIP_GAP = u(1);
+const MARK_W = u(1);
+const LINE_HEIGHT = 1.5;
 
-/** Font size that keeps `text` within `width`, never above `size` (widths measured for the map font, OPEN YT-10). */
-function fitSize(text: string, size: number, width: number, bold: boolean): number {
-  const w = textAdvance(text, 1, bold);
-  return w > 0 ? Math.min(size, width / w) : size;
-}
+// Tail (Figma 153:2427): the scan line, then the QR box (pattern 48 and padding 4, quiet zone included) at the right.
+/** Integers so modules land on whole units. */
+const QR_BOX = Math.round(u(56));
+const QR_X = Math.round(PAD + CONTENT_W - QR_BOX);
+const QR_Y = Math.round(POSTER_SIZE.height - PAD - QR_BOX);
+const SCAN_SIZE = u(12);
+const TAIL_GAP = u(8);
+
+/** Page, cell and text colours of the poster around the map image (Figma: the UI tokens of the theme's mode). */
+const POSTER_INK = {
+  paper: tokens.light,
+  night: tokens.dark,
+} as const;
 
 /** `YYYY-MM-DD` of a commit date (ISO 8601 from the GitHub API), in UTC; null when it cannot be read. */
 export function posterDate(date: string): string | null {
@@ -109,7 +132,23 @@ function pushText(out: string[], cls: string, x: number, y: number, text: string
   out.push(`<text class="${cls}" x="${f(x)}" y="${f(y)}" font-size="${f(size)}"${bold ? ' font-weight="700"' : ''} fill="${fill}">${esc(text)}</text>`);
 }
 
-/** One Identity picture tile at (x, y), scaled from the 160x120 tile to the poster picture size. */
+/** `text` broken into lines at spaces so each draws within `width`; a single word wider than that keeps a line. */
+function wrap(text: string, size: number, width: number, bold: boolean): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (!line || textAdvance(next, size, bold) <= width) line = next;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** One Identity picture tile at (x, y), scaled from the 160x120 tile to the picture slot width. */
 function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
   const c = tokens.palette.identity;
   out.push(`<g class="pic" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_W / PICTURE_TILE.width)})">`);
@@ -125,115 +164,152 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
   out.push('</g>');
 }
 
-/** The Complexity picture: a bar filled to the score with 0 and 100 under it (Figma 72:1243). */
-function pushComplexityPicture(out: string[], ncs: number, x: number, y: number): void {
-  const c = tokens.palette.identity;
-  const share = Math.min(1, Math.max(0, ncs / 100));
-  out.push(`<g class="pic" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_W / PICTURE_TILE.width)})">`);
-  out.push(`<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" fill="${c.tile}"/>`);
-  out.push(`<rect x="20" y="41" width="120" height="12" rx="6" fill="${c.track}"/>`);
-  out.push(`<rect x="20" y="41" width="${f(120 * share)}" height="12" rx="6" fill="${c.fill}"/>`);
-  out.push(`<text x="20" y="74.2" font-size="12" fill="${c.tick}">${esc(imageCopy.complexityScale.low)}</text>`);
-  out.push(`<text x="140" y="74.2" font-size="12" text-anchor="end" fill="${c.tick}">${esc(imageCopy.complexityScale.high)}</text>`);
-  out.push('</g>');
-}
-
 /**
- * One Identity cell: rounded box, picture on the left, slot name over the value, then any note lines in the slot
- * style. Notes shrink the line boxes together until every line fits the cell; without notes the sizes are the frame's.
+ * The Complexity picture (SYSTEM §4-6 v3): the five imaginary maps in one row, simplest first, and one mark for this
+ * repository at `position` between the first card's centre (0) and the last card's (1).
  */
-function pushCell(
-  out: string[],
-  t: MapTheme,
-  x: number,
-  y: number,
-  slot: string,
-  value: string,
-  picture: (px: number, py: number) => void,
-  notes: string[] = [],
-): void {
-  out.push(`<g class="cell">`);
-  out.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(CELL_W)}" height="${f(CELL_H)}" rx="${f(u(6))}" fill="${t.city}"/>`);
-  picture(x + CELL_PAD, y + (CELL_H - PIC_H) / 2);
-  const textX = x + CELL_PAD + PIC_W + CELL_PAD;
-  const textW = CELL_W - (textX - x) - CELL_PAD;
-  const k = Math.min(1, (CELL_H - 2 * CELL_TEXT_PAD) / (SMALL.line + VALUE.line + notes.length * SMALL.line));
-  const smallStyle = { size: SMALL.size * k, line: SMALL.line * k };
-  const valueStyle = { size: VALUE.size * k, line: VALUE.line * k };
-  const top = y + (CELL_H - smallStyle.line - valueStyle.line - notes.length * smallStyle.line) / 2;
-  pushText(out, 'slot', textX, baseline(top, smallStyle), slot, fitSize(slot, smallStyle.size, textW, false), t.muted, false);
-  pushText(out, 'value', textX, baseline(top + smallStyle.line, valueStyle), value, fitSize(value, valueStyle.size, textW, true), t.ink, true);
-  notes.forEach((note, i) =>
-    pushText(out, 'note', textX, baseline(top + smallStyle.line + valueStyle.line + i * smallStyle.line, smallStyle), note, fitSize(note, smallStyle.size, textW, false), t.muted, false),
+function pushStrip(out: string[], strip: StripArt, position: number, x: number, y: number): void {
+  const n = strip.length;
+  const cardW = (STRIP_W - (n - 1) * STRIP_GAP) / n;
+  const k = cardW / STRIP_CARD.width;
+  const cardH = STRIP_CARD.height * k;
+  const top = y + (SLOT_H - cardH) / 2;
+  out.push(`<g class="strip">`);
+  strip.forEach((card, i) => out.push(`<g class="strip-card" transform="translate(${f(x + i * (cardW + STRIP_GAP))} ${f(top)}) scale(${Math.round(k * 10000) / 10000})">${card.svg}</g>`));
+  const p = Math.min(1, Math.max(0, position));
+  const cx = x + cardW / 2 + p * (STRIP_W - cardW);
+  const markH = cardH + 2 * u(4);
+  out.push(
+    `<rect class="strip-mark" x="${f(cx - MARK_W / 2)}" y="${f(y + (SLOT_H - markH) / 2)}" width="${f(MARK_W)}" height="${f(markH)}" rx="${f(MARK_W / 2)}" fill="${tokens.palette.identity.fill}"/>`,
   );
   out.push('</g>');
 }
 
-/** The map and its legend, scaled to fit the map area of the poster and centred in it. */
-function pushPosterMap(out: string[], layout: MetroLayout, t: MapTheme, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'>): void {
+/** What one Identity cell says: its slot name, its value and the note lines under it. */
+interface CellText {
+  slot: string;
+  value: string;
+  notes: string[];
+}
+
+/** A cell's text broken into the lines it draws, and the cell height that holds them. */
+interface CellPlan {
+  text: CellText;
+  slotW: number;
+  value: string[];
+  notes: string[][];
+  height: number;
+}
+
+function planCell(text: CellText, slotW: number): CellPlan {
+  const textW = CELL_W - 2 * CELL_PAD - slotW - SLOT_GAP;
+  const value = wrap(text.value, VALUE_SIZE, textW, true);
+  const notes = text.notes.filter(Boolean).map((n) => wrap(n, NOTE_SIZE, textW, false));
+  const noteLines = notes.reduce((a, n) => a + n.length, 0);
+  const textH = (LABEL_SIZE + value.length * VALUE_SIZE + noteLines * NOTE_SIZE) * LINE_HEIGHT;
+  return { text, slotW, value, notes, height: 2 * CELL_PAD + Math.max(SLOT_H, textH) };
+}
+
+/** One Identity cell of height `h`: box, picture slot on the left, then slot name, value and notes, top-aligned. */
+function pushCell(out: string[], ink: (typeof POSTER_INK)[keyof typeof POSTER_INK], key: string, cell: CellPlan, x: number, y: number, h: number, picture: (px: number, py: number) => void): void {
+  out.push(`<g class="cell" data-slot="${key}">`);
+  out.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(CELL_W)}" height="${f(h)}" rx="${f(CELL_RADIUS)}" fill="${ink['color/bg/subtle']}"/>`);
+  picture(x + CELL_PAD, y + CELL_PAD);
+  const textX = x + CELL_PAD + cell.slotW + SLOT_GAP;
+  const textW = CELL_W - 2 * CELL_PAD - cell.slotW - SLOT_GAP;
+  let top = y + CELL_PAD;
+  const line = (cls: string, text: string, size: number, fill: string, bold: boolean) => {
+    pushText(out, cls, textX, lineBaseline(top, size), text, fitSize(text, size, textW, bold), fill, bold);
+    top += size * LINE_HEIGHT;
+  };
+  line('slot', cell.text.slot, LABEL_SIZE, ink['color/text/tertiary'], false);
+  for (const v of cell.value) line('value', v, VALUE_SIZE, ink['color/text/primary'], true);
+  for (const note of cell.notes) for (const n of note) line('note', n, NOTE_SIZE, ink['color/text/secondary'], false);
+  out.push('</g>');
+}
+
+/** The map scaled to fit the map area (x, y, w, h) of the poster, centred in it; station names grow with it (R29). */
+function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['paper'], showLabels: boolean, x: number, y: number, w: number, h: number): void {
   const { bounds } = layout;
-  const net = layout.network;
   const mapW = Math.max(0, bounds.maxX - bounds.minX);
   const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const blockW = Math.max(mapW + 2 * MAP_MARGIN, MAP_MIN_W);
-  const cols = Math.max(1, Math.floor((blockW - 2 * MAP_MARGIN) / LEGEND_COL));
-  const legendH = cfg.showLegend ? legendHeight(net, cols) : 0;
-  const blockH = mapH + 2 * MAP_MARGIN + legendH;
-  const s = Math.min(CONTENT_W / blockW, MAP_H / blockH, MAP_MAX_SCALE);
-  const x = PAD + (CONTENT_W - blockW * s) / 2;
-  const y = MAP_TOP + (MAP_H - blockH * s) / 2;
-  out.push(`<g class="map" transform="translate(${f(x)} ${f(y)}) scale(${Math.round(s * 1000) / 1000})">`);
-  pushMapBody(out, layout, t, cfg.showLabels, (blockW - mapW) / 2 - bounds.minX, MAP_MARGIN - bounds.minY);
-  if (legendH) pushLegend(out, net, t, MAP_MARGIN, mapH + 2 * MAP_MARGIN, cols, false);
+  const blockW = mapW + 2 * MAP_MARGIN;
+  const blockH = mapH + 2 * MAP_MARGIN;
+  const s = Math.max(0, Math.min(w / blockW, h / blockH, MAP_MAX_SCALE));
+  out.push(`<rect class="poster-map-area" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="none"/>`);
+  out.push(`<g class="map" transform="translate(${f(x + (w - blockW * s) / 2)} ${f(y + (h - blockH * s) / 2)}) scale(${Math.round(s * 1000) / 1000})">`);
+  pushMapBody(out, layout, t, showLabels, MAP_MARGIN - bounds.minX, MAP_MARGIN - bounds.minY);
   out.push('</g>');
 }
 
 const DEFAULT_RENDER: Pick<RenderConfig, 'showLabels' | 'showLegend'> = { showLabels: true, showLegend: true };
 
 /**
- * The portrait 2:3 poster: repository name and last commit date, the map, the four Identity cells with their
- * pictures, `Drawn with Metrository`, and the share-link QR. No QR when `shareLink` is null, no date line when
- * `lastCommit` is null. Same input, same string.
+ * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch, last commit, stats and
+ * legend on the left, `Metrository` and the slogan on the right) at the full width inside the poster padding, the four
+ * Identity cells (Type, City, Scale, Complexity) each with a note line, and at the foot only the scan line and the
+ * share-link QR. No QR and no scan line when `shareLink` is null, no date line when `lastCommit` is null.
+ * Same input, same string.
  */
 export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
   const t = THEMES[art.theme] ?? THEMES.paper;
+  const ink = POSTER_INK[art.theme] ?? POSTER_INK.paper;
   const { width: W, height: H } = POSTER_SIZE;
   const { layout, identity } = input;
+  const net = layout.network;
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FONT)}">`);
-  out.push(`<rect width="${W}" height="${H}" fill="${t.bg}"/>`);
+  out.push(`<rect width="${W}" height="${H}" fill="${ink['color/bg/surface']}"/>`);
 
-  // Head: repository name, then the last commit date.
-  const title = `${layout.network.meta.owner}/${layout.network.meta.name}`;
-  pushText(out, 'title', PAD, baseline(PAD, TITLE), title, fitSize(title, TITLE.size, CONTENT_W, true), t.ink, true);
+  // Identity cells, laid out first: their text sets their height, and the map image takes what is left.
+  const c = identity.complexity;
+  const type: CellText = {
+    slot: imageCopy.slots.type,
+    value: identity.archetype.primary === null ? imageCopy.unclassified : identity.combined,
+    // The degree word with the nearest type, and on a weak match the next type too (SYSTEM §4-5 v3).
+    notes: [imageCopy.closeTo(identity.nearest, identity.degree), ...(identity.weak ? [imageCopy.weakMatch(identity.second)] : [])],
+  };
+  const cells = [
+    planCell(type, PIC_W),
+    planCell({ slot: imageCopy.slots.urban, value: identity.urban, notes: [imageCopy.urbanLine(identity.urban)] }, PIC_W),
+    planCell({ slot: imageCopy.slots.scale, value: identity.scale, notes: [imageCopy.scaleLine(identity.scale)] }, PIC_W),
+    planCell({ slot: imageCopy.slots.complexity, value: imageCopy.compare(c.nearest, c.relation), notes: [imageCopy.measuredAgainst] }, STRIP_W),
+  ];
+  const row1 = Math.max(cells[0].height, cells[1].height);
+  const row2 = Math.max(cells[2].height, cells[3].height);
+  const cellsBottom = art.shareLink ? QR_Y - SECTION_GAP : H - PAD;
+  const cellsTop = cellsBottom - row1 - CELL_GAP - row2;
+
+  // The map image: panel, head, map area, and the metro data source line at its foot.
+  const panelBottom = cellsTop - SECTION_GAP;
+  out.push(`<rect class="poster-panel" x="${f(PAD)}" y="${f(PAD)}" width="${f(CONTENT_W)}" height="${f(panelBottom - PAD)}" rx="${f(PANEL_RADIUS)}" fill="${t.bg}"/>`);
+  const innerX = PAD + PANEL_PAD;
+  const innerW = CONTENT_W - 2 * PANEL_PAD;
   const date = art.lastCommit ? posterDate(art.lastCommit.date) : null;
-  if (date) pushText(out, 'date', PAD, baseline(PAD + TITLE.line + u(2), SMALL), imageCopy.lastCommit(date), SMALL.size, t.muted, false);
-
-  pushPosterMap(out, layout, t, cfg);
+  const headH = pushHead(out, net, t, headLines(net, input.report, date), POSTER_HEAD, innerX, PAD + PANEL_PAD, innerW, cfg.showLegend, false);
+  // The source line sits in the panel's bottom padding, so the map keeps the height (RISKS K3, decision ledger RC7).
+  const mapTop = PAD + PANEL_PAD + headH + HEAD_GAP;
+  const mapBottom = panelBottom - PANEL_PAD;
+  pushPosterMap(out, layout, t, cfg.showLabels, innerX, mapTop, innerW, Math.max(0, mapBottom - mapTop));
+  const sourceTop = mapBottom + (PANEL_PAD - SOURCE_SIZE * LINE_HEIGHT) / 2;
+  pushText(out, 'source', innerX, lineBaseline(sourceTop, SOURCE_SIZE), imageCopy.metroSource, fitSize(imageCopy.metroSource, SOURCE_SIZE, innerW, false), t.muted, false);
 
   // Identity: Type and City on the first row, Scale and Complexity on the second.
   const col2 = PAD + CELL_W + CELL_GAP;
-  const row2 = IDENTITY_TOP + CELL_H + CELL_GAP;
-  const typeValue = identity.archetype.primary === null ? imageCopy.unclassified : identity.combined;
-  // Unclassified still names the nearest type and its similarity, and on a weak match the next type (PRD AC4-1, SYSTEM §4-5).
-  const typeNotes =
-    identity.archetype.primary === null
-      ? [imageCopy.nearestType(identity.nearest, identity.similarity), ...(identity.weak ? [imageCopy.weakMatch(identity.second)] : [])]
-      : [];
+  const rowTop2 = cellsTop + row1 + CELL_GAP;
+  const picTop = (y: number) => y + (SLOT_H - (PIC_W * PICTURE_TILE.height) / PICTURE_TILE.width) / 2;
   out.push(`<g class="identity">`);
-  pushCell(out, t, PAD, IDENTITY_TOP, imageCopy.slots.type, typeValue, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, y), typeNotes);
-  pushCell(out, t, col2, IDENTITY_TOP, imageCopy.slots.urban, identity.urban, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, y));
-  pushCell(out, t, PAD, row2, imageCopy.slots.scale, identity.scale, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, y));
-  pushCell(out, t, col2, row2, imageCopy.slots.complexity, imageCopy.complexityValue(input.ncs), (x, y) => pushComplexityPicture(out, input.ncs, x, y));
+  pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, picTop(y)));
+  pushCell(out, ink, 'urban', cells[1], col2, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, picTop(y)));
+  pushCell(out, ink, 'scale', cells[2], PAD, rowTop2, row2, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, picTop(y)));
+  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushStrip(out, stripArt(art.theme), c.position, x, y));
   out.push('</g>');
 
-  // Tail: where it was drawn and, for a public repository, the QR of the share link.
-  const textW = (art.shareLink ? QR_X - GAP : PAD + CONTENT_W) - PAD;
-  const lines = art.shareLink ? 2 : 1;
-  const top = TAIL_TOP + (TAIL_H - lines * SMALL.line) / 2;
-  pushText(out, 'drawn', PAD, baseline(top, SMALL), imageCopy.drawnWith, fitSize(imageCopy.drawnWith, SMALL.size, textW, true), t.ink, true);
+  // Tail: for a public repository, the scan line and the QR of the share link; nothing else.
   if (art.shareLink) {
-    pushText(out, 'scan', PAD, baseline(top + SMALL.line, SMALL), imageCopy.scanHint, fitSize(imageCopy.scanHint, SMALL.size, textW, false), t.muted, false);
+    const textW = QR_X - TAIL_GAP - PAD;
+    const top = QR_Y + (QR_BOX - SCAN_SIZE * LINE_HEIGHT) / 2;
+    pushText(out, 'scan', PAD, lineBaseline(top, SCAN_SIZE), imageCopy.scanHint, fitSize(imageCopy.scanHint, SCAN_SIZE, textW, false), ink['color/text/secondary'], false);
     const matrix = qrMatrix(art.shareLink);
     const p = placeQr(matrix.length, QR_X, QR_Y, QR_BOX);
     const q = tokens.palette.qr;
@@ -247,12 +323,12 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 }
 
 /**
- * The downloaded image: the poster when `art.poster` is on, else the map alone (header, map, legend) at
- * `art.aspect`. Both leave out the page's hover hit areas.
+ * The downloaded image: the poster when `art.poster` is on, else the map image alone (head and map) at `art.aspect`.
+ * Both leave out the page's hover hit areas.
  */
 export function renderArt(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
   if (art.poster) return renderPoster(input, art, cfg);
-  return renderSvg(input.layout, { ...cfg, theme: art.theme }, input.report, input.identity, { aspect: art.aspect, hitAreas: false });
+  return renderSvg(input.layout, { ...cfg, theme: art.theme }, input.report, { aspect: art.aspect, hitAreas: false });
 }
 
 /** Where the QR sits on the poster for a link of `count` modules per side (tests and QA read the path back with it). */

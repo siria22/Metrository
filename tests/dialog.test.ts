@@ -101,7 +101,7 @@ describe('AC6-1 default export (poster SVG and PNG, English text, QR = share lin
       expect(all).toContain(repo);
       expect(all).toContain('Last commit 2026-12-19');
       expect(['Type', 'City', 'Scale', 'Complexity'].every((slot) => all.includes(slot))).toBe(true);
-      expect(svg.match(/<g class="cell">/g)).toHaveLength(4);
+      expect(svg.match(/<g class="cell" /g)).toHaveLength(4);
       // Text elements carry no Hangul although the screen language is Korean (R24).
       expect(all.filter((t) => HANGUL.test(t))).toEqual([]);
       // SVG 2:3 and PNG 2400x3600 (M7).

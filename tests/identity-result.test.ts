@@ -1,8 +1,11 @@
 // S13: nearest type, similarity (formula A), weak match, Metropolitan Area thresholds, and the poster Type cell.
 // SYSTEM §1 IdentityResult, §4-5; PRD R17, R36, AC4-1; OPEN YT-4, W2 (v1-metro-poc MC2); RISKS K6, E4.
+// S23 (v3): the Type cell says the degree word instead of the percent, the Complexity cell the comparison sentence.
 import { describe, expect, it } from 'vitest';
 import { imageCopy } from '../src/design/copy';
-import { identityResult } from '../src/identity';
+import { textAdvance } from '../src/design/font';
+import { STRIP_G } from '../src/design/strip';
+import { degreeOf, identityResult, repositoryComplexity } from '../src/identity';
 import {
   ARCHETYPES,
   classifyArchetype,
@@ -16,6 +19,7 @@ import {
 import { rawFingerprint } from '../src/identity/calibrate';
 import { PROTOTYPES, UNCLASSIFIED_DISTANCE } from '../src/identity/prototypes';
 import { DEFAULT_CONFIG, withConfig } from '../src/ir/config';
+import { createEngine } from '../src/pipeline/engine';
 import { generate, type MetroResult } from '../src/pipeline/generate';
 import { complexityReport, representationMetrics } from '../src/pipeline/metrics';
 import { renderArt, type ArtOptions } from '../src/render/poster';
@@ -35,15 +39,26 @@ const REPOS = Object.keys(E4) as Repo[];
 const RESULTS = new Map<Repo, MetroResult>(REPOS.map((r) => [r, generate(loadFixture(r), withConfig({}))]));
 
 const ART: ArtOptions = { theme: 'paper', aspect: 'auto', poster: true, shareLink: 'https://example.github.io/metrository/?repo=a/b', lastCommit: { date: '2026-12-19' } };
-const posterOf = (res: MetroResult) => {
-  const identity = identityResult(res);
-  return renderArt({ layout: res.layout, report: res.reduced.report, identity, ncs: identity.ncs }, ART);
+const ENGINE = createEngine();
+const idOf = (repo: Repo) => identityResult(RESULTS.get(repo)!, repositoryComplexity(ENGINE, loadFixture(repo), STRIP_G));
+const posterOf = (repo: Repo) => {
+  const res = RESULTS.get(repo)!;
+  return renderArt({ layout: res.layout, report: res.reduced.report, identity: idOf(repo) }, ART);
 };
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-/** Text elements that carry a class (slot, value, note), so the 0 and 100 ticks of the Complexity picture stay out. */
+/** Text elements that carry a class (slot, value, note). */
 const texts = (svg: string) => [...svg.matchAll(/<text class="[^"]+"[^>]*>([^<]*)<\/text>/g)].map((m) => unescape(m[1]));
-/** Text of each Identity cell, in drawing order: Type, City, Scale, Complexity. */
-const cells = (svg: string) => [...svg.matchAll(/<g class="cell">([\s\S]*?)\n<\/g>(?=\n<g class="cell">|\n<\/g>)/g)].map((m) => texts(m[1]));
+/** Each Identity cell's markup, in drawing order: Type, City, Scale, Complexity. */
+const cellBlocks = (svg: string) => {
+  const from = svg.indexOf('<g class="identity">');
+  return svg.slice(from, svg.indexOf('\n</g>\n</g>', from)).split('<g class="cell" ').slice(1);
+};
+/** Text of each Identity cell by line kind; wrapped value and note lines are joined back with spaces. */
+const cells = (svg: string) =>
+  cellBlocks(svg).map((b) => {
+    const of = (cls: string) => [...b.matchAll(new RegExp(`<text class="${cls}"[^>]*>([^<]*)</text>`, 'g'))].map((m) => unescape(m[1]));
+    return { slot: of('slot'), value: of('value').join(' '), notes: of('note').join(' ') };
+  });
 
 describe('similarity, formula A (SYSTEM §4-5, RISKS K6 option 1)', () => {
   it('is 100 at distance 0, 50 at the unclassified distance, 0 at twice that and beyond, a whole number', () => {
@@ -113,14 +128,15 @@ describe('nearest type and weak match (PRD R17, OPEN YT-4)', () => {
   });
 });
 
-describe('IdentityResult carries the complexity score (SYSTEM §1)', () => {
-  it('ncs is the drawn network score the Complexity cell shows', () => {
+describe('IdentityResult carries the complexity score, the degree word and G (SYSTEM §1, decision ledger RC22)', () => {
+  it('ncs is the drawn network score; degree follows the similarity; the Complexity cell says the comparison sentence', () => {
     for (const repo of REPOS) {
       const res = RESULTS.get(repo)!;
-      const id = identityResult(res);
+      const id = idOf(repo);
       expect(id.ncs).toBe(representationMetrics(res.network).ncs);
       expect(id.ncs).toBe(complexityReport(res).representation.ncs);
-      expect(cells(posterOf(res))[3]).toContain(imageCopy.complexityValue(id.ncs));
+      expect(id.degree).toBe(degreeOf(id.similarity));
+      expect(cells(posterOf(repo))[3].value).toBe(imageCopy.compare(id.complexity.nearest, id.complexity.relation));
     }
   });
 });
@@ -165,48 +181,44 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
   });
 
   for (const repo of ['sindresorhus/ky', 'honojs/hono', 'vitejs/vite'] as Repo[]) {
-    it(`${repo}: four cells with values, and the Type cell says Unclassified with the nearest type and a 0-100% similarity`, () => {
-      const res = RESULTS.get(repo)!;
-      const id = identityResult(res);
-      const c = cells(posterOf(res));
+    it(`${repo}: four cells with values, and the Type cell says Unclassified with the degree word and the nearest type`, () => {
+      const id = idOf(repo);
+      const svg = posterOf(repo);
+      const c = cells(svg);
       expect(c).toHaveLength(4);
       const slots = [imageCopy.slots.type, imageCopy.slots.urban, imageCopy.slots.scale, imageCopy.slots.complexity];
       c.forEach((cell, i) => {
-        expect(cell[0]).toBe(slots[i]);
-        expect(cell[1]?.trim().length ?? 0).toBeGreaterThan(0);
-        expect(cell[1]).not.toBe('-');
+        expect(cell.slot).toEqual([slots[i]]);
+        expect(cell.value.trim().length).toBeGreaterThan(0);
+        expect(cell.value).not.toBe('-');
       });
-      const type = c[0];
-      expect(type[1]).toBe(imageCopy.unclassified);
-      const note = type.find((t) => t.includes(id.nearest));
-      expect(note).toBeDefined();
-      const pct = /(\d+)%/.exec(note!);
-      expect(pct).not.toBeNull();
-      const n = Number(pct![1]);
-      expect(Number.isInteger(n) && n >= 0 && n <= 100).toBe(true);
-      expect(n).toBe(id.similarity);
-      // Weak match: the cell names the second type too (ROADMAP §3, RISKS E4 우회).
-      const weakLine = type.find((t) => t === imageCopy.weakMatch(id.second));
-      if (id.weak) expect(weakLine).toBeDefined();
-      else expect(weakLine).toBeUndefined();
+      expect(c[0].value).toBe(imageCopy.unclassified);
+      // The degree word replaces the percent (SYSTEM §4-5 v3); a weak match names the second type too (ROADMAP §3, RISKS E4 우회).
+      const weak = id.weak ? [imageCopy.weakMatch(id.second)] : [];
+      expect(c[0].notes).toBe([imageCopy.closeTo(id.nearest, id.degree), ...weak].join(' '));
+      expect(texts(svg).filter((t) => /\d%/.test(t))).toEqual([]);
     });
   }
 
-  it('a classified repository keeps its type name alone in the Type cell (express, Figma SC5.2)', () => {
-    const res = RESULTS.get('expressjs/express')!;
-    const type = cells(posterOf(res))[0];
-    expect(type).toEqual([imageCopy.slots.type, res.identity.combined]);
+  it('a classified repository keeps its type name as the value, with the degree word under it (express, Figma SC5.2)', () => {
+    const id = idOf('expressjs/express');
+    const type = cells(posterOf('expressjs/express'))[0];
+    expect(type).toEqual({ slot: [imageCopy.slots.type], value: id.combined, notes: imageCopy.closeTo(id.nearest, id.degree) });
+    expect(id.weak).toBe(false);
   });
 
-  it('every note line fits inside its cell box', () => {
+  it('every text line of every cell fits inside its cell box, across and down (textAdvance widths, OPEN YT-10)', () => {
     for (const repo of REPOS) {
-      const svg = posterOf(RESULTS.get(repo)!);
-      const cell = /<g class="cell">\n<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg)!.slice(1).map(Number);
-      const block = /<g class="cell">([\s\S]*?)\n<\/g>/.exec(svg)![1];
-      for (const m of block.matchAll(/<text class="(\w+)" x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"/g)) {
-        const [y, size] = [Number(m[3]), Number(m[4])];
-        expect(y - size, `${repo} ${m[1]}`).toBeGreaterThanOrEqual(cell[1]);
-        expect(y + size * 0.3, `${repo} ${m[1]}`).toBeLessThanOrEqual(cell[1] + cell[3]);
+      for (const block of cellBlocks(posterOf(repo))) {
+        const cell = /^data-slot="\w+">\n<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(block)!.slice(1).map(Number);
+        const lines = [...block.matchAll(/<text class="(\w+)" x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"( font-weight="700")?[^>]*>([^<]*)<\/text>/g)];
+        expect(lines.length).toBeGreaterThanOrEqual(3);
+        for (const m of lines) {
+          const [x, y, size] = [Number(m[2]), Number(m[3]), Number(m[4])];
+          expect(y - size, `${repo} ${m[1]}`).toBeGreaterThanOrEqual(cell[1]);
+          expect(y + size * 0.3, `${repo} ${m[1]}`).toBeLessThanOrEqual(cell[1] + cell[3]);
+          expect(x + textAdvance(unescape(m[6]), size, !!m[5]), `${repo} ${m[6]}`).toBeLessThanOrEqual(cell[0] + cell[2] + 0.1);
+        }
       }
     }
   });
