@@ -354,8 +354,10 @@ input {
 }
 
 .example {
+  position: relative;
   height: 400px;
   padding: var(--space-2);
+  overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-bg-subtle);
 }
@@ -427,23 +429,30 @@ input {
   height: 100%;
 }
 
+/* Line highlight (src/ui/highlight.ts): the map and the SC1 example maps share these rules (AC1-5). */
 .map-area svg [data-line],
-.map-area svg [data-lines] {
+.map-area svg [data-lines],
+.example svg [data-line],
+.example svg [data-lines] {
   transition:
     opacity 140ms ease,
     stroke-width 140ms ease;
 }
 
 .map-area svg.focusing [data-line]:not(.on),
-.map-area svg.focusing [data-lines]:not(.on) {
+.map-area svg.focusing [data-lines]:not(.on),
+.example svg.focusing [data-line]:not(.on),
+.example svg.focusing [data-lines]:not(.on) {
   opacity: 0.14;
 }
 
-.map-area svg.focusing path.ln.on {
+.map-area svg.focusing path.ln.on,
+.example svg.focusing path.ln.on {
   stroke-width: 9px;
 }
 
-.map-area svg.focusing .lb.on {
+.map-area svg.focusing .lb.on,
+.example svg.focusing .lb.on {
   font-weight: 700;
 }
 
@@ -631,7 +640,9 @@ input {
   .switch::before,
   .map-area,
   .map-area svg [data-line],
-  .map-area svg [data-lines] {
+  .map-area svg [data-lines],
+  .example svg [data-line],
+  .example svg [data-lines] {
     transition: none;
   }
 }
@@ -1165,16 +1176,21 @@ input {
 
 /* ---- S18: example maps, map zoom, dark screen, narrow widths (new blocks only; rules above are unchanged) ---- */
 
-/* SC1.7 example maps (Figma 77:8408): the picture fits inside the slot, centred. */
+/* SC1 example maps (Figma SC1 첫 화면 189:18, 504×400; 360 width 189:710, 260 tall): the SVG fills the slot inside
+   its padding, centred. Under reduced motion the next example's layer lies on top while it fades in (S26). */
 figure.example {
   margin: 0;
 }
 
-.example img {
+.example-layer {
+  position: absolute;
+  inset: var(--space-2);
+}
+
+.example-layer svg {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
 }
 
 /* Two-finger zoom and drag on the map (OPEN D6, src/ui/zoom.ts). One finger still scrolls the page until the map is zoomed in. */

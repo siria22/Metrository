@@ -7,6 +7,7 @@ import { progressShare, resultCounts, type AppState, type DialogState, type MapV
 import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
 import { exampleSlot } from './examples';
+import { lineFocus, lineKeyAt } from './highlight';
 import { attachZoom } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
 import { excludedFiles, mapNotices, type MapNotice } from './controls';
@@ -209,14 +210,14 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       ),
       tokenField(s, c, on, 'token'),
     ),
-    // Example maps of the four fixtures, one every five seconds (IA rule 「예시 노선도」, src/ui/examples.ts).
+    // Three hand-written example maps, the next every six seconds (PRD R5-R7, SYSTEM §4-12, src/ui/examples.ts).
     h('div', { class: 'first-side' }, exampleNode(c)),
   );
 }
 
 function exampleNode(c: ScreenCopy): HTMLElement {
   const slot = exampleSlot();
-  slot.label(c.example.title, c.map.label);
+  slot.label(c.example.title);
   return slot.el;
 }
 
@@ -228,7 +229,10 @@ function failureText(s: AppState, c: ScreenCopy, onMap: boolean): string {
   return `${text} ${c.map.keptPrevious}`;
 }
 
-/** Hovering a line, a station or a legend row brings its line(s) forward and fades the rest (v1 behaviour). */
+/**
+ * Hovering a line, a station or a legend row brings its line(s) forward and fades the rest (v1 behaviour). The classes
+ * come from highlight.ts, which the SC1 example maps use too (AC1-5); touch handling there (touchLatch) is S27's.
+ */
 function attachHover(svg: SVGSVGElement): void {
   for (const path of svg.querySelectorAll<SVGPathElement>('path.ln')) {
     const hit = path.cloneNode(true) as SVGPathElement;
@@ -237,21 +241,9 @@ function attachHover(svg: SVGSVGElement): void {
     hit.setAttribute('stroke-width', '18');
     path.after(hit);
   }
-  const tagged = [...svg.querySelectorAll<SVGElement>('[data-line], [data-lines]')];
-  const linesOf = (el: SVGElement) => (el.dataset.line ?? el.dataset.lines ?? '').split(' ').filter(Boolean);
-  let current = '';
-  const focus = (ids: string[]) => {
-    const key = ids.join(' ');
-    if (key === current) return;
-    current = key;
-    svg.classList.toggle('focusing', ids.length > 0);
-    for (const el of tagged) el.classList.toggle('on', ids.length > 0 && linesOf(el).some((x) => ids.includes(x)));
-  };
-  svg.addEventListener('pointerover', (e) => {
-    const el = (e.target as Element).closest<SVGElement>('[data-line], [data-lines]');
-    focus(el ? linesOf(el) : []);
-  });
-  svg.addEventListener('pointerleave', () => focus([]));
+  const focus = lineFocus(svg);
+  svg.addEventListener('pointerover', (e) => focus.set(lineKeyAt(e.target)?.split(' ') ?? []));
+  svg.addEventListener('pointerleave', () => focus.set([]));
 }
 
 /** The map SVG of a view, parsed once and moved between redraws so hover state and parsing are not redone. */

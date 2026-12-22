@@ -1,20 +1,18 @@
-// S18: dark tokens (R31, AC7-2), first-screen example maps (AC7-4), screen language (R27, AC7-3, OPEN YT-7),
-// two-finger zoom on the map (OPEN D6). Layout at 360px and the zoom gesture in a real browser: tests/browser/s18.slow.ts.
-import { readFileSync, statSync } from 'node:fs';
+// S18: dark tokens (R31, AC7-2), screen language (R27, AC7-3, OPEN YT-7), two-finger zoom on the map (OPEN D6).
+// Layout at 360px and the zoom gesture in a real browser: tests/browser/s18.slow.ts. The first-screen example maps
+// of S18 (v2 AC7-4) were replaced in v3 S26 (AC1-4, AC1-5): tests/s26.test.ts.
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { screenCopy } from '../src/design/copy';
 import { cssDeclarations, themeCss, tokens } from '../src/design/tokens';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
-import { EXAMPLE_INTERVAL_MS, EXAMPLES, nextExample, startRotation } from '../src/ui/examples';
 import { initialState, localeOf, mapConfig, mapReady, setLocale, viewOf } from '../src/ui/state';
 import type { Collection } from '../src/ui/collect';
 import { clampZoom, drag, MAX_ZOOM, NO_ZOOM, pinch } from '../src/ui/zoom';
-import { FIXTURE_REPOS, loadFixture } from './fixtures';
+import { loadFixture } from './fixtures';
 
-const HANGUL = /[\u3131-\u318E\uAC00-\uD7A3]/;
-const asset = (name: string) => fileURLToPath(new URL(`../src/ui/assets/${name}.svg`, import.meta.url));
 
 describe('dark screen tokens (R31, AC7-2)', () => {
   const css = themeCss();
@@ -62,65 +60,6 @@ describe('dark screen tokens (R31, AC7-2)', () => {
     }
     expect(depth).toBe(0);
     expect(style).toMatch(/@media \(max-width: 1023px\)/);
-  });
-});
-
-describe('first-screen example maps (SC1.7, AC7-4)', () => {
-  it('shows the four CC2 fixtures, one every five seconds, in a loop', () => {
-    expect(EXAMPLES.map((e) => e.repo).sort()).toEqual([...FIXTURE_REPOS].sort());
-    expect(EXAMPLE_INTERVAL_MS).toBe(5000);
-    expect([0, 1, 2, 3].map(nextExample)).toEqual([1, 2, 3, 0]);
-  });
-
-  it('advances on each five-second tick only while the slot is on screen', () => {
-    let tick: () => void = () => {};
-    let every = 0;
-    const shown: number[] = [];
-    let active = true;
-    const current = startRotation((i) => shown.push(i), () => active, {
-      setInterval: (fn, ms) => {
-        tick = fn;
-        every = ms;
-        return 1;
-      },
-    });
-    expect(every).toBe(5000);
-    expect(current()).toBe(0);
-    tick();
-    tick();
-    active = false;
-    tick();
-    active = true;
-    tick();
-    tick();
-    expect(shown).toEqual([1, 2, 3, 0]);
-    expect(current()).toBe(0);
-  });
-
-  it('ships each example as a static SVG drawn from the fixture, in English, with no outside reference', () => {
-    for (const ex of EXAMPLES) {
-      const file = asset(ex.asset);
-      const svg = readFileSync(file, 'utf8');
-      expect(svg.startsWith('<svg'), ex.repo).toBe(true);
-      expect(svg, ex.repo).toContain(ex.repo);
-      expect(svg.match(/<circle class="st/g)?.length ?? 0, ex.repo).toBeGreaterThan(5);
-      expect(HANGUL.test(svg), ex.repo).toBe(false);
-      expect(svg, ex.repo).not.toMatch(/<script|<image|href="http/);
-      expect(statSync(file).size, ex.repo).toBeLessThan(64 * 1024);
-    }
-  });
-
-  it('matches what the map screen would draw for the fixture (station count)', () => {
-    const engine = createEngine();
-    const ex = EXAMPLES[0];
-    const fresh = drawMap(engine, loadFixture(ex.repo), mapConfig()).result.svg;
-    const count = (s: string) => s.match(/<circle class="st/g)?.length ?? 0;
-    expect(count(readFileSync(asset(ex.asset), 'utf8'))).toBe(count(fresh));
-  });
-
-  it('names the slot in both screen languages', () => {
-    expect(screenCopy.ko.example.title).toBe('예시 노선도');
-    expect(screenCopy.en.example.title).toBe('Example maps');
   });
 });
 
