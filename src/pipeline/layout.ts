@@ -837,7 +837,7 @@ function overlap(a: Rect, b: Rect): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
-/** Station marker diameter the labels keep clear of (PRD AC3-2 공통 조건). */
+/** Station marker diameter the labels keep clear of, the one the quality measure uses (OPEN FB4). */
 const MARKER = 16;
 
 /** Pieces of the straight run p→q that lie outside both end markers (a rail is hidden under its stations). */
