@@ -126,7 +126,7 @@ export const DEFAULT_CONFIG: MetroConfig = {
   scoring: {
     pagerankDamping: 0.85,
     pagerankIterations: 60,
-    weights: { pagerank: 0.25, fanIn: 0.25, fanOut: 0.1, loc: 0.2, betweenness: 0.2 },
+    weights: { pagerank: 0.25, fanIn: 0.25, fanOut: 0.1, loc: 0.3, betweenness: 0.2 },
     transferWeights: { cross: 0.4, lines: 0.25, ratio: 0.15, cities: 0.2 },
     betweennessExactLimit: 1200,
     betweennessSamples: 256,

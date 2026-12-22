@@ -1,7 +1,8 @@
 import type { ClusteringConfig } from '../ir/config';
 import type { CleanGraph, ClusteredGraph, Line, ModuleGraph, ModuleId } from '../ir/types';
 import { cmp, pairKey } from '../ir/util';
-import { findCities } from './cities';
+import { buildModuleGraph } from './aggregate';
+import { findCities, type CityPlan } from './cities';
 import { louvain } from './louvain';
 import { allocate } from './select';
 
@@ -189,25 +190,23 @@ export function clusterCities(mg: ModuleGraph, clean: CleanGraph, cfg: Clusterin
     one.cities[0].name = plans[0]?.name ?? clean.meta.name;
     return one;
   }
+  const subs = plans.map((plan) => cityModules(mg, clean, plan));
   const extra = allocate(
     cfg.maxLines - plans.length,
     plans.map((p) => Math.sqrt(p.files)),
-    plans.map((p) => p.modules.length - 1),
+    subs.map((sub) => sub.modules.length - 1),
   );
   const parts: { line: Line; city: number }[] = [];
-  plans.forEach((plan, ci) => {
-    const inside = new Set(plan.modules);
-    const sub: ModuleGraph = {
-      modules: mg.modules.filter((m) => inside.has(m.id)),
-      edges: mg.edges.filter((e) => inside.has(e.a) && inside.has(e.b)),
-      fileModule: Object.fromEntries(Object.entries(mg.fileModule).filter(([, m]) => inside.has(m))),
-      strategy: mg.strategy,
-    };
-    for (const line of clusterModules(sub, { ...cfg, maxLines: 1 + extra[ci] }).lines) parts.push({ line, city: ci });
+  plans.forEach((_, ci) => {
+    for (const line of clusterModules(subs[ci], { ...cfg, maxLines: 1 + extra[ci] }).lines) parts.push({ line, city: ci });
   });
   parts.sort((x, y) => y.line.files.length - x.line.files.length || cmp(x.line.modules[0], y.line.modules[0]));
   const cityId = (ci: number) => `C${ci + 1}`;
-  const lines: Line[] = parts.map(({ line, city }, i) => ({ ...line, id: `L${String(i + 1).padStart(2, '0')}`, index: i, city: cityId(city) }));
+  // Split modules can repeat a folder name across cities (core, ui); such lines take their city's name in front.
+  const nameCount = new Map<string, number>();
+  for (const { line } of parts) nameCount.set(line.name, (nameCount.get(line.name) ?? 0) + 1);
+  const lineName = (line: Line, ci: number) => ((nameCount.get(line.name) ?? 0) > 1 && plans[ci].name ? `${plans[ci].name}/${line.name}` : line.name);
+  const lines: Line[] = parts.map(({ line, city }, i) => ({ ...line, name: lineName(line, city), id: `L${String(i + 1).padStart(2, '0')}`, index: i, city: cityId(city) }));
   const fileLine: Record<string, string> = {};
   const moduleLine: Record<string, string> = {};
   for (const l of lines) {
@@ -221,4 +220,45 @@ export function clusterCities(mg: ModuleGraph, clean: CleanGraph, cfg: Clusterin
     files: lines.filter((l) => l.city === cityId(ci)).flatMap((l) => l.files).sort(cmp),
   }));
   return { lines, cities, fileLine, moduleLine };
+}
+
+/** A city module this big, and holding more than CITY_MODULE_SHARE of its city, splits one folder level deeper (R35). */
+export const CITY_SPLIT_FILES = 24;
+export const CITY_MODULE_SHARE = 0.3;
+
+/**
+ * The module graph of one city. A workspace package that is one module would otherwise give its city a single
+ * line however many files it holds (v1-metro-poc/MC5); such a module splits by its next folder level, so the
+ * city can draw two or more lines. A module whose files share no deeper folder stays whole.
+ */
+export function cityModules(mg: ModuleGraph, clean: CleanGraph, plan: CityPlan): ModuleGraph {
+  const inside = new Set(plan.modules);
+  const whole: ModuleGraph = {
+    modules: mg.modules.filter((m) => inside.has(m.id)),
+    edges: mg.edges.filter((e) => inside.has(e.a) && inside.has(e.b)),
+    fileModule: Object.fromEntries(Object.entries(mg.fileModule).filter(([, m]) => inside.has(m))),
+    strategy: mg.strategy,
+  };
+  const limit = Math.max(CITY_SPLIT_FILES, CITY_MODULE_SHARE * plan.files);
+  const fileModule: Record<string, ModuleId> = {};
+  let split = 0;
+  for (const m of whole.modules) {
+    const deeper = (f: string) => {
+      const rest = m.id === '.' ? f : f.slice(m.id.length + 1);
+      const i = rest.indexOf('/');
+      return i < 0 ? m.id : m.id === '.' ? rest.slice(0, i) : `${m.id}/${rest.slice(0, i)}`;
+    };
+    const next = m.files.length > limit && !m.id.includes('~') ? m.files.map(deeper) : m.files.map(() => m.id);
+    const parts = new Set(next).size;
+    if (parts >= 2) split++;
+    m.files.forEach((f, k) => (fileModule[f] = parts >= 2 ? next[k] : m.id));
+  }
+  if (!split) return whole;
+  const files = new Set(Object.keys(fileModule));
+  const local: CleanGraph = {
+    ...clean,
+    files: clean.files.filter((f) => files.has(f.id)),
+    edges: clean.edges.filter((e) => files.has(e.source) && files.has(e.target)),
+  };
+  return buildModuleGraph(local, fileModule, `${mg.strategy} + city split`);
 }
