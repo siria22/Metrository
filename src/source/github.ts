@@ -398,3 +398,175 @@ export function createLastCommitReader(opts: { fetch?: typeof fetch } = {}): (re
     return answer;
   };
 }
+
+// ---- Growth history (SYSTEM §4-1 시점용, §4-7): tags, releases, commits at a date, and the files of one commit. ----
+
+/**
+ * File bodies by git blob sha, shared by every snapshot of one growth series, in memory only (SYSTEM §1 BlobCache).
+ * A file that did not change between two snapshots keeps its blob sha, so it is downloaded once (RISKS K1).
+ */
+export type BlobCache = Map<string, string>;
+
+/** One GitHub release: its tag and publication date. */
+export interface ReleaseInfo {
+  tag: string;
+  date: string | null;
+  draft: boolean;
+}
+
+/** One tag and the commit it points at. */
+export interface TagInfo {
+  name: string;
+  commit: string;
+}
+
+export interface CommitInfo {
+  sha: string;
+  date: string;
+}
+
+export type HistoryOptions = Pick<CollectOptions, 'fetch' | 'token'>;
+
+function historyContext(opts: HistoryOptions): { f: typeof fetch; token: string | undefined } {
+  return { f: opts.fetch ?? globalThis.fetch.bind(globalThis), token: cleanToken(opts.token) };
+}
+
+/** The newest 100 releases (one call). Releases carry the date that orders the snapshots (RISKS K1). */
+export async function fetchReleases(ref: RepoRef, opts: HistoryOptions = {}): Promise<ReleaseInfo[]> {
+  const { f, token } = historyContext(opts);
+  const list = await getJson<{ tag_name?: unknown; published_at?: unknown; created_at?: unknown; draft?: unknown }[]>(
+    f,
+    `${repoUrl(ref)}/releases?per_page=100`,
+    token,
+  );
+  const out: ReleaseInfo[] = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (typeof r.tag_name !== 'string' || r.tag_name === '') continue;
+    const date = typeof r.published_at === 'string' ? r.published_at : typeof r.created_at === 'string' ? r.created_at : null;
+    out.push({ tag: r.tag_name, date, draft: r.draft === true });
+  }
+  return out;
+}
+
+/** The first 100 tags (one call). Tags carry the commit; they have no date. */
+export async function fetchTags(ref: RepoRef, opts: HistoryOptions = {}): Promise<TagInfo[]> {
+  const { f, token } = historyContext(opts);
+  const list = await getJson<{ name?: unknown; commit?: { sha?: unknown } }[]>(f, `${repoUrl(ref)}/tags?per_page=100`, token);
+  const out: TagInfo[] = [];
+  for (const t of Array.isArray(list) ? list : []) {
+    if (typeof t.name === 'string' && t.name !== '' && typeof t.commit?.sha === 'string') out.push({ name: t.name, commit: t.commit.sha });
+  }
+  return out;
+}
+
+/** Default branch and creation date of the repository (one call); the monthly snapshots start at the creation month. */
+export async function fetchRepoInfo(ref: RepoRef, opts: HistoryOptions = {}): Promise<{ defaultBranch: string; createdAt: string | null }> {
+  const { f, token } = historyContext(opts);
+  const r = await getJson<{ default_branch: string; created_at?: unknown }>(f, repoUrl(ref), token);
+  return { defaultBranch: r.default_branch, createdAt: typeof r.created_at === 'string' ? r.created_at : null };
+}
+
+/**
+ * The newest commit of `branch`, or the newest one before `until` (ISO time, exclusive), with one call.
+ * Null when the branch has no commit there.
+ */
+export async function fetchCommitAt(ref: RepoRef, branch: string, until: string | undefined, opts: HistoryOptions = {}): Promise<CommitInfo | null> {
+  const { f, token } = historyContext(opts);
+  const q = `sha=${encodeURIComponent(branch)}${until ? `&until=${encodeURIComponent(until)}` : ''}&per_page=1`;
+  const list = await getJson<{ sha?: unknown; commit?: { committer?: { date?: unknown } } }[]>(f, `${repoUrl(ref)}/commits?${q}`, token);
+  const c = Array.isArray(list) ? list[0] : undefined;
+  const date = c?.commit?.committer?.date;
+  return c && typeof c.sha === 'string' && typeof date === 'string' ? { sha: c.sha, date } : null;
+}
+
+/** Puts the bodies the main collection already downloaded into the cache, so the snapshot that matches it downloads nothing. */
+export function seedBlobCache(cache: BlobCache, collected: CollectedSources): void {
+  for (const b of collected.tree.blobs) {
+    const text = b.sha ? collected.contents.get(b.path) : undefined;
+    if (b.sha && text !== undefined && !cache.has(b.sha)) cache.set(b.sha, text);
+  }
+  const pkgSha = new Map(collected.tree.blobs.map((b) => [b.path, b.sha]));
+  for (const p of collected.input.packageJsons) {
+    const sha = pkgSha.get(p.path);
+    if (sha && !cache.has(sha)) cache.set(sha, p.content);
+  }
+}
+
+/** What one snapshot's collection returns. `reused` counts bodies the cache already held. */
+export interface SnapshotSources {
+  input: BuildInput;
+  tree: SourceTree;
+  fetched: number;
+  reused: number;
+  failed: number;
+}
+
+/**
+ * The files of one commit for a growth snapshot: its tree (one call), then only the bodies whose blob sha the
+ * cache does not hold yet, by commit sha (raw address without a token, contents API with one). The file choice
+ * is the same as the first collection's, so the toggles mean the same thing at every snapshot.
+ */
+export async function fetchSnapshotSources(
+  ref: RepoRef,
+  commit: string,
+  cache: BlobCache,
+  opts: CollectOptions = {},
+): Promise<SnapshotSources> {
+  const token = cleanToken(opts.token);
+  const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
+  const treeJson = await getJson<{ sha: string; tree: TreeEntry[]; truncated: boolean }>(
+    f,
+    `${repoUrl(ref)}/git/trees/${encodeURIComponent(commit)}?recursive=1`,
+    token,
+  );
+  const tree: SourceTree = {
+    ref,
+    branch: commit,
+    treeSha: treeJson.sha,
+    truncated: Boolean(treeJson.truncated),
+    entryCount: treeJson.tree.length,
+    blobs: treeJson.tree.filter((e) => e.type === 'blob').map(({ path, sha, size }) => ({ path, sha, size })),
+  };
+  const sel = selectSources(tree.blobs, opts);
+  // Every source file over the size cap: nothing to draw at this commit, which is not a network failure.
+  if (sel.chosen.length === 0) throw new CollectError('no-source', `${commit}: every source file is over the size cap`);
+  const packageFiles = tree.blobs.filter(
+    (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
+  );
+  const wanted = [...sel.chosen.map((e) => ({ blob: e, pkg: false })), ...packageFiles.map((e) => ({ blob: e, pkg: true }))];
+  const missing = wanted.filter((w) => !(w.blob.sha && cache.has(w.blob.sha)));
+  const got = await download(
+    missing.map((w) => ({ path: w.blob.path, pkg: w.pkg })),
+    tree,
+    f,
+    token,
+    { ...opts, onProgress: undefined },
+  );
+  const byPath = new Map<string, string>(got.sources);
+  for (const p of got.packages) byPath.set(p.path, p.content);
+  for (const w of missing) {
+    const text = byPath.get(w.blob.path);
+    if (text !== undefined && w.blob.sha) cache.set(w.blob.sha, text);
+  }
+  const textOf = (b: TreeBlob) => (b.sha ? cache.get(b.sha) : undefined) ?? byPath.get(b.path);
+  const sources: SourceFile[] = [];
+  for (const e of sel.chosen) {
+    const content = textOf(e);
+    if (content !== undefined) sources.push({ path: e.path, content });
+  }
+  if (sources.length === 0) throw new CollectError('network', 'no source file could be downloaded');
+  const packageJsons: SourceFile[] = [];
+  for (const e of packageFiles) {
+    const content = textOf(e);
+    if (content !== undefined) packageJsons.push({ path: e.path, content });
+  }
+  packageJsons.sort((a, b) => cmp(a.path, b.path));
+  const fetched = got.sources.size + got.packages.length;
+  return {
+    input: { meta: { owner: ref.owner, name: ref.repo, ref: commit, treeSha: treeJson.sha }, sources, packageJsons },
+    tree,
+    fetched,
+    reused: wanted.length - missing.length,
+    failed: missing.length - fetched,
+  };
+}

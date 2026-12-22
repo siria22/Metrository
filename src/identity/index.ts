@@ -1,14 +1,16 @@
 // Repository identity: fingerprint, archetype, urban structure and scale, kept apart as §25 asks.
-import type { StructuralMetrics } from '../pipeline/metrics';
+import { representationMetrics, type StructuralMetrics } from '../pipeline/metrics';
 import type { IdentityConfig } from '../ir/config';
-import type { CleanGraph, ClusteredGraph } from '../ir/types';
+import type { CleanGraph, ClusteredGraph, MetroNetwork } from '../ir/types';
 import { pairKey } from '../ir/util';
 import {
   classifyArchetype,
   combinedName,
+  nearestMatch,
   networkScale,
   urbanStructure,
   type ArchetypeResult,
+  type NearestMatch,
   type NetworkScale,
   type UrbanStructure,
 } from './archetypes';
@@ -21,13 +23,28 @@ export interface StructureResult {
   fingerprint: Fingerprint;
 }
 
-export interface RepositoryIdentity {
+/**
+ * What M4 computes from the graph and the cities. `archetype.primary` stays null for Unclassified (the layout
+ * placement reads it); `nearest`, `second`, `distance`, `similarity` and `weak` are set for every repository.
+ */
+export interface RepositoryIdentity extends NearestMatch {
   fingerprint: Fingerprint;
   archetype: ArchetypeResult;
   /** "The Modular Hub", a single archetype name, or "Unclassified". */
   combined: string;
   urban: UrbanStructure;
   scale: NetworkScale;
+}
+
+/** SYSTEM §1 IdentityResult: the identity plus the complexity score of the drawn network, all the Identity card shows. */
+export interface IdentityResult extends RepositoryIdentity {
+  /** Network complexity score (NCS) of the drawn network, 0-100. */
+  ncs: number;
+}
+
+/** The IdentityResult of one engine run (`MetroResult` fits the argument). */
+export function identityResult(res: { identity: RepositoryIdentity; network: MetroNetwork }): IdentityResult {
+  return { ...res.identity, ncs: representationMetrics(res.network).ncs };
 }
 
 export function structureOf(clean: CleanGraph, metrics: StructuralMetrics): StructureResult {
@@ -57,11 +74,13 @@ export function identify(clean: CleanGraph, structure: StructureResult, clustere
     fingerprint: structure.fingerprint,
     archetype,
     combined: combinedName(archetype),
+    ...nearestMatch(archetype.distances, cfg.unclassifiedDistance, cfg.weakSimilarity),
     urban: urbanStructure(
       clustered.cities.length,
       intercity,
       [...pairs.values()],
       clustered.lines.map((l) => l.id),
+      cfg.metropolitan,
     ),
     scale: networkScale(clean.files.length + clean.isolated.length),
   };
