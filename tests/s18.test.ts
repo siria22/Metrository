@@ -51,6 +51,18 @@ describe('dark screen tokens (R31, AC7-2)', () => {
     const keys = JSON.stringify(Object.keys(screenCopy.ko));
     expect(keys).not.toMatch(/theme|dark/i);
   });
+
+  it('keeps the stylesheet balanced, so the narrow-width and dark blocks are not swallowed by an open rule', () => {
+    const style = readFileSync(fileURLToPath(new URL('../src/ui/style.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let depth = 0;
+    for (const ch of style) {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      expect(depth).toBeGreaterThanOrEqual(0);
+    }
+    expect(depth).toBe(0);
+    expect(style).toMatch(/@media \(max-width: 1023px\)/);
+  });
 });
 
 describe('first-screen example maps (SC1.7, AC7-4)', () => {

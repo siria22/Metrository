@@ -678,6 +678,7 @@ input {
 /* Private repository reason (Figma 105:6296): info alert, 20px icon box like the error alert. */
 .alert-info {
   background: var(--color-bg-info-subtle);
+}
 
 /* ---- S18: example maps, map zoom, dark screen, narrow widths (new blocks only; rules above are unchanged) ---- */
 
