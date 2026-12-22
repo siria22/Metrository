@@ -110,13 +110,13 @@ describe('urban structure and scale (LA6)', () => {
   });
 });
 
-describe('identity on the map and in the result (LA6)', () => {
-  it('the SVG header names the archetype, urban structure and scale', () => {
+describe('identity in the result, not on the map image (LA6; v3 PRD R12)', () => {
+  it('the result names the archetype, urban structure and scale; the map image head has no type line', () => {
     const res = generate(synthetic('star', 600), withConfig({}));
     expect(res.identity.archetype.primary).toBe('Hub City');
     expect(res.identity.scale).toBe('City');
-    expect(res.svg).toContain('Hub City');
-    expect(res.svg).toContain(res.identity.urban);
-    expect(res.svg).toContain('class="identity"');
+    expect(res.svg).not.toContain('Hub City');
+    expect(res.svg).not.toContain(res.identity.urban);
+    expect(res.svg).not.toContain('class="identity"');
   });
 });

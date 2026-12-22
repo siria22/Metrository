@@ -53,7 +53,8 @@ describe('stage cache: only affected stages rerun (LA4)', () => {
     ['excluded file', { selection: { excluded: [someFile] } }, ['select', 'reduce', 'network', 'layout', 'render']],
     ['station weights', { scoring: { weights: { loc: 0.6 } } }, ['score', 'select', 'reduce', 'network', 'layout', 'render']],
     ['line count', { clustering: { maxLines: 6 } }, ['cluster', 'score', 'select', 'reduce', 'network', 'identity', 'layout', 'render']],
-    ['identity weights', { identity: { secondaryRatio: 1.5 } }, ['identity', 'render']],
+    // The map image head has no type line (v3 PRD R12), so the render stage does not read the identity.
+    ['identity weights', { identity: { secondaryRatio: 1.5 } }, ['identity']],
     [
       'analysis scope',
       { preprocess: { includeTests: true } },

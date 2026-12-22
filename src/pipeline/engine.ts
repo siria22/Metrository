@@ -147,8 +147,8 @@ export function createEngine(): Engine {
     const layoutCfg = config.layout.strategy === 'auto' ? { ...config.layout, strategy: placementFor(identity.archetype.primary) } : config.layout;
     const kLayout = `${kNet}|${j(layoutCfg)}|${config.render.showLabels}`;
     const layout = stage('layout', 'layout', kLayout, () => layoutNetwork(network, layoutCfg, config.render.showLabels, warm?.positions));
-    const kRender = `${kLayout}|${kIdentity}|${j(config.render)}`;
-    const svg = stage('render', 'render', kRender, () => renderSvg(layout, config.render, reduced.report, identity));
+    const kRender = `${kLayout}|${j(config.render)}`;
+    const svg = stage('render', 'render', kRender, () => renderSvg(layout, config.render, reduced.report));
     return {
       clean,
       centrality,

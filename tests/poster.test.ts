@@ -5,13 +5,14 @@ import { encode } from 'uqr';
 import { describe, expect, it } from 'vitest';
 import { imageCopy } from '../src/design/copy';
 import { identityPictures, pictureFor } from '../src/design/pictures';
+import { STRIP_G } from '../src/design/strip';
 import { tokens } from '../src/design/tokens';
+import { complexityOf, identityResult } from '../src/identity';
 import { ARCHETYPES } from '../src/identity/archetypes';
 import { withConfig } from '../src/ir/config';
 import { parseRawGraph } from '../src/ir/graph-io';
 import type { RawGraph } from '../src/ir/types';
 import { generate, type MetroResult } from '../src/pipeline/generate';
-import { complexityReport } from '../src/pipeline/metrics';
 import { POSTER_SIZE, posterDate, posterQrPlacement, renderArt, type ArtInput, type ArtOptions } from '../src/render/poster';
 import { qrMatrix, qrMatrixFromPath, QR_QUIET } from '../src/render/qr';
 import { renderSvg } from '../src/render/render';
@@ -56,11 +57,11 @@ const INPUTS: [string, RawGraph][] = [
 ];
 const RESULTS: [string, MetroResult][] = INPUTS.map(([n, raw]) => [n, generate(raw, withConfig({}))]);
 
+/** The poster input of a result; G is counted on the drawn network here (the app counts it on the base network). */
 const input = (res: MetroResult): ArtInput => ({
   layout: res.layout,
   report: res.reduced.report,
-  identity: res.identity,
-  ncs: complexityReport(res).representation.ncs,
+  identity: identityResult(res, complexityOf(res.network, STRIP_G)),
 });
 const art = (o: Partial<ArtOptions> = {}): ArtOptions => ({
   theme: 'paper',
@@ -118,26 +119,32 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     expect(all.filter((t) => HANGUL.test(t)).length).toBeGreaterThan(10);
   });
 
-  it('holds the repository name, the date line, every station name, the four slots and the tail', () => {
+  it('holds the repository name, the branch, the date line, every station name, the four slots and the scan line', () => {
     const [, res] = RESULTS[0];
+    const id = input(res).identity;
     const all = texts(renderArt(input(res), art()));
     expect(all).toContain('vitejs/vite');
+    expect(all).toContain('main');
     expect(all).toContain('Last commit 2026-12-19');
     for (const s of res.network.stations) expect(all, s.label).toContain(s.label);
     for (const slot of ['Type', 'City', 'Scale', 'Complexity']) expect(all).toContain(slot);
     expect(all).toContain(res.identity.archetype.primary === null ? 'Unclassified' : res.identity.combined);
     expect(all).toContain(res.identity.urban);
     expect(all).toContain(res.identity.scale);
-    expect(all).toContain(`${Math.round(complexityReport(res).representation.ncs)}/100`);
-    expect(all).toContain('Drawn with Metrository');
+    // Wrapped lines are split at spaces, so the drawn lines joined by spaces give the sentence back.
+    expect(all.join(' ')).toContain(imageCopy.compare(id.complexity.nearest, id.complexity.relation));
+    expect(all).toContain(imageCopy.metroSource);
+    expect(all).not.toContain('Drawn with Metrository');
     expect(all).toContain('Scan to open the live map.');
   });
 
-  it('draws one picture per Identity cell and one legend row per line, without page hit areas', () => {
+  it('draws a picture in the Type, City and Scale cells, the five-card strip in the Complexity cell, one legend row per line, without page hit areas', () => {
     for (const [, res] of RESULTS) {
       const svg = renderArt(input(res), art());
-      expect((svg.match(/<g class="cell">/g) ?? []).length).toBe(4);
-      expect((svg.match(/<g class="pic" /g) ?? []).length).toBe(4);
+      expect((svg.match(/<g class="cell" /g) ?? []).length).toBe(4);
+      expect((svg.match(/<g class="pic" /g) ?? []).length).toBe(3);
+      expect((svg.match(/<g class="strip-card" /g) ?? []).length).toBe(5);
+      expect((svg.match(/<rect class="strip-mark" /g) ?? []).length).toBe(1);
       expect((svg.match(/<g class="lg" /g) ?? []).length).toBe(res.network.lines.length);
       expect(svg).not.toContain('fill="transparent"');
     }
@@ -148,7 +155,7 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     for (const lastCommit of [null, { date: 'not a date' }]) {
       const svg = renderArt(input(res), art({ lastCommit }));
       expect(svg).not.toContain('Last commit');
-      expect(svg).not.toContain('class="date"');
+      expect(svg).not.toContain('class="hd-date"');
     }
   });
 
@@ -210,7 +217,7 @@ describe('share-link QR on the poster (M5, uqr, OPEN D24)', () => {
     expect(svg).not.toContain('class="qr"');
     expect(svg).not.toContain('crispEdges');
     expect(texts(svg)).not.toContain(imageCopy.scanHint);
-    expect(texts(svg)).toContain(imageCopy.drawnWith);
+    expect(texts(svg)).not.toContain(imageCopy.drawnWith);
   });
 });
 
@@ -229,7 +236,7 @@ describe('map-only SVG (M5, poster off)', () => {
       expect(sq.width).toBe(Math.max(own.width, own.height));
     });
 
-    it(`${name}: is the page's map without the hover hit areas, with English header and legend`, () => {
+    it(`${name}: is the page's map without the hover hit areas, with English head and legend`, () => {
       const svg = renderArt(input(res), art({ poster: false }));
       expect(svg).not.toContain('fill="transparent"');
       expect(res.svg).toContain('fill="transparent"');
@@ -243,7 +250,7 @@ describe('map-only SVG (M5, poster off)', () => {
 
   it('the page map uses the night theme of the config and the download uses the theme of ArtOptions', () => {
     const [, res] = RESULTS[0];
-    const night = renderSvg(res.layout, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, res.identity, { hitAreas: false });
+    const night = renderSvg(res.layout, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, { hitAreas: false });
     expect(renderArt(input(res), art({ poster: false, theme: 'night' }))).toBe(night);
     expect(night).toContain(`fill="${tokens.palette.map.night.bg}"`);
   });
