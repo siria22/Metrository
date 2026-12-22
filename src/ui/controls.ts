@@ -21,7 +21,9 @@ export type ControlError =
   /** A tree check that does not fit the station cap (PRD R8): `extra` more stations, `remaining` left. */
   | { kind: 'over'; path: string; extra: number; remaining: number }
   /** Every file left out by tree excludes: the map would have no station (PRD R3). */
-  | { kind: 'all-excluded' };
+  | { kind: 'all-excluded' }
+  /** A scope toggle fetched no new file: it went back, the map stayed (PRD R21, AC4-1). */
+  | { kind: 'unfetched'; toggle: 'tests' | 'defaults' };
 
 export interface ControlsState {
   /** The preset last chosen; its button stays pressed while the counts move (Figma SC2 노선도 73:5785). */
@@ -157,6 +159,42 @@ export function mapViewOf(collection: Collection, draw: MapDraw, controls: Contr
 
 /** Whole-number NCS before compression, as the notice and the card show it. */
 export const ncsShown = (note: CompressionNote) => Math.round(note.ncsBefore);
+
+// ---- S28: files not fetched (PRD R21) and files left off the map (R22), ia.json SC3 ----
+
+/** Chosen files of the map's collection whose body could not be fetched (M1 `CollectStats.failed`). */
+export const unfetchedFiles = (view: MapView): number => view.collection.stats?.failed ?? 0;
+
+/** Analysed files that are not a station of the map on screen: 분석한 파일 수 − 역 수 (PRD R22, AC4-2). */
+export function excludedFiles(view: MapView): number {
+  const r = view.draw.result.reduced.report;
+  return Math.max(0, r.files - r.stations);
+}
+
+/** One row of the notice column above the map (Figma SC3 알림 칸 189:38, 189:103, 189:138). */
+export type MapNotice =
+  | { kind: 'progress'; done: number; total: number }
+  | { kind: 'compressed'; note: CompressionNote }
+  | { kind: 'unfetched'; files: number }
+  | { kind: 'error'; error: ControlError };
+
+/**
+ * The notices of the controls above the map, top to bottom. A control error stands alone (SC3 오류 189:134); a tree
+ * refusal with 고급 설정 open sits above the tree instead. Otherwise: a scope fetch's progress (SC3 불러오는 중 189:99),
+ * the compression notice, and the files not fetched, also on the first map (PRD R21, SC3 189:34).
+ * A build in progress or a build failure is drawn by the screen before these.
+ */
+export function mapNotices(s: AppState): MapNotice[] {
+  const ctl = controlsOf(s);
+  const e = ctl.error;
+  if (e && (e.kind === 'need' || e.kind === 'unfetched' || !ctl.advancedOpen)) return [{ kind: 'error', error: e }];
+  const out: MapNotice[] = [];
+  if (ctl.scope) out.push({ kind: 'progress', done: ctl.scope.done, total: ctl.scope.total });
+  if (ctl.compression) out.push({ kind: 'compressed', note: ctl.compression });
+  const files = s.view ? unfetchedFiles(s.view) : 0;
+  if (files > 0) out.push({ kind: 'unfetched', files });
+  return out;
+}
 
 // ---- file tree (SC3.9) ----
 

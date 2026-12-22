@@ -9,6 +9,7 @@ import { complexitySvg, pictureSvg } from './picture';
 import { exampleSlot } from './examples';
 import { attachZoom } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
+import { excludedFiles, mapNotices, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
 import type { MapAspect } from '../render/render';
 import { clockOf, growthModel, growthOpen, snapshotCounts, snapshotDay, type GrowthModel, type GrowthState } from './state';
@@ -298,7 +299,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   if (s.busy && s.progress)
     notice = h('div', { class: 'notice', role: 'status' }, h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress)));
   else if (s.failure) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
-  else notice = controlsNotice(s, c) ?? h('div', { class: 'notice notice-empty', role: 'status' });
+  else notice = controlsNotice(s, c);
   const repo = `${view.owner}/${view.name}`;
   const n = resultCounts(view);
   const area = h('div', { class: s.busy || controlsOf(s).scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
@@ -494,19 +495,28 @@ function icon(name: string, cls = ''): HTMLElement {
   return h('span', { class: `icon ${cls}`.trim(), style: `--icon: url("${asset(name)}")`, 'aria-hidden': 'true' });
 }
 
-/** Control errors that are not about one tree check, and the compression notice, go in the notice above the map. */
-function controlsNotice(s: AppState, c: ScreenCopy): HTMLElement | null {
-  const ctl = controlsOf(s);
-  const e = ctl.error;
-  if (e && (e.kind === 'need' || !ctl.advancedOpen)) return h('div', { class: 'notice' }, errorAlert(controlErrorText(e, c)));
-  const note = ctl.compression;
-  if (!note) return null;
-  return h('div', { class: 'notice' }, infoAlert(c.controls.compressed(ncsShown(note), note.from.maxLines, note.to.maxLines, note.from.maxStations, note.to.maxStations)));
+/**
+ * The notice column above the map (Figma SC3 알림 칸 189:38): control errors that are not about one tree check, a
+ * scope fetch's progress, the compression notice and the files not fetched, stacked (S28, `mapNotices`).
+ */
+function controlsNotice(s: AppState, c: ScreenCopy): HTMLElement {
+  const items = mapNotices(s).map((n) => noticeNode(n, c));
+  return items.length ? h('div', { class: 'notice' }, ...items) : h('div', { class: 'notice notice-empty', role: 'status' });
+}
+
+function noticeNode(n: MapNotice, c: ScreenCopy): HTMLElement {
+  if (n.kind === 'error') return errorAlert(controlErrorText(n.error, c));
+  if (n.kind === 'progress')
+    return h('div', { class: 'progress', role: 'status' }, h('p', { class: 'progress-text' }, c.advanced.fetching(n.done, n.total)), bar({ step: 3, done: n.done, total: n.total }));
+  if (n.kind === 'unfetched') return infoAlert(c.map.unfetched(n.files));
+  const note = n.note;
+  return infoAlert(c.controls.compressed(ncsShown(note), note.from.maxLines, note.to.maxLines, note.from.maxStations, note.to.maxStations));
 }
 
 function controlErrorText(e: NonNullable<ControlsState['error']>, c: ScreenCopy): string {
   if (e.kind === 'need') return c.controls.need(e.need);
   if (e.kind === 'over') return c.advanced.refused(e.path, e.extra, e.remaining);
+  if (e.kind === 'unfetched') return c.advanced.scopeUnfetched(e.toggle);
   return c.errors['all-excluded'];
 }
 
@@ -595,9 +605,8 @@ function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement 
   const view = s.view!;
   const ctl = controlsOf(s);
   const busy = ctl.scope !== null;
-  const count = busy
-    ? h('div', { class: 'progress', role: 'status' }, h('p', { class: 'progress-text' }, c.advanced.fetching(ctl.scope!.done, ctl.scope!.total)), bar({ step: 3, done: ctl.scope!.done, total: ctl.scope!.total }))
-    : h('p', { class: 'muted', role: 'status' }, c.advanced.analyzed(resultCounts(view).files));
+  // While a scope toggle fetches, its progress sits in the notice column above the map (Figma 189:99); the count stays.
+  const count = h('p', { class: 'muted', role: 'status' }, c.advanced.analyzed(resultCounts(view).files));
   const rows = treeRows(view, ctl);
   const search = h('input', {
     type: 'search',
@@ -610,7 +619,7 @@ function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement 
     'data-key': 'tree-search',
     oninput: (e: Event) => on.treeQuery((e.target as HTMLInputElement).value),
   });
-  const treeError = ctl.error && ctl.error.kind !== 'need' ? errorAlert(controlErrorText(ctl.error, c)) : null;
+  const treeError = ctl.error && ctl.error.kind !== 'need' && ctl.error.kind !== 'unfetched' ? errorAlert(controlErrorText(ctl.error, c)) : null;
   return h(
     'div',
     { class: 'advanced', id: 'advanced-body' },
@@ -621,7 +630,7 @@ function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement 
     h('hr', { class: 'rule' }),
     h('p', { class: 'control-label' }, c.advanced.tree),
     h('label', { class: 'search' }, icon('search'), search),
-    h('p', { class: 'muted' }, c.advanced.remaining(Math.max(0, view.draw.tree.remaining))),
+    h('p', { class: 'muted', 'data-key': 'excluded-files' }, c.advanced.excluded(excludedFiles(view))),
     treeError,
     h('div', { class: 'tree-head', 'aria-hidden': 'true' }, h('span', { class: 'tree-head-name' }, c.advanced.name), h('span', { class: 'tree-cell' }, c.advanced.include), h('span', { class: 'tree-cell' }, c.advanced.exclude)),
     rows.length
