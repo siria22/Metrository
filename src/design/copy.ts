@@ -204,7 +204,8 @@ const ko = {
     fetching: (done: number, total: number) => `새로 분석할 파일을 받는 중 (${num(done)}/${num(total)})`,
     tree: '파일 트리',
     search: '파일이나 폴더 이름으로 찾기',
-    remaining: (n: number) => `더 포함할 수 있는 역 ${num(n)}개`,
+    /** Analysed files that did not become a station of the map on screen (PRD R22, COPY §2 `excludedFiles`). */
+    excluded: (n: number) => `현재 노선도에서 제외된 파일: ${num(n)}개`,
     name: '이름',
     include: '포함',
     exclude: '제외',
@@ -214,6 +215,11 @@ const ko = {
     noMatch: (query: string) => `'${query}'에 맞는 파일이나 폴더가 없어요. 이름을 줄여 다시 찾아 보세요.`,
     refused: (path: string, extra: number, remaining: number) =>
       `${path} 포함에는 역이 ${num(extra)}개 더 필요해 더 포함할 수 있는 역 ${num(remaining)}개를 넘어요. 표시할 역 수를 늘리거나 다른 포함을 빼 주세요.`,
+    /** A scope toggle that fetched no new file goes back (PRD R21, ia.json SC3 오류). 기본 제외 was turned off, so it asks to turn it off again. */
+    scopeUnfetched: (toggle: 'tests' | 'defaults'): string =>
+      toggle === 'tests'
+        ? '새 파일을 하나도 받지 못해 테스트 파일 포함을 되돌렸어요. 네트워크 연결을 확인하고 다시 켜 주세요.'
+        : '새 파일을 하나도 받지 못해 기본 제외를 되돌렸어요. 네트워크 연결을 확인하고 다시 꺼 주세요.',
   },
 
   preset: {
@@ -228,6 +234,8 @@ const ko = {
     previous: '이전 노선도예요. 새 노선도가 나오면 바뀌어요.',
     notFound: (repo: string) => `${repo} 저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요.`,
     keptPrevious: '아래는 이전 노선도예요.',
+    /** Chosen files whose body could not be fetched, left out of the map (PRD R21, ia.json SC3.2). */
+    unfetched: (n: number) => `파일 ${num(n)}개를 받지 못해 빼고 그렸어요.`,
     download: '내려받기',
   },
 
@@ -415,7 +423,7 @@ const en: ScreenCopy = {
     fetching: (done, total) => `Fetching new files to analyze (${num(done)}/${num(total)})`,
     tree: 'File tree',
     search: 'Find by file or folder name',
-    remaining: (n) => `Stations you can still include: ${num(n)}`,
+    excluded: (n) => `Files left off the current map: ${num(n)}`,
     name: 'Name',
     include: 'Include',
     exclude: 'Exclude',
@@ -425,6 +433,10 @@ const en: ScreenCopy = {
     noMatch: (query) => `No file or folder matches ${query}. Try a shorter name.`,
     refused: (path, extra, remaining) =>
       `Including ${path} needs ${plural(extra, 'more station')}, more than the ${num(remaining)} you can still include. Raise Stations to show or remove another include.`,
+    scopeUnfetched: (toggle) =>
+      toggle === 'tests'
+        ? 'No new file could be fetched, so Include test files was turned back off. Check your network connection and turn it on again.'
+        : 'No new file could be fetched, so Default exclusions was turned back on. Check your network connection and turn it off again.',
   },
 
   preset: {
@@ -438,6 +450,7 @@ const en: ScreenCopy = {
     previous: 'This is the previous map. It changes when the new map is ready.',
     notFound: (repo) => `Repository ${repo} not found. Check the address, or add a token in the token field if the repository is private.`,
     keptPrevious: 'The map below is the previous one.',
+    unfetched: (n) => `Could not fetch ${plural(n, 'file')}, so the map was drawn without them.`,
     download: 'Download',
   },
 

@@ -7,7 +7,7 @@ import { admitTree, TreeCheckError } from '../pipeline/tree';
 import type { MapAspect } from '../render/render';
 import type { Engine } from '../pipeline/engine';
 import type { CollectOptions, RepoRef } from '../source/github';
-import type { Collection } from './collect';
+import { receivedNothingNew, type Collection } from './collect';
 import type { GrowthOptions, GrowthSeries } from '../growth';
 import {
   buildFailed,
@@ -229,6 +229,12 @@ export async function toggleScope(store: Store, deps: ScopeDeps, patch: { includ
       },
     });
     if (stale()) return null;
+    // Not one new file came in (PRD R21, AC4-1): the toggle goes back and says so; the map and the count stay.
+    if (receivedNothingNew(view.collection, collection)) {
+      const toggle = patch.includeTests !== undefined ? 'tests' : 'defaults';
+      store.set(withControls(store.get(), { includeTests: before.includeTests, defaultExcludes: before.defaultExcludes, scope: null, error: { kind: 'unfetched', toggle } }));
+      return null;
+    }
     // Panel and tree folding may have moved during the fetch; counts and checks could not (redraw waits).
     const next: ControlsState = { ...controlsOf(store.get()), ...patch, error: null };
     const draw = drawMap(deps.engine, collection.raw, controlsConfig(next, false), next.tree);

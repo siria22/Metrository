@@ -24,3 +24,14 @@ export async function fetchMoreRepository(prev: Collection, opts: CollectOptions
   const collected = await fetchMoreSources(prev.sources, opts);
   return { raw: buildRawGraph(collected.input), stats: collected.stats, repo: collected.repo, sources: collected };
 }
+
+/**
+ * A scope toggle that fetched no new file (PRD R21, AC4-1): no source path the earlier collection lacked, and more
+ * chosen files failed than before. The toggles only widen the scope while they fetch, so failures the earlier
+ * collection already had stay failed when nothing new came in; more of them means new paths were asked and none came.
+ */
+export function receivedNothingNew(prev: Collection, next: Collection): boolean {
+  const held = new Set((prev.sources?.input?.sources ?? []).map((f) => f.path));
+  const gained = (next.sources?.input?.sources ?? []).some((f) => !held.has(f.path));
+  return !gained && (next.stats?.failed ?? 0) > (prev.stats?.failed ?? 0);
+}
