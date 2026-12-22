@@ -1,0 +1,17 @@
+# source -> target : kind
+# Not edges: os, typing, re, importlib, sys, numpy, requests, yaml (external), the importlib.import_module call
+# (dynamic, RISKS K3), imports inside docstrings, comments and strings.
+src/shop/__init__.py -> src/shop/core.py : import
+src/shop/cli.py -> src/shop/core.py : import
+src/shop/cli.py -> src/shop/util/__init__.py : import
+src/shop/cli.py -> src/shop/util/helpers.py : import
+src/shop/cli.py -> src/shop/util/text.py : import
+src/shop/core.py -> src/shop/util/helpers.py : import
+src/shop/util/text.py -> src/shop/core.py : import
+src/shop/util/text.py -> src/shop/core.py : wildcard
+src/shop/util/text.py -> src/shop/util/helpers.py : import
+tools/run.py -> src/plugins/extra.py : import
+tools/run.py -> src/shop/core.py : import
+tools/run.py -> src/shop/util/__init__.py : import
+tools/run.py -> src/shop/util/helpers.py : import
+tools/run.py -> src/shop/util/text.py : wildcard

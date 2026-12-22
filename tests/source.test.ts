@@ -192,7 +192,7 @@ describe('M1 error codes (AC1-1 part, SYSTEM §4-1)', () => {
       ['rate-limit', () => fetchSources('o/fixture', { fetch: fakeGitHub({ status: 429 }).fn })],
       ['rate-limit', () => fetchSources('o/fixture', { fetch: fakeGitHub({ status: 403 }).fn })],
       ['empty', () => fetchSources('o/fixture', { fetch: fakeGitHub({ status: 409 }).fn })],
-      ['no-source', () => fetchSources('o/fixture', { fetch: fakeGitHub({ files: { 'main.py': 'print(1)', 'README.md': '#' } }).fn })],
+      ['no-source', () => fetchSources('o/fixture', { fetch: fakeGitHub({ files: { 'main.go': 'package main', 'README.md': '#' } }).fn })],
       ['network', () => fetchSources('o/fixture', { fetch: fakeGitHub({ offline: true }).fn })],
       ['network', () => fetchSources('o/fixture', { fetch: fakeGitHub({ status: 500 }).fn })],
     ];

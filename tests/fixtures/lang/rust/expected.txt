@@ -1,0 +1,24 @@
+# source -> target : kind
+# Not edges: serde, std, anyhow (external), `use super::*` inside lib.rs `mod tests` (points back at lib.rs),
+# imports inside comments, doc comments, strings, raw strings and byte strings.
+crates/app/src/cli.rs -> crates/app/src/main.rs : wildcard
+crates/app/src/cli.rs -> crates/core-lib/src/extra/special.rs : import
+crates/app/src/cli.rs -> crates/core-lib/src/inline_mod/deep.rs : import
+crates/app/src/cli.rs -> crates/core-lib/src/util/mod.rs : import
+crates/app/src/main.rs -> crates/app/src/cli.rs : import
+crates/app/src/main.rs -> crates/core-lib/src/lib.rs : import
+crates/app/src/main.rs -> crates/core-lib/src/model/line.rs : import
+crates/core-lib/src/extra/special.rs -> crates/core-lib/src/model.rs : import
+crates/core-lib/src/extra/special.rs -> crates/core-lib/src/model/line.rs : wildcard
+crates/core-lib/src/inline_mod/deep.rs -> crates/core-lib/src/lib.rs : wildcard
+crates/core-lib/src/lib.rs -> crates/core-lib/src/extra/special.rs : reexport
+crates/core-lib/src/lib.rs -> crates/core-lib/src/inline_mod/deep.rs : import
+crates/core-lib/src/lib.rs -> crates/core-lib/src/inline_mod/deep.rs : reexport
+crates/core-lib/src/lib.rs -> crates/core-lib/src/model.rs : reexport
+crates/core-lib/src/lib.rs -> crates/core-lib/src/util/helpers.rs : reexport
+crates/core-lib/src/lib.rs -> crates/core-lib/src/util/mod.rs : import
+crates/core-lib/src/lib.rs -> crates/core-lib/src/util/mod.rs : wildcard
+crates/core-lib/src/model.rs -> crates/core-lib/src/model/line.rs : reexport
+crates/core-lib/src/model/line.rs -> crates/core-lib/src/model.rs : import
+crates/core-lib/src/model/line.rs -> crates/core-lib/src/util/helpers.rs : import
+crates/core-lib/src/util/mod.rs -> crates/core-lib/src/util/helpers.rs : reexport
