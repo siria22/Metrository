@@ -1,18 +1,22 @@
-import { copy } from '../design/copy';
-import { tokens } from '../design/tokens';
+import { imageCopy } from '../design/copy';
+import { tokens, type MapTheme } from '../design/tokens';
 import type { RenderConfig } from '../ir/config';
 import type { RepositoryIdentity } from '../identity';
-import type { MetroLayout, Point, ReductionReport } from '../ir/types';
+import type { MetroLayout, MetroNetwork, Point, ReductionReport } from '../ir/types';
 import { LABEL_FONT, textWidth } from '../pipeline/layout';
 
 // Colours come only from the token file (PRD AC7-2).
 export const LINE_COLORS = tokens.palette.lines;
 
-const THEMES = tokens.palette.map;
+export const THEMES = tokens.palette.map;
 
-const FONT = "'Pretendard', 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+/** System font stack only; no font is embedded in the SVG (OPEN D19, RISKS K7). */
+export const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 
-const f = (n: number) => {
+/** Map aspect of the map-only image (SYSTEM §1 ArtOptions.aspect): the map's own shape, 3:2 or 1:1. */
+export type MapAspect = 'auto' | 'landscape' | 'square';
+
+export const f = (n: number) => {
   const r = Math.round(n * 10) / 10;
   return Object.is(r, -0) ? '0' : String(r);
 };
@@ -46,47 +50,11 @@ export function offsetPolyline(pts: Point[], d: number): Point[] {
 
 const pathD = (pts: Point[]) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${f(p.x)} ${f(p.y)}`).join('');
 
-/** Stage: final artwork as a self-contained SVG string. */
-export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, identity?: RepositoryIdentity): string {
-  const t = THEMES[cfg.theme] ?? THEMES.paper;
+/** Pushes the map itself (cities, rails, passages, lines, stations, labels) as one group moved by (ox, oy). */
+export function pushMapBody(out: string[], layout: MetroLayout, t: MapTheme, showLabels: boolean, ox: number, oy: number): void {
   const net = layout.network;
-  const { bounds, cell } = layout;
+  const { cell } = layout;
   const lineIndex = new Map(net.lines.map((l) => [l.id, l.index]));
-  const margin = 56;
-  const headerH = 96;
-  const mapW = Math.max(0, bounds.maxX - bounds.minX);
-  const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const width = Math.max(Math.ceil(mapW + 2 * margin), 720);
-  const colW = 210;
-  const cols = Math.max(1, Math.floor((width - 2 * margin) / colW));
-  const rows = Math.ceil(net.lines.length / cols);
-  const legendH = cfg.showLegend && net.lines.length ? 40 + rows * 24 : 0;
-  const height = Math.ceil(headerH + mapH + 2 * margin + legendH);
-  const ox = (width - mapW) / 2 - bounds.minX;
-  const oy = headerH + margin - bounds.minY;
-
-  const out: string[] = [];
-  out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${esc(FONT)}">`,
-  );
-  out.push(`<rect width="${width}" height="${height}" fill="${t.bg}"/>`);
-
-  // Header.
-  const title = `${net.meta.owner}/${net.meta.name}`;
-  out.push(`<text x="${margin}" y="${margin}" font-size="28" font-weight="700" fill="${t.ink}">${esc(title)}</text>`);
-  out.push(`<text x="${margin}" y="${margin + 24}" font-size="13" fill="${t.muted}">${esc(copy.slogan)}</text>`);
-  if (identity)
-    out.push(
-      `<text class="identity" x="${margin}" y="${margin + 46}" font-size="13" font-weight="600" fill="${t.ink}">${esc(
-        copy.artwork.identity(identity.combined, identity.urban, identity.scale),
-      )}</text>`,
-    );
-  out.push(
-    `<text x="${width - margin}" y="${margin}" font-size="13" text-anchor="end" fill="${t.muted}">${esc(
-      copy.artwork.stats(report.files, report.stations, report.lines),
-    )}</text>`,
-  );
-  out.push(`<text x="${width - margin}" y="${margin + 24}" font-size="13" text-anchor="end" fill="${t.muted}">${esc(copy.brand)}</text>`);
 
   out.push(`<g transform="translate(${f(ox)} ${f(oy)})">`);
   const px = (p: Point) => ({ x: p.x * cell, y: p.y * cell });
@@ -134,7 +102,7 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
     const ds = perLine.get(l.id);
     if (!ds) continue;
     out.push(
-      `<path class="ln" data-line="${l.id}" d="${ds.join('')}" fill="none" stroke="${lineColor(l.index)}" stroke-width="${lineWidth}" stroke-linecap="round" stroke-linejoin="round"><title>${esc(copy.artwork.lineName(l.name, l.nameExtra))}</title></path>`,
+      `<path class="ln" data-line="${l.id}" d="${ds.join('')}" fill="none" stroke="${lineColor(l.index)}" stroke-width="${lineWidth}" stroke-linecap="round" stroke-linejoin="round"><title>${esc(imageCopy.lineName(l.name, l.nameExtra))}</title></path>`,
     );
   }
 
@@ -152,7 +120,7 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
   }
 
   // Labels with a halo in the background colour.
-  if (cfg.showLabels) {
+  if (showLabels) {
     for (const l of layout.labels) {
       const s = byId.get(l.station)!;
       out.push(
@@ -161,24 +129,113 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
     }
   }
   out.push('</g>');
+}
+
+/** Width of one legend column. */
+export const LEGEND_COL = 210;
+
+/** Height of the legend for `lines` lines in `cols` columns (0 when there is nothing to list). */
+export function legendHeight(lines: number, cols: number): number {
+  return lines ? 40 + Math.ceil(lines / cols) * 24 : 0;
+}
+
+/**
+ * Pushes the legend: its title at (x, top + 4) and one row per line below.
+ * `hitAreas` adds the transparent row rectangles the page uses for hover; exported images leave them out (SYSTEM §4-6).
+ */
+export function pushLegend(out: string[], net: MetroNetwork, t: MapTheme, x0: number, top: number, cols: number, hitAreas: boolean): void {
+  out.push(`<text x="${x0}" y="${top + 4}" font-size="12" font-weight="700" fill="${t.muted}">${esc(imageCopy.legend)}</text>`);
+  net.lines.forEach((l, i) => {
+    const x = x0 + (i % cols) * LEGEND_COL;
+    const y = top + 26 + Math.floor(i / cols) * 24;
+    const name = imageCopy.lineName(l.name, l.nameExtra);
+    const maxChars = Math.floor((LEGEND_COL - 44) / (textWidth('a', 13) || 7));
+    const shown = name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
+    out.push(`<g class="lg" data-line="${l.id}">`);
+    if (hitAreas) out.push(`<rect x="${x}" y="${y - 16}" width="${LEGEND_COL - 12}" height="22" fill="transparent"/>`);
+    out.push(`<rect x="${x}" y="${y - 7}" width="26" height="7" rx="3.5" fill="${lineColor(l.index)}"/>`);
+    out.push(`<text x="${x + 36}" y="${y}" font-size="13" fill="${t.ink}">${esc(shown)}</text>`);
+    out.push('</g>');
+  });
+}
+
+/** Canvas size for content of size w x h at the chosen map aspect. Landscape is exactly 3:2, square 1:1. */
+export function aspectCanvas(w: number, h: number, aspect: MapAspect): { width: number; height: number } {
+  if (aspect === 'landscape') {
+    const k = Math.ceil(Math.max(w / 3, h / 2));
+    return { width: 3 * k, height: 2 * k };
+  }
+  if (aspect === 'square') {
+    const s = Math.max(w, h);
+    return { width: s, height: s };
+  }
+  return { width: w, height: h };
+}
+
+export interface MapRenderOptions {
+  /** Map aspect of the canvas; the content keeps its size and sits in the middle. Default `auto`. */
+  aspect?: MapAspect;
+  /** Transparent hover rectangles for the page. Default true; exported images pass false. */
+  hitAreas?: boolean;
+}
+
+/**
+ * Stage: the map-only image as a self-contained SVG string — header, map and legend.
+ * The page shows this string; the map-only download is the same drawing at the chosen aspect without hit areas.
+ */
+export function renderSvg(
+  layout: MetroLayout,
+  cfg: RenderConfig,
+  report: ReductionReport,
+  identity?: Pick<RepositoryIdentity, 'combined'> & { urban: string; scale: string },
+  opts: MapRenderOptions = {},
+): string {
+  const { aspect = 'auto', hitAreas = true } = opts;
+  const t = THEMES[cfg.theme] ?? THEMES.paper;
+  const net = layout.network;
+  const { bounds } = layout;
+  const margin = 56;
+  const headerH = 96;
+  const mapW = Math.max(0, bounds.maxX - bounds.minX);
+  const mapH = Math.max(0, bounds.maxY - bounds.minY);
+  const width = Math.max(Math.ceil(mapW + 2 * margin), 720);
+  const cols = Math.max(1, Math.floor((width - 2 * margin) / LEGEND_COL));
+  const legendH = cfg.showLegend ? legendHeight(net.lines.length, cols) : 0;
+  const height = Math.ceil(headerH + mapH + 2 * margin + legendH);
+  const ox = (width - mapW) / 2 - bounds.minX;
+  const oy = headerH + margin - bounds.minY;
+  const canvas = aspectCanvas(width, height, aspect);
+  const shifted = canvas.width !== width || canvas.height !== height;
+
+  const out: string[] = [];
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}" font-family="${esc(FONT)}">`,
+  );
+  out.push(`<rect width="${canvas.width}" height="${canvas.height}" fill="${t.bg}"/>`);
+  if (shifted) out.push(`<g transform="translate(${f((canvas.width - width) / 2)} ${f((canvas.height - height) / 2)})">`);
+
+  // Header.
+  const title = `${net.meta.owner}/${net.meta.name}`;
+  out.push(`<text x="${margin}" y="${margin}" font-size="28" font-weight="700" fill="${t.ink}">${esc(title)}</text>`);
+  out.push(`<text x="${margin}" y="${margin + 24}" font-size="13" fill="${t.muted}">${esc(imageCopy.slogan)}</text>`);
+  if (identity)
+    out.push(
+      `<text class="identity" x="${margin}" y="${margin + 46}" font-size="13" font-weight="600" fill="${t.ink}">${esc(
+        imageCopy.identity(identity.combined, identity.urban, identity.scale),
+      )}</text>`,
+    );
+  out.push(
+    `<text x="${width - margin}" y="${margin}" font-size="13" text-anchor="end" fill="${t.muted}">${esc(
+      imageCopy.stats(report.files, report.stations, report.lines),
+    )}</text>`,
+  );
+  out.push(`<text x="${width - margin}" y="${margin + 24}" font-size="13" text-anchor="end" fill="${t.muted}">${esc(imageCopy.brand)}</text>`);
+
+  pushMapBody(out, layout, t, cfg.showLabels, ox, oy);
 
   // Legend.
-  if (legendH) {
-    const top = headerH + mapH + 2 * margin;
-    out.push(`<text x="${margin}" y="${top + 4}" font-size="12" font-weight="700" fill="${t.muted}">${esc(copy.artwork.legend)}</text>`);
-    net.lines.forEach((l, i) => {
-      const x = margin + (i % cols) * colW;
-      const y = top + 26 + Math.floor(i / cols) * 24;
-      const name = copy.artwork.lineName(l.name, l.nameExtra);
-      const maxChars = Math.floor((colW - 44) / (textWidth('a', 13) || 7));
-      const shown = name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
-      out.push(`<g class="lg" data-line="${l.id}">`);
-      out.push(`<rect x="${x}" y="${y - 16}" width="${colW - 12}" height="22" fill="transparent"/>`);
-      out.push(`<rect x="${x}" y="${y - 7}" width="26" height="7" rx="3.5" fill="${lineColor(l.index)}"/>`);
-      out.push(`<text x="${x + 36}" y="${y}" font-size="13" fill="${t.ink}">${esc(shown)}</text>`);
-      out.push('</g>');
-    });
-  }
+  if (legendH) pushLegend(out, net, t, margin, headerH + mapH + 2 * margin, cols, hitAreas);
+  if (shifted) out.push('</g>');
   out.push('</svg>');
   return out.join('\n');
 }
