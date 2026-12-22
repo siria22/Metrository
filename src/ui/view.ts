@@ -21,6 +21,8 @@ export interface Handlers {
   poster(on: boolean): void;
   downloadSvg(): void;
   downloadPng(): void;
+  /** 「링크 복사」 in the dialog (S17). */
+  copyLink(): void;
 }
 
 export interface ViewEnv {
@@ -69,6 +71,7 @@ const LOGO_LAYERS: [string, string, string][] = [
 ];
 const LOGO_URLS = LOGO_LAYERS.map(([file]) => asset(file));
 const ERROR_ICON = asset('error');
+const INFO_ICON = asset('info');
 
 function logo(): HTMLElement {
   return h(
@@ -338,7 +341,7 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
   const view = s.view!;
   const d = s.dialog!;
   const link = env.link(view);
-  const preview = h('div', { class: 'preview', role: 'img', 'aria-label': c.dialog.preview });
+  const preview = h('div', { class: d.poster ? 'preview' : 'preview preview-map', role: 'img', 'aria-label': c.dialog.preview });
   preview.append(previewNode(env.art(view, d)));
   const busy = d.png === 'busy';
   const toggle = h('input', {
@@ -359,11 +362,10 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
       h(
         'label',
         { class: 'toggle-row' },
-        h('span', { class: 'toggle-text' }, h('span', { class: 'toggle-name' }, c.dialog.poster), h('span', { class: 'toggle-help', id: 'poster-help' }, c.dialog.posterHelp)),
+        h('span', { class: 'toggle-text' }, h('span', { class: 'toggle-name' }, c.dialog.poster), h('span', { class: 'toggle-help', id: 'poster-help' }, link ? c.dialog.posterHelp : c.download.posterHelpPrivate)),
         toggle,
       ),
-      // Map-only size and aspect come with S17.
-      d.poster && h('p', { class: 'muted' }, c.dialog.posterSize),
+      sizeLine(d, c, previewNode(env.art(view, d))),
       h('p', { class: 'muted' }, c.dialog.englishNote),
       d.png === 'error' && errorAlert(c.export.pngFailed(...pngSize(previewNode(env.art(view, d))))),
       h(
@@ -373,9 +375,8 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
         h('button', { type: 'button', class: 'btn btn-primary btn-png', disabled: busy, 'data-key': 'png', onclick: () => on.downloadPng() }, busy ? c.export.pngBusy : c.export.png),
       ),
     ),
-    // The copy button and the private-repository reason come with S17.
-    link && h('hr', { class: 'divider' }),
-    link && field('share-link', c.dialog.shareLabel, h('input', { type: 'text', class: 'input', value: link, readonly: true, 'data-key': 'share-link' }), c.dialog.shareHelp),
+    h('hr', { class: 'divider' }),
+    shareBlock(link, d, c, on),
   );
   const box = h(
     'div',
@@ -392,6 +393,46 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
       },
     },
     box,
+  );
+}
+
+// ---- download dialog: size line, share link and copy, private repository (S17) ----
+
+/** The poster size, or for the map alone the chosen aspect and the PNG size (Figma 포스터 끔 참고 105:6579). */
+function sizeLine(d: DialogState, c: ScreenCopy, svg: SVGSVGElement): HTMLElement {
+  if (d.poster) return h('p', { class: 'muted', 'data-key': 'size' }, c.dialog.posterSize);
+  return h('p', { class: 'muted', 'data-key': 'size' }, c.download.mapSize(d.aspect, ...pngSize(svg)));
+}
+
+function infoAlert(text: string): HTMLElement {
+  return h('div', { class: 'alert alert-info', role: 'note' }, h('img', { class: 'alert-icon', src: INFO_ICON, alt: '' }), h('p', {}, text));
+}
+
+/**
+ * Share link field with 「링크 복사」 (IA SC5.8), or for a private repository the reason there is no link and no
+ * QR (Figma 비공개 저장소 참고 105:6296, AC1-2). The copy result shows beside the button, so nothing moves.
+ */
+function shareBlock(link: string | null, d: DialogState, c: ScreenCopy, on: Handlers): HTMLElement {
+  if (link === null) return h('div', { class: 'share', 'data-key': 'private-reason' }, infoAlert(c.download.privateReason));
+  const input = h('input', {
+    type: 'text',
+    class: 'input',
+    value: link,
+    readonly: true,
+    'data-key': 'share-link',
+    onfocus: (e: Event) => (e.target as HTMLInputElement).select(),
+  });
+  const status = d.copy === 'done' ? c.download.copied : d.copy === 'failed' ? c.download.copyFailed : '';
+  return h(
+    'div',
+    { class: 'share' },
+    field('share-link', c.dialog.shareLabel, input, c.dialog.shareHelp),
+    h(
+      'div',
+      { class: 'copy-row' },
+      h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'copy-link', onclick: () => on.copyLink() }, c.download.copyLink),
+      h('p', { class: d.copy === 'failed' ? 'copy-status copy-failed' : 'copy-status', role: 'status' }, status),
+    ),
   );
 }
 

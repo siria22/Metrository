@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Loaded before src/ui/main.ts by tests/browser/s18.slow.ts only. Answers GitHub requests from the CC2 fixtures
 // (QA note S5 N1): repository info, the tree from the fixture's file list, and for each file a body that imports
 // exactly its fixture edges. Also counts console errors for the AC7-4 check. Never reaches the real GitHub.

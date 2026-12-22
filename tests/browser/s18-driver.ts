@@ -1,7 +1,8 @@
 // Loaded after src/ui/main.ts by tests/browser/s18.slow.ts only. Drives the real app page and posts what it measured
 // to /__s18_result. Mode from `?s18=`: `first` (SC1, example rotation, then build vitejs/vite) or `map` (SC2 from
 // `?repo=`: widths, download dialog, screen language, two-finger zoom).
-type Report = Record<string, unknown>;
+type Measured = Record<string, unknown>;
+export {};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(fn: () => T | null | undefined | false, ms = 30000): Promise<T> {
@@ -66,8 +67,8 @@ function touch(target: Element, type: string, id: number, x: number, y: number):
 }
 const scaleOf = (svg: SVGSVGElement) => Number(svg.style.transform.match(/scale\(([\d.]+)\)/)?.[1] ?? 1);
 
-async function first(r: Report): Promise<void> {
-  const fig = await until(() => $('figure.example'));
+async function first(r: Measured): Promise<void> {
+  const fig = await until(() => $<HTMLElement>('figure.example'));
   const img = fig.querySelector('img')!;
   await until(() => img.complete && img.naturalWidth > 0);
   r.page = page();
@@ -90,7 +91,7 @@ async function first(r: Report): Promise<void> {
   r.built = { stations: svg.querySelectorAll('circle.st, circle.st-x').length, result: $('.result-line')?.textContent };
 }
 
-async function map(r: Report): Promise<void> {
+async function map(r: Measured): Promise<void> {
   const svg = await until(() => $<SVGSVGElement>('.map-area svg'));
   await wait(300);
   r.page = page();
@@ -117,7 +118,7 @@ async function map(r: Report): Promise<void> {
   const koHangul = hangul(screenText());
   $<HTMLButtonElement>('[data-key="locale-en"]')!.click();
   await wait(100);
-  r.locale = { lang: document.documentElement.lang, koHangul, enHangul: hangul(screenText()), sameSvg: $('.map-area svg')!.outerHTML === before, sameNode: $('.map-area svg') === svg };
+  r.locale = { lang: document.documentElement.lang, koHangul, enHangul: hangul(screenText()), sameSvg: $('.map-area svg')!.outerHTML === before, sameNode: $<SVGSVGElement>('.map-area svg') === svg };
   $<HTMLButtonElement>('[data-key="locale-ko"]')!.click();
   await wait(100);
 
@@ -145,7 +146,7 @@ async function map(r: Report): Promise<void> {
 
 async function main(): Promise<void> {
   const mode = new URLSearchParams(location.search).get('s18');
-  const r: Report = { mode };
+  const r: Measured = { mode };
   try {
     if (mode === 'first') await first(r);
     else await map(r);

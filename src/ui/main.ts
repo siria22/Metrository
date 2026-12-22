@@ -4,7 +4,7 @@ import { downloadPng, downloadSvg } from '../export';
 import { createEngine } from '../pipeline/engine';
 import { renderArt } from '../render/poster';
 import { createLastCommitReader } from '../source/github';
-import { build, openDownload, savePng, type Store } from './actions';
+import { build, copyLink, openDownload, savePng, type Store } from './actions';
 import { fetchRepository } from './collect';
 import {
   artInput,
@@ -97,6 +97,11 @@ const on: Handlers = {
     if (!view || !dialog) return;
     const svg = art(view, dialog);
     void savePng(store, () => downloadPng(svg, { poster: dialog.poster }, fileBase(view))).then((e) => e && console.warn(e));
+  },
+  // The Clipboard API is missing outside secure contexts; that counts as a failed copy and the dialog says so.
+  copyLink: () => {
+    const { view } = state;
+    if (view) void copyLink(store, env.link(view), (text) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))));
   },
 };
 
