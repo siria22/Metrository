@@ -48,6 +48,11 @@ export interface DialogState {
   poster: boolean;
   lastCommit: LastCommit | undefined;
   png: PngState;
+  /** Map theme and map-only aspect of the image, taken from the map controls when the dialog opens (S17). */
+  theme: ArtOptions['theme'];
+  aspect: ArtOptions['aspect'];
+  /** Result of the last 「링크 복사」 press (S17). */
+  copy: CopyState;
 }
 
 export interface AppState {
@@ -138,7 +143,7 @@ export function mapReady(s: AppState, view: MapView): AppState {
 
 export function openDialog(s: AppState): AppState {
   if (!s.view) return s;
-  return { ...s, dialog: { poster: true, lastCommit: undefined, png: 'idle' } };
+  return { ...s, dialog: { poster: true, lastCommit: undefined, png: 'idle', ...chosenArt(s), copy: 'idle' } };
 }
 
 export const closeDialog = (s: AppState): AppState => ({ ...s, dialog: null });
@@ -203,7 +208,7 @@ export function artInput(view: MapView): ArtInput {
 
 /** Download settings: poster on, paper theme (OPEN D22), auto aspect, the share link and the last commit date. */
 export function artOptions(dialog: DialogState, link: string | null): ArtOptions {
-  return { theme: 'paper', aspect: 'auto', poster: dialog.poster, shareLink: link, lastCommit: dialog.lastCommit ?? null };
+  return { theme: dialog.theme, aspect: dialog.aspect, poster: dialog.poster, shareLink: link, lastCommit: dialog.lastCommit ?? null };
 }
 
 /** Share of the build done, 0-1, for the progress bar: files take most of it. */
@@ -219,3 +224,23 @@ export function resultCounts(view: MapView): { files: number; stations: number; 
   const r = view.draw.result.reduced.report;
   return { files: r.files, stations: r.stations, lines: r.lines };
 }
+
+// ---- download dialog: share link, copy, map theme and aspect (S17) ----
+
+export type CopyState = 'idle' | 'done' | 'failed';
+
+/** Map theme and map-only aspect of the downloaded image (SYSTEM §1 ArtOptions). */
+export type ArtChoice = Pick<ArtOptions, 'theme' | 'aspect'>;
+
+/** Paper whatever the screen colour mode, so the same repository gives the same image to everyone (OPEN D22). */
+export const DEFAULT_ART: ArtChoice = Object.freeze({ theme: 'paper', aspect: 'auto' });
+
+/**
+ * Theme and aspect the dialog starts from: the map controls' values (IA rule 「내려받기 창」: map-only uses the
+ * chosen aspect). The controls panel is S15's; until it lands on this branch, the defaults.
+ */
+export function chosenArt(_s: AppState): ArtChoice {
+  return { ...DEFAULT_ART };
+}
+
+export const setCopy = (s: AppState, copy: CopyState): AppState => withDialog(s, { copy });
