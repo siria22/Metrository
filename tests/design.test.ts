@@ -56,6 +56,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   'identity.scaleGloss': [['Town']],
   'identity.complexityValue': [[63.4]],
   'export.pngFailed': [[2400, 3600]],
+  'download.mapSize': [['auto', 3072, 2000], ['square', 1800, 1800]],
   identity: [['Hub City', 'Single City', 'Town']],
   nearestType: [['Modular Metropolis', 17], ['Grid City', 43.4]],
   weakMatch: [['Loop Network']],

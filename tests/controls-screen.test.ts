@@ -10,7 +10,7 @@ import { CollectError, type CollectOptions, type CollectStats, type CollectedSou
 import { build, checkTree, choosePreset, setCounts, setLook, toggleScope, type Store } from '../src/ui/actions';
 import { fetchMoreRepository, fetchRepository, type Collection } from '../src/ui/collect';
 import { controlsOf, initialControls, ncsShown, toggleCheck, treeRows, withControls } from '../src/ui/controls';
-import { failureOf, initialState, setRepoInput, type AppState } from '../src/ui/state';
+import { chosenArt, failureOf, initialState, openDialog, setRepoInput, type AppState } from '../src/ui/state';
 import { loadFixture } from './fixtures';
 
 function memoryStore(start: AppState): Store {
@@ -327,5 +327,22 @@ describe('error causes (PRD R3, OPEN W4, RC91)', () => {
     const c = controlsOf(store.get());
     expect([c.preset, c.counts.maxLines, c.theme, c.tree.include.length, c.treeQuery]).toEqual(['normal', 9, 'night', 0, '']);
     expect(initialControls().defaultExcludes).toBe(true);
+  });
+});
+
+describe('the download dialog starts from the chosen theme and aspect (OPEN W7, IA SC2.12, SC2.13)', () => {
+  it('defaults before any choice, then follows the map controls', async () => {
+    expect(chosenArt(initialState('ko'))).toEqual({ theme: 'paper', aspect: 'auto' });
+    const { store, engine } = await mapOf('sindresorhus/ky');
+    expect(chosenArt(store.get())).toEqual({ theme: 'paper', aspect: 'auto' });
+    setLook(store, engine, { theme: 'night', aspect: 'landscape' });
+    expect(chosenArt(store.get())).toEqual({ theme: 'night', aspect: 'landscape' });
+    const d = openDialog(store.get()).dialog!;
+    expect([d.theme, d.aspect]).toEqual(['night', 'landscape']);
+  });
+
+  it('the 비율 segment uses the dialog aspect names, one set per language (OPEN W8)', () => {
+    expect('aspects' in screenCopy.ko.controls).toBe(false);
+    expect(Object.values(screenCopy.ko.download.aspects)).toEqual(['자동', '가로', '정사각']);
   });
 });

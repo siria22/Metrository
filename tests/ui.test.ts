@@ -191,7 +191,7 @@ describe('download dialog state (SC5, R23, R30)', () => {
 
   it('opens with the poster on, paper theme and auto aspect (OPEN D22)', () => {
     const d = openDialog(onMap).dialog!;
-    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle' });
+    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle', theme: 'paper', aspect: 'auto', copy: 'idle' });
     expect(artOptions(d, 'L')).toEqual({ theme: 'paper', aspect: 'auto', poster: true, shareLink: 'L', lastCommit: null });
     expect(openDialog(initialState('ko')).dialog).toBeNull();
   });
