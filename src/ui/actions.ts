@@ -8,6 +8,7 @@ import type { MapAspect } from '../render/render';
 import type { Engine } from '../pipeline/engine';
 import type { CollectOptions, RepoRef } from '../source/github';
 import type { Collection } from './collect';
+import type { GrowthOptions, GrowthSeries } from '../growth';
 import {
   buildFailed,
   failureOf,
@@ -35,6 +36,7 @@ import {
   type MapTheme,
   type TreeCheck,
 } from './controls';
+import { growthFailed, growthNeedsBuild, growthProgressed, growthReady, reopenGrowth, startGrowth } from './state';
 
 export interface Store {
   get(): AppState;
@@ -99,6 +101,48 @@ export async function savePng(store: Store, save: () => Promise<void>): Promise<
     return null;
   } catch (e) {
     store.set(setPng(store.get(), 'error'));
+    return e;
+  }
+}
+
+// ---- SC4 growth view (S16, SYSTEM §4-7) ----
+
+export interface GrowthDeps {
+  /** M6 `buildGrowthSeries`; tests pass it with the growth fixture's fake GitHub. */
+  series: (ref: RepoRef, opts: GrowthOptions) => Promise<GrowthSeries>;
+}
+
+/**
+ * 성장 보기 (and 다시 시도): opens SC4 and builds the growth series of the map on screen. Snapshots are drawn with
+ * the config the main map was drawn with and the main collection seeds the blob cache, so the newest snapshot
+ * fetches no body and draws exactly like the main map (SYSTEM §4-7). A map that already has a finished series, or
+ * one being built, only reopens. A limit or network stop comes back in the series (`stoppedBy`); anything else
+ * thrown is the failure shown above the card. Returns what was thrown, or null.
+ */
+export async function openGrowth(store: Store, deps: GrowthDeps, retry = false): Promise<unknown> {
+  const s = store.get();
+  const view = s.view;
+  if (!view || s.busy) return null;
+  if (!retry && !growthNeedsBuild(s)) {
+    store.set(reopenGrowth(s));
+    return null;
+  }
+  if (s.growth?.view === view && s.growth.busy) return null;
+  store.set(startGrowth(s, view));
+  try {
+    const series = await deps.series(
+      { owner: view.owner, repo: view.name },
+      {
+        token: store.get().token.trim() || undefined,
+        config: view.draw.config,
+        main: view.collection.sources,
+        onSnapshot: (done, total) => store.set(growthProgressed(store.get(), view, done, total)),
+      },
+    );
+    store.set(growthReady(store.get(), view, series));
+    return null;
+  } catch (e) {
+    store.set(growthFailed(store.get(), view, failureOf(e, `${view.owner}/${view.name}`)));
     return e;
   }
 }
