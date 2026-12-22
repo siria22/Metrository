@@ -59,6 +59,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   'growth.stopped': [['rate-limit', 7, 5, '15:20'], ['rate-limit', 1, 1, null], ['network', 7, 5, null], ['rate-limit', 0, 5, '15:20'], ['network', 0, 5, null]],
   'growth.emptyDrawable': [[0], [1]],
   'export.pngFailed': [[2400, 3600]],
+  'download.mapSize': [['auto', 3072, 2000], ['square', 1800, 1800]],
   identity: [['Hub City', 'Single City', 'Town']],
   nearestType: [['Modular Metropolis', 17], ['Grid City', 43.4]],
   weakMatch: [['Loop Network']],

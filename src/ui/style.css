@@ -635,6 +635,51 @@ input {
   }
 }
 
+/* ---- SC5 download dialog: map-only preview, share link and copy, private repository (S17) ---- */
+
+/* Map alone (Figma 포스터 끔 참고 105:6579): a subtle box as tall as the map's aspect, no border. */
+.preview.preview-map {
+  height: auto;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-subtle);
+}
+
+.preview.preview-map svg {
+  height: auto;
+}
+
+/* Share link block (Figma 105:5776): labelled field, then 「링크 복사」 8px below. */
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.copy-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.copy-status.copy-failed {
+  color: var(--color-text-danger-default);
+}
+
+/* Private repository reason (Figma 105:6296): info alert, 20px icon box like the error alert. */
+.alert-info {
+  background: var(--color-bg-info-subtle);
+}
+
 /* ---- SC4 growth view (S16): Figma 73:8752, 73:8965, 73:9019, 73:9236 at desktop width ---- */
 
 .growth-page {
