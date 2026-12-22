@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { extractSpecifiers } from '../src/analyze/imports';
-import { buildRawGraph } from '../src/analyze/build';
-import { CollectError, fetchRepository, parseRepoInput } from '../src/analyze/github';
+import { extractSpecifiers } from '../src/lang/imports';
+import { buildRawGraph } from '../src/lang/build';
+import { CollectError, parseRepoInput } from '../src/source/github';
+import { fetchRepository } from '../src/ui/collect';
 
 const FIXTURE: Record<string, string> = {
   'package.json': JSON.stringify({ name: 'fixture' }),

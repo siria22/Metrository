@@ -14,6 +14,19 @@ export interface RepositoryMetadata {
   treeSha: string;
 }
 
+/** One downloaded file: collection (src/source) hands these to language analysis (src/lang). */
+export interface SourceFile {
+  path: string;
+  content: string;
+}
+
+/** Everything language analysis needs from collection. */
+export interface BuildInput {
+  meta: RepositoryMetadata;
+  sources: SourceFile[];
+  packageJsons: SourceFile[];
+}
+
 export interface FileNode {
   id: FileId;
   loc: number;

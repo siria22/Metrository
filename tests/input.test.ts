@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildRawGraph } from '../src/analyze/build';
+import { buildRawGraph } from '../src/lang/build';
 import { withConfig } from '../src/ir/config';
 import { GraphFormatError, parseRawGraph, serializeRawGraph, validateRawGraph } from '../src/ir/graph-io';
 import type { RawGraph } from '../src/ir/types';

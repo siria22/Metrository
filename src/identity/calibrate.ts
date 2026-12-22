@@ -1,5 +1,5 @@
 // Prototype calibration from synthetic families (input doc §29 Phase A). scripts/calibrate.ts writes the result.
-import { graphStructure } from '../analyze/metrics';
+import { graphStructure } from '../pipeline/metrics';
 import { DEFAULT_CONFIG } from '../ir/config';
 import type { CleanGraph, RawGraph } from '../ir/types';
 import { preprocess } from '../pipeline/preprocess';

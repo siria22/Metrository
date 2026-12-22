@@ -1,4 +1,4 @@
-import { graphStructure } from '../analyze/metrics';
+import { graphStructure } from './metrics';
 import { identify, structureOf } from '../identity';
 import { placementFor } from '../identity/archetypes';
 import type { MetroConfig } from '../ir/config';
@@ -11,7 +11,7 @@ import { layoutNetwork } from './layout';
 import { buildNetwork } from './network';
 import { preprocess } from './preprocess';
 import { reduceDependencies } from './reduce';
-import { renderSvg } from './render';
+import { renderSvg } from '../render/render';
 import { graphCentrality, scoreFiles } from './score';
 import { selectStations } from './select';
 

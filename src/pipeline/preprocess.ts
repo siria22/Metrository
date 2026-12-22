@@ -1,4 +1,4 @@
-import { isAuxPath, isBuildPath, isConfigPath, isGeneratedPath, isTestPath } from '../analyze/paths';
+import { isAuxPath, isBuildPath, isConfigPath, isGeneratedPath, isTestPath } from '../ir/paths';
 import type { PreprocessConfig } from '../ir/config';
 import type { CleanEdge, CleanGraph, EdgeKind, FileNode, RawGraph } from '../ir/types';
 import { cmp, normalizePath } from '../ir/util';

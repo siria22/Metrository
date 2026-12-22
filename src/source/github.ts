@@ -1,7 +1,6 @@
-import type { RawGraph } from '../ir/types';
+import { isAuxPath, isConfigPath, isFetchableSource, isTestPath } from '../ir/paths';
+import type { BuildInput, SourceFile } from '../ir/types';
 import { cmp } from '../ir/util';
-import { buildRawGraph, type SourceFile } from './build';
-import { isAuxPath, isConfigPath, isFetchableSource, isTestPath } from './paths';
 
 export type CollectErrorCode = 'bad-input' | 'not-found' | 'rate-limit' | 'empty' | 'no-source' | 'network';
 
@@ -64,6 +63,12 @@ export interface CollectStats {
   truncatedTree: boolean;
 }
 
+/** What collection returns: the files for language analysis and the download counts. */
+export interface CollectedSources {
+  input: BuildInput;
+  stats: CollectStats;
+}
+
 interface TreeEntry {
   path: string;
   type: string;
@@ -77,10 +82,8 @@ function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
-export async function fetchRepository(
-  input: string,
-  opts: CollectOptions = {},
-): Promise<{ raw: RawGraph; stats: CollectStats }> {
+/** Downloads a repository's source files. Turning them into a RawGraph is src/lang's job (SYSTEM §3-2). */
+export async function fetchSources(input: string, opts: CollectOptions = {}): Promise<CollectedSources> {
   const ref = parseRepoInput(input);
   if (!ref) throw new CollectError('bad-input', input);
   const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
@@ -169,13 +172,12 @@ export async function fetchRepository(
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
   if (sources.length === 0) throw new CollectError('network', 'no source file could be downloaded');
 
-  const raw = buildRawGraph({
-    meta: { owner: repoJson.owner.login, name: repoJson.name, ref: branch, treeSha: treeJson.sha },
-    sources,
-    packageJsons,
-  });
   return {
-    raw,
+    input: {
+      meta: { owner: repoJson.owner.login, name: repoJson.name, ref: branch, treeSha: treeJson.sha },
+      sources,
+      packageJsons,
+    },
     stats: {
       treeEntries: treeJson.tree.length,
       sourceFiles: candidates.length,

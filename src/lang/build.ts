@@ -1,18 +1,9 @@
-import type { DependencyEdge, EdgeKind, RawGraph, RepositoryMetadata } from '../ir/types';
+import type { BuildInput, DependencyEdge, EdgeKind, RawGraph, SourceFile } from '../ir/types';
 import { cmp, dirname, normalizePath } from '../ir/util';
 import { countLoc, extractSpecifiers } from './imports';
 import { createResolver, type PackageInfo } from './resolve';
 
-export interface SourceFile {
-  path: string;
-  content: string;
-}
-
-export interface BuildInput {
-  meta: RepositoryMetadata;
-  sources: SourceFile[];
-  packageJsons: SourceFile[];
-}
+export type { BuildInput, SourceFile };
 
 export function parsePackages(packageJsons: SourceFile[]): PackageInfo[] {
   const out: PackageInfo[] = [];

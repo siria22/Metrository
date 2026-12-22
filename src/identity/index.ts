@@ -1,5 +1,5 @@
 // Repository identity: fingerprint, archetype, urban structure and scale, kept apart as §25 asks.
-import type { StructuralMetrics } from '../analyze/metrics';
+import type { StructuralMetrics } from '../pipeline/metrics';
 import type { IdentityConfig } from '../ir/config';
 import type { CleanGraph, ClusteredGraph } from '../ir/types';
 import { pairKey } from '../ir/util';

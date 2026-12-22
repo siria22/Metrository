@@ -2,8 +2,8 @@
 import { bfs, components, directedAdjacency, scc, undirectedAdjacency } from '../graph/algorithms';
 import type { CleanGraph, MetroLayout, MetroNetwork } from '../ir/types';
 import { rng } from '../ir/util';
-import { segCross } from '../pipeline/layout';
-import { louvain } from '../pipeline/louvain';
+import { segCross } from './layout';
+import { louvain } from './louvain';
 
 /** Structural complexity of the clean graph (§23). Undirected and simple unless noted. */
 export interface StructuralMetrics {

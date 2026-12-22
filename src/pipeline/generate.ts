@@ -1,4 +1,4 @@
-import type { StructuralMetrics } from '../analyze/metrics';
+import type { StructuralMetrics } from './metrics';
 import type { RepositoryIdentity } from '../identity';
 import type { MetroConfig } from '../ir/config';
 import type {
