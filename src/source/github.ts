@@ -380,12 +380,14 @@ export async function fetchLastCommit(
 
 /**
  * The screen calls the returned function each time the download dialog opens. The last-commit call goes out
- * once per repository; later opens, failures included, reuse the first answer.
+ * once per repository; later opens, failures included, reuse the first answer. A private repository answers
+ * 404 without a token, so an answer got without a token is not reused once a token is given (the key holds
+ * whether there was a token, never the token).
  */
 export function createLastCommitReader(opts: { fetch?: typeof fetch } = {}): (ref: RepoRef, token?: string) => Promise<LastCommit> {
   const seen = new Map<string, Promise<LastCommit>>();
   return (ref, token) => {
-    const key = `${ref.owner}/${ref.repo}`.toLowerCase();
+    const key = `${ref.owner}/${ref.repo}`.toLowerCase() + (token?.trim() ? ' with-token' : '');
     let answer = seen.get(key);
     if (!answer) {
       answer = fetchLastCommit(ref, { token, fetch: opts.fetch });

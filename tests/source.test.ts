@@ -256,6 +256,15 @@ describe('M1 last commit date (SYSTEM §4-1, OPEN D25, RISKS K1)', () => {
     }
   });
 
+  it('an answer got without a token is asked again once a token is given', async () => {
+    const gh = fakeGitHub({ privateToken: TOKEN });
+    const read = createLastCommitReader({ fetch: gh.fn });
+    expect(await read(ref)).toBeNull();
+    expect(await read(ref, TOKEN)).toEqual({ date: '2026-12-20T09:30:00Z' });
+    expect(await read(ref, TOKEN)).toEqual({ date: '2026-12-20T09:30:00Z' });
+    expect(commitCalls(gh.calls)).toHaveLength(2);
+  });
+
   it('sends the token in the header only', async () => {
     const gh = fakeGitHub({ privateToken: TOKEN });
     expect(await fetchLastCommit(ref, { fetch: gh.fn, token: TOKEN })).toEqual({ date: '2026-12-20T09:30:00Z' });
