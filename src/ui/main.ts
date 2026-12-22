@@ -91,7 +91,8 @@ const controlOn: ControlHandlers = {
   counts: (patch) => void report(setCounts(store, engine, patch)),
   theme: (theme) => void report(setLook(store, engine, { theme })),
   aspect: (aspect) => void report(setLook(store, engine, { aspect })),
-  togglePanel: (open) => store.set(withControls(state, { panelOpen: open })),
+  // S27: under 1024px 노선도 설정 and 닫기 open and close the bottom sheet; the right panel keeps its own state (PRD R11).
+  togglePanel: (open) => store.set(withControls(state, matchMedia('(max-width: 1023px)').matches ? { sheetOpen: open } : { panelOpen: open })),
   toggleAdvanced: () => store.set(withControls(state, { advancedOpen: !controlsOf(state).advancedOpen })),
   scope: (patch) => void toggleScope(store, { engine, collectMore: fetchMoreRepository }, patch).then(report),
   treeCheck: (path, kind) => void report(checkTree(store, engine, path, kind)),
@@ -141,7 +142,11 @@ document.addEventListener('keydown', (e) => {
   // SC6 sits over everything else, so Escape closes it first (S25).
   if (state.guide) store.set(closeGuide(state));
   else if (state.dialog) store.set(closeDialog(state));
-  else if (state.tokenOpen) store.set(toggleToken(state, false));
+  else if (state.tokenOpen) {
+    // S27: closing the load panel puts focus back on the top bar button that opened it.
+    store.set(toggleToken(state, false));
+    focusKey('load-open');
+  } else if (controlsOf(state).sheetOpen) store.set(withControls(state, { sheetOpen: false }));
 });
 
 draw();

@@ -170,8 +170,9 @@ const ko = {
   close: '닫기',
 
   top: {
-    token: '토큰',
     locale: '화면 언어',
+    /** S27: the top bar button that opens the load panel over SC2 (PRD R9, ia.json SC2.1). */
+    load: '다른 저장소 불러오기',
   },
 
   form: {
@@ -270,13 +271,13 @@ const ko = {
   /** SC2: the map card and the notices above it. */
   map: {
     label: (repo: string) => `${repo} 노선도`,
-    result: (files: number, stations: number, lines: number) => `파일 ${num(files)}개를 분석해 역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸어요.`,
-    previous: '이전 노선도예요. 새 노선도가 나오면 바뀌어요.',
     notFound: (repo: string) => `${repo} 저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요.`,
     keptPrevious: '아래는 이전 노선도예요.',
     /** Chosen files whose body could not be fetched, left out of the map (PRD R21, ia.json SC3.2). */
     unfetched: (n: number) => `파일 ${num(n)}개를 받지 못해 빼고 그렸어요.`,
     download: '내려받기',
+    /** S27: title of the legend tooltip, every folder a line holds (PRD R10, Figma 범례 툴팁 참고 189:475). */
+    folders: (line: string, n: number) => `${line} 노선에 묶인 폴더 ${num(n)}개`,
   },
 
   /** SC2: the Identity card. Type, city and scale names stay in English with a Korean gloss (COPY §6). */
@@ -441,8 +442,8 @@ const en: ScreenCopy = {
   close: 'Close',
 
   top: {
-    token: 'Token',
     locale: 'Screen language',
+    load: 'Load another repository',
   },
 
   form: {
@@ -531,12 +532,11 @@ const en: ScreenCopy = {
 
   map: {
     label: (repo) => `Map of ${repo}`,
-    result: (files, stations, lines) => `Analyzed ${plural(files, 'file')} and drew ${plural(stations, 'station')} on ${plural(lines, 'line')}.`,
-    previous: 'This is the previous map. It changes when the new map is ready.',
     notFound: (repo) => `Repository ${repo} not found. Check the address, or add a token in the token field if the repository is private.`,
     keptPrevious: 'The map below is the previous one.',
     unfetched: (n) => `Could not fetch ${plural(n, 'file')}, so the map was drawn without them.`,
     download: 'Download',
+    folders: (line, n) => `Folders on the ${line} line: ${num(n)}`,
   },
 
   identity: {

@@ -173,11 +173,12 @@ async function phaseA(): Promise<Record<string, unknown>> {
   click('[data-key="dialog-close"]');
 
   // Private repository with a token (AC1-2): no link, no QR, the reason; the token stays out of the four places.
-  click('[data-key="top-token"]');
-  await waitFor('token sheet', () => $('[data-key="top-token-field"]'));
-  type('[data-key="top-token-field"]', FAKE_TOKEN);
-  type('[data-key="top-repo"]', 'acme/secret');
-  click('[data-key="top-build"]');
+  // v3 S27: the top bar's 다른 저장소 불러오기 opens the load panel with both fields (PRD R9).
+  click('[data-key="load-open"]');
+  await waitFor('load panel', () => $('[data-key="load-token"]'));
+  type('[data-key="load-token"]', FAKE_TOKEN);
+  type('[data-key="load-repo"]', 'acme/secret');
+  click('[data-key="load-build"]');
   await waitFor('private map', () => $('.map-area')?.getAttribute('aria-label')?.includes('acme/secret'));
   const acme = requests.filter((q) => q.url.includes('/acme/') || q.url.includes('acme%2F'));
   r.privateRequests = acme.length;

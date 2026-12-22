@@ -7,6 +7,8 @@
 :root {
   --font-ui: 'NanumGothic', 'Nanum Gothic', system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', Roboto, sans-serif;
   color-scheme: light;
+  /* S27: the top bar's height, measured by view.ts after each draw (two rows under 1024px). */
+  --topbar-h: 64px;
 }
 
 * {
@@ -205,6 +207,9 @@ input {
 /* ---- top bar ---- */
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -245,14 +250,44 @@ input {
   height: 100%;
 }
 
-.top-form {
+/*
+ * S27 load panel (Figma 불러오기 패널 151:2884): 400px, 4px under the top bar, its right edge on the button's right
+ * edge. It stays open while loading (189:420) and on an error (189:434), progress and error under its button.
+ */
+.load-wrap {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  align-self: stretch;
 }
 
-.top-repo {
-  width: 360px;
+.load-panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 400px;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.load-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+/* The scrim (201:5026): text/primary at 32% over the screen; the top bar paints above it, so it starts under the bar. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: var(--color-text-primary);
+  opacity: 0.32;
 }
 
 .spacer {
@@ -280,19 +315,6 @@ input {
   background: var(--color-bg-primary-subtle);
   color: var(--color-text-on-primary-subtle);
   font-weight: 700;
-}
-
-.token-sheet {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--color-border-default);
-  background: var(--color-bg-surface);
-}
-
-.token-sheet .field {
-  width: 520px;
 }
 
 /* ---- SC1 first screen ---- */
@@ -531,14 +553,82 @@ input {
   font-weight: 700;
 }
 
+/*
+ * S27 header row (Figma 머리 줄 152:888 in 노선도 카드 173:4140): the top of the map card, drawn as its own box so it
+ * can stick under the top bar for the whole map column (PRD R8, AC2-1); the card below carries on without a top edge.
+ */
+.map-head {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-bg-surface);
+}
+
+.map-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
 .map-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  margin-top: calc(-1 * var(--space-6));
+  padding: 0 var(--space-4) var(--space-4);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-card);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
   background: var(--color-bg-surface);
+}
+
+/* S27 legend tooltip (Figma 범례 툴팁 참고 189:475): every folder of the line, fixed so the map card never clips it. */
+.legend-tip {
+  position: fixed;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: calc(100vw - 16px);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  pointer-events: none;
+}
+
+.legend-tip[hidden] {
+  display: none;
+}
+
+.legend-tip-title {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.legend-tip-folder {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .map-area {
@@ -590,18 +680,6 @@ input {
 .map-area svg.focusing .lb.on,
 .example svg.focusing .lb.on {
   font-weight: 700;
-}
-
-.card-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.result-line {
-  flex: 1;
-  min-width: 0;
-  color: var(--color-text-secondary);
 }
 
 .identity {
@@ -852,6 +930,15 @@ input {
 
 .panel.busy {
   opacity: 0.45;
+}
+
+/* S27: from 1024px the panel is the right panel and the sheet handle is not drawn; 노선도 설정 shows when it is folded. */
+@media (min-width: 1024px) {
+  .panel:not(.panel-open),
+  .sheet-handle,
+  .settings-open.panel-shown {
+    display: none;
+  }
 }
 
 .panel-body {
@@ -1481,28 +1568,21 @@ figure.example {
     height: 24px;
   }
 
-  .top-form {
+  /* S27 (Figma 상단 바 두 줄 151:799): 다른 저장소 불러오기 takes the second row, full width; the panel spans it. */
+  .load-wrap {
     order: 1;
     flex: 1 0 100%;
-    gap: var(--space-2);
     min-width: 0;
   }
 
-  .top-repo {
+  .load-open {
     flex: 1;
-    width: auto;
-    min-width: 0;
   }
 
-  .token-sheet {
-    flex-wrap: wrap;
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .token-sheet .field {
-    flex: 1 1 0;
+  .load-panel {
+    top: calc(100% + var(--space-3) + var(--space-1));
+    left: 0;
     width: auto;
-    min-width: 0;
   }
 
   .first {
@@ -1534,21 +1614,27 @@ figure.example {
     padding: var(--space-4);
   }
 
+  /* S27 header row at 360 (Figma 152:879): the name on its own line, the three buttons sharing the next one. */
+  .map-head {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+
+  .map-actions .btn {
+    flex: 1;
+    min-width: 0;
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
   .map-card {
-    padding: var(--space-3);
+    margin-top: calc(-1 * var(--space-4));
+    padding: var(--space-1) var(--space-3) var(--space-3);
   }
 
   .map-area {
     height: 260px;
-  }
-
-  .card-foot {
-    flex-wrap: wrap;
-    row-gap: var(--space-3);
-  }
-
-  .result-line {
-    flex: 1 0 100%;
   }
 
   /* Korean card text breaks between words (S25, SYSTEM §4-13): break-word from body, not anywhere. */
@@ -1658,11 +1744,35 @@ figure.example {
     overflow-wrap: anywhere;
   }
 
-  /* SC2 controls panel and SC3 advanced settings (S15) under the body: a top rule instead of the left one, the
-     same 16px side padding as the body, and rows that wrap rather than widen the screen. */
+  /* S27 (PRD R11, AC2-4, Figma 노선도 설정 시트 360 참고 189:488): under 1024px the settings are a bottom sheet the
+     header's 노선도 설정 opens, never a panel under the body (replaces v2 RC162). Half the screen at most, so the
+     map stays in view above it; the sheet scrolls inside. Same 16px side padding as the body; rows wrap. */
+  .panel:not(.sheet-open) {
+    display: none;
+  }
+
   .panel {
-    border-top: 1px solid var(--color-border-default);
-    border-left: 0;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    /* Over the sticky header row (3), under the scrim (5) and the top bar with the load panel (6). */
+    z-index: 4;
+    max-height: 50vh;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-default);
+    border-bottom: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+
+  .sheet-handle {
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin-top: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-border-strong);
   }
 
   .panel-head,

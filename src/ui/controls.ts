@@ -48,6 +48,8 @@ export interface ControlsState {
   error: ControlError | null;
   /** Files of a scope toggle being fetched (SC3 불러오는 중); null when idle. */
   scope: { done: number; total: number } | null;
+  /** S27: under 1024px the settings open as a bottom sheet from the header's 「노선도 설정」 (PRD R11); closed by default. */
+  sheetOpen?: boolean;
 }
 
 export const LINES_RANGE = { min: 2, max: 20 };

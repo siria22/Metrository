@@ -84,7 +84,7 @@ async function first(r: Measured): Promise<void> {
   input.dispatchEvent(new Event('input', { bubbles: true }));
   $<HTMLButtonElement>('[data-key="build"]')!.click();
   const svg = await until(() => $('.map-area svg'));
-  r.built = { stations: svg.querySelectorAll('circle.st, circle.st-x').length, result: $('.result-line')?.textContent };
+  r.built = { stations: svg.querySelectorAll('circle.st, circle.st-x').length, name: $('.map-name')?.textContent };
 }
 
 async function map(r: Measured): Promise<void> {
@@ -92,13 +92,18 @@ async function map(r: Measured): Promise<void> {
   await wait(300);
   r.page = page();
   r.outside = outside();
-  r.inside = inside(['.map-area', '.identity', '[data-key="download"]', '[data-key="top-repo"]', '[data-key="top-token"]', '[data-key="top-build"]', '[data-key="locale-en"]']);
+  // v3 S27: the top bar holds 다른 저장소 불러오기; the map's buttons sit in the header row (PRD R8, R9).
+  // 노선도 설정 is in the row under 1024px; from 1024px it shows only while the right panel is folded.
+  const head = innerWidth < 1024 ? ['[data-key="controls-open"]'] : [];
+  r.inside = inside(['.map-area', '.identity', '[data-key="download"]', '[data-key="growth-open"]', ...head, '[data-key="load-open"]', '[data-key="locale-en"]']);
   r.mapBg = svg.querySelector('rect')?.getAttribute('fill');
 
-  $<HTMLButtonElement>('[data-key="top-token"]')!.click();
-  await until(() => $('.token-sheet'));
+  // v3 S27: the load panel (repository and token fields) replaces the v2 token sheet.
+  $<HTMLButtonElement>('[data-key="load-open"]')!.click();
+  await until(() => $('.load-panel'));
   r.tokenOutside = outside();
-  $<HTMLButtonElement>('[data-key="token-close"]')!.click();
+  $<HTMLButtonElement>('[data-key="load-open"]')!.click();
+  await until(() => !$('.load-panel'));
 
   $<HTMLButtonElement>('[data-key="download"]')!.click();
   await until(() => $('.dialog .preview svg'));
@@ -151,6 +156,9 @@ async function map(r: Measured): Promise<void> {
 
   // SC2 controls panel and SC3 advanced settings (S15): open by default; unfold 고급 설정 and measure again.
   await until(() => $('.map-area svg'));
+  // v3 S27: under 1024px the settings are a bottom sheet the header's 노선도 설정 opens (PRD R11).
+  if (!($('.panel')?.getBoundingClientRect().width ?? 0)) $<HTMLButtonElement>('[data-key="controls-open"]')!.click();
+  await until(() => ($('.panel')?.getBoundingClientRect().width ?? 0) > 0);
   r.panelInside = inside(['.panel', '[data-key="controls-close"]', '[data-key="advanced"]']);
   $<HTMLButtonElement>('[data-key="advanced"]')!.click();
   await until(() => $('.advanced'));

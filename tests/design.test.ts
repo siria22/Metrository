@@ -48,7 +48,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   'advanced.noMatch': [['layoutt']],
   'advanced.refused': [['src/analyze', 3, 2], ['src/a.ts', 1, 0]],
   'map.label': [['vitejs/vite']],
-  'map.result': [[201, 48, 7], [1, 1, 1]],
+  'map.folders': [['jsx', 3], ['src', 1]],
   'map.notFound': [['vitejs/vitee']],
   'map.unfetched': [[3], [1]],
   'identity.nearest': [['Modular Metropolis', 17.4]],
@@ -200,14 +200,14 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
   it('writes the SC1, SC2 and SC5 frame texts as the frames show them', () => {
     const ko = screenCopy.ko;
     expect(ko.status.files(120, 201)).toBe('소스 파일을 받는 중 (120/201)');
-    expect(ko.map.result(201, 48, 7)).toBe('파일 201개를 분석해 역 48개, 노선 7개로 그렸어요.');
+    expect(ko.map.folders('jsx', 3)).toBe('jsx 노선에 묶인 폴더 3개');
     expect(`${ko.map.notFound('vitejs/vitee')} ${ko.map.keptPrevious}`).toBe(
       'vitejs/vitee 저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요. 아래는 이전 노선도예요.',
     );
     expect(ko.identity.nearest('Modular Metropolis', 17.4)).toBe('가장 가까운 유형 Modular Metropolis, 유사도 17%');
     expect(ko.identity.weak('Loop Network')).toBe('약한 일치예요. Loop Network에도 가까워요.');
     expect(ko.export.pngFailed(2400, 3600)).toBe('PNG를 만들지 못했어요. 브라우저가 2400×3600 크기의 이미지를 처리하지 못했어요. SVG로 내려받거나 다시 시도해 주세요.');
-    expect(screenCopy.en.map.result(1, 1, 1)).toBe('Analyzed 1 file and drew 1 station on 1 line.');
+    expect(screenCopy.en.map.folders('jsx', 3)).toBe('Folders on the jsx line: 3');
   });
 
   it('names every preset in both screen languages', () => {
