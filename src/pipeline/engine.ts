@@ -14,6 +14,7 @@ import { reduceDependencies } from './reduce';
 import { renderSvg } from '../render/render';
 import { graphCentrality, scoreFiles } from './score';
 import { selectStations } from './select';
+import type { WarmStart } from './warm';
 
 export type StageName =
   | 'preprocess'
@@ -50,7 +51,8 @@ export type EngineScope = Pick<MetroResult, 'clean' | 'centrality' | 'structure'
 export type EnginePlan = EngineScope & Pick<MetroResult, 'selected' | 'reduced' | 'network'>;
 
 export interface Engine {
-  run(raw: RawGraph, config: MetroConfig): MetroResult;
+  /** `warm`: a growth snapshot's continuation from its neighbour (SYSTEM §4-7); the main map passes none. */
+  run(raw: RawGraph, config: MetroConfig, warm?: WarmStart): MetroResult;
   /** Runs preprocess through score with the same stage cache. Never throws a selection error. */
   scope(raw: RawGraph, config: MetroConfig): EngineScope;
   /** Runs preprocess through network with the same stage cache. */
@@ -71,6 +73,8 @@ export function createEngine(): Engine {
   const timings = zero();
   const rawIds = new WeakMap<RawGraph, number>();
   let nextRaw = 1;
+  const warmIds = new WeakMap<WarmStart, number>();
+  let nextWarm = 1;
 
   const stage = <T>(name: StageName, slot: string, key: string, fn: () => T): T => {
     const hit = memo.get(slot);
@@ -85,7 +89,7 @@ export function createEngine(): Engine {
 
   const j = JSON.stringify;
 
-  const front = (raw: RawGraph, config: MetroConfig) => {
+  const front = (raw: RawGraph, config: MetroConfig, warm?: WarmStart) => {
     if (!rawIds.has(raw)) rawIds.set(raw, nextRaw++);
     const k0 = `${rawIds.get(raw)}|${j(config.preprocess)}`;
     const base = stage('preprocess', 'preprocess', k0, () => preprocess(raw, config.preprocess));
@@ -102,17 +106,19 @@ export function createEngine(): Engine {
     const structure = stage('structure', 'structure', kStructure, () => structureOf(clean, graphStructure(clean)));
     const kAgg = `${kc}|${j(config.aggregation)}`;
     const modules = stage('aggregate', 'aggregate', kAgg, () => aggregateModules(clean, config.aggregation));
-    const kCluster = `${kAgg}|${j(config.clustering)}`;
-    const clustered = stage('cluster', 'cluster', kCluster, () => clusterCities(modules, clean, config.clustering));
+    if (warm && !warmIds.has(warm)) warmIds.set(warm, nextWarm++);
+    // A warm start changes cities, then selection and layout: everything from clustering on.
+    const kCluster = `${kAgg}|${j(config.clustering)}${warm ? `|warm:${warmIds.get(warm)}` : ''}`;
+    const clustered = stage('cluster', 'cluster', kCluster, () => clusterCities(modules, clean, config.clustering, warm?.cities));
     const kScore = `${kCluster}|${kCentral}|${j(sc)}`;
     const scored = stage('score', 'score', kScore, () => scoreFiles(clean, clustered, sc, centrality));
     return { kStructure, kCluster, kScore, clean, centrality, structure, modules, clustered, scored };
   };
 
-  const middle = (f: ReturnType<typeof front>, config: MetroConfig) => {
+  const middle = (f: ReturnType<typeof front>, config: MetroConfig, warm?: WarmStart) => {
     const { clean, modules, clustered, scored } = f;
     const kSelect = `${f.kScore}|${j(config.selection)}`;
-    const selected = stage('select', 'select', kSelect, () => selectStations(clean, clustered, scored, config.selection));
+    const selected = stage('select', 'select', kSelect, () => selectStations(clean, clustered, scored, config.selection, warm && new Set(warm.selected)));
     const kReduce = `${kSelect}|${j(config.reduction)}`;
     const reduced = stage('reduce', 'reduce', kReduce, () => reduceDependencies(clean, modules, clustered, selected, config.reduction));
     const kNet = `${kReduce}|${j(config.network)}`;
@@ -131,16 +137,16 @@ export function createEngine(): Engine {
     return { ...scope(raw, config), selected, reduced, network };
   };
 
-  const run = (raw: RawGraph, config: MetroConfig): MetroResult => {
-    const f = front(raw, config);
+  const run = (raw: RawGraph, config: MetroConfig, warm?: WarmStart): MetroResult => {
+    const f = front(raw, config, warm);
     const { kStructure, kCluster, clean, centrality, structure, modules, clustered, scored } = f;
-    const { kNet, selected, reduced, network } = middle(f, config);
+    const { kNet, selected, reduced, network } = middle(f, config, warm);
     const kIdentity = `${kStructure}|${kCluster}|${j(config.identity)}`;
     const identity = stage('identity', 'identity', kIdentity, () => identify(clean, structure, clustered, config.identity));
     // 'auto' takes the archetype's placement; the resolved choice is part of the key.
     const layoutCfg = config.layout.strategy === 'auto' ? { ...config.layout, strategy: placementFor(identity.archetype.primary) } : config.layout;
     const kLayout = `${kNet}|${j(layoutCfg)}|${config.render.showLabels}`;
-    const layout = stage('layout', 'layout', kLayout, () => layoutNetwork(network, layoutCfg, config.render.showLabels));
+    const layout = stage('layout', 'layout', kLayout, () => layoutNetwork(network, layoutCfg, config.render.showLabels, warm?.positions));
     const kRender = `${kLayout}|${kIdentity}|${j(config.render)}`;
     const svg = stage('render', 'render', kRender, () => renderSvg(layout, config.render, reduced.report, identity));
     return {

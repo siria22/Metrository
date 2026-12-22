@@ -529,7 +529,7 @@ export async function fetchSnapshotSources(
   };
   const sel = selectSources(tree.blobs, opts);
   const packageFiles = tree.blobs.filter(
-    (e) => (e.path === 'package.json' || e.path.endsWith('/package.json')) && !e.path.split('/').includes('node_modules'),
+    (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
   );
   const wanted = [...sel.chosen.map((e) => ({ blob: e, pkg: false })), ...packageFiles.map((e) => ({ blob: e, pkg: true }))];
   const missing = wanted.filter((w) => !(w.blob.sha && cache.has(w.blob.sha)));
