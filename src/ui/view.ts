@@ -16,6 +16,7 @@ import type { MapAspect } from '../render/render';
 import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, snapshotLine, type GrowthModel, type GrowthState } from './state';
 import { SNAPSHOT_CAP } from '../growth';
 import { isLocked } from './state';
+import { noticeLimit } from './state';
 
 export interface Handlers extends GrowthHandlers, ControlHandlers {
   build(): void;
@@ -226,7 +227,7 @@ function guideLink(c: ScreenCopy, on: Handlers, key: string, disabled = false): 
 
 /**
  * The slot under 노선도 만들기 (R2): the four steps with the bar while loading, else the error. A token error
- * carries the guide link (Figma 189:393, AC1-2). The rate-limit panel (R26) takes this slot in S31.
+ * carries the guide link (Figma 189:393, AC1-2). A rate limit opens the 호출 한도 패널 here (S31, R26, Figma 189:374).
  */
 function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   if (s.busy && s.progress) {
@@ -243,6 +244,7 @@ function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       bar(p),
     );
   }
+  if (s.failure?.code === 'rate-limit') return h('div', { class: 'notice-first', 'data-key': 'first-notice' }, limitPanel(s, c, on, s.failure.resetAt ?? null, null));
   if (s.failure)
     return h(
       'div',
@@ -251,6 +253,65 @@ function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       s.failure.code === 'bad-token' && guideLink(c, on, 'guide-open-error'),
     );
   return h('div', { class: 'notice-first notice-empty', role: 'status', 'data-key': 'first-notice' });
+}
+
+/**
+ * S31: the 호출 한도 패널 (Figma 152:855, SC1 189:374, SC4 189:606): the alert, then a box with the 60 and 5,000 lines,
+ * the refill time (or the line without one) and two links (PRD R26, AC6-1). 「토큰 넣기」 on SC1 moves focus to the
+ * token field always shown above (S25); on SC4 (`retry` given) it opens a token field inside the panel (Figma 189:650)
+ * whose Enter is the notice's 다시 시도. The other link opens SC6.
+ */
+function limitPanel(s: AppState, c: ScreenCopy, on: Handlers, resetAt: number | null, retry: (() => void) | null): HTMLElement {
+  const r = c.rateLimit;
+  const open = !!retry && !!s.growth?.limitToken;
+  const addToken = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn btn-text',
+      'data-key': 'limit-token-open',
+      'aria-expanded': retry ? String(open) : null,
+      'aria-controls': retry ? 'limit-token' : null,
+      onclick: (e: Event) => {
+        if (retry) return on.growthToken();
+        (e.currentTarget as HTMLElement).closest('main')?.querySelector<HTMLInputElement>('[data-key="token"]')?.focus();
+      },
+    },
+    r.addToken,
+  );
+  const guide = h('button', { type: 'button', class: 'btn btn-text', 'aria-haspopup': 'dialog', 'data-key': 'guide-open-limit', onclick: () => on.openGuide('guide-open-limit') }, c.form.guideLink);
+  let tokenBox: HTMLElement | null = null;
+  if (open && retry) {
+    const input = h('input', {
+      type: 'password',
+      class: 'input',
+      value: s.token,
+      placeholder: c.form.tokenPlaceholder,
+      autocomplete: 'off',
+      spellcheck: 'false',
+      'data-key': 'limit-token',
+      oninput: (e: Event) => on.token((e.target as HTMLInputElement).value),
+      onkeydown: (e: Event) => {
+        if ((e as KeyboardEvent).key === 'Enter') retry();
+      },
+    });
+    tokenBox = field('limit-token', r.tokenLabel, input, r.tokenHelp);
+  }
+  return h(
+    'div',
+    { class: 'limit-panel' },
+    errorAlert(r.alert),
+    h(
+      'section',
+      { class: 'limit-body', 'aria-labelledby': 'limit-title' },
+      h('h2', { class: 'limit-title', id: 'limit-title' }, r.title),
+      h('p', { class: 'limit-line' }, r.anonymous),
+      h('p', { class: 'limit-line' }, r.token),
+      h('p', { class: 'limit-line', 'data-key': 'limit-refill' }, r.refill(resetAt)),
+      h('div', { class: 'limit-links' }, addToken, guide),
+      tokenBox,
+    ),
+  );
 }
 
 /**
@@ -763,6 +824,8 @@ export interface GrowthHandlers {
   pickCommit(sha: string): void;
   /** 「더 보기」, and 다시 시도 after the commit list failed. */
   moreCommits(): void;
+  /** S31: 「토큰 넣기」 in the SC4 호출 한도 패널 opens its token field and moves focus there. */
+  growthToken(): void;
 }
 
 /** Snapshot maps, parsed once each and moved between redraws like the main map. */
@@ -781,11 +844,24 @@ const retryButton = (key: string, label: string, onclick: () => void) => h('butt
 
 /**
  * The notice slot above the growth card (Figma 알림 칸 189:561, 189:606): progress, a stop with what was made, or an
- * error, each with 다시 시도. A limit stop shows the rate-limit alert in `.growth-limit`, the slot S31's 호출 한도 패널 takes.
+ * error, each with 다시 시도. A rate limit (a stop, a failed build or a failed commit list) shows the 호출 한도 패널 in
+ * `.growth-limit` (S31, R26); 다시 시도 stays and takes the same picks and blob cache (SYSTEM §4-7 v3).
  */
-function growthNotice(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement | null {
+function growthNotice(s: AppState, m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement | null {
   const n = m.notice;
   if (!n) return null;
+  const limit = noticeLimit(n);
+  if (limit !== undefined) {
+    const list = n.kind === 'list';
+    const retry = () => (list ? on.moreCommits() : on.buildGrowth());
+    return h(
+      'div',
+      { class: 'growth-notice growth-stop' },
+      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, limitPanel(s, c, on, limit, retry)),
+      n.kind === 'stopped' && h('p', { class: 'muted' }, c.growth.stopped(n.code, n.picked, n.made)),
+      retryButton(list ? 'growth-list-retry' : 'growth-retry', c.growth.retry, retry),
+    );
+  }
   if (n.kind === 'progress') {
     const share = n.total > 0 ? Math.min(1, n.done / n.total) : 0;
     return h(
@@ -991,7 +1067,7 @@ function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   return h(
     'main',
     { class: 'growth-page' },
-    h('div', { class: 'growth-main' }, growthNotice(m, c, on), growthCard(g, m, c, on)),
+    h('div', { class: 'growth-main' }, growthNotice(s, m, c, on), growthCard(g, m, c, on)),
     commitPicker(g, m, c, on),
   );
 }

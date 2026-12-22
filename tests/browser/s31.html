@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>S31 rate-limit panel browser check</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      addEventListener('error', (e) => fetch('/__s31_result', { method: 'POST', body: JSON.stringify([{ name: 'page', ok: false, detail: String(e.message) }]) }));
+    </script>
+    <script type="module" src="./s31-page.ts"></script>
+  </body>
+</html>

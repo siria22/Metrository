@@ -31,6 +31,8 @@ export interface Progress {
 export interface Failure {
   code: CollectErrorCode | 'all-excluded' | 'unknown';
   repo: string;
+  /** S31: for `rate-limit`, when GitHub said the primary limit refills (epoch ms); absent when it did not say (RISKS K6). */
+  resetAt?: number;
 }
 
 /** A map on screen: the repository, its collection and the drawn map. */
@@ -187,7 +189,7 @@ export function viewOf(collection: Collection, draw: MapDraw): MapView {
 export function failureOf(error: unknown, input: string): Failure {
   const ref = parseRepoInput(input);
   const repo = ref ? `${ref.owner}/${ref.repo}` : input.trim();
-  if (error instanceof CollectError) return { code: error.code, repo };
+  if (error instanceof CollectError) return error.code === 'rate-limit' && error.resetAt !== null ? { code: error.code, repo, resetAt: error.resetAt } : { code: error.code, repo };
   if (error instanceof EmptyMapError) return { code: error.code, repo };
   return { code: 'unknown', repo };
 }
@@ -270,6 +272,8 @@ export interface GrowthState {
   total: number;
   /** A failure other than a limit or network stop (those come back in `series.stoppedBy`). */
   failure: Failure | null;
+  /** S31: 「토큰 넣기」 opened the token field inside the 호출 한도 패널 (SYSTEM §4-9 v3 SC4, ia.json rule 「호출 한도」). */
+  limitToken?: boolean;
 }
 
 export interface GrowthSlice {
@@ -380,6 +384,19 @@ export const growthReady = (s: AppState, view: MapView, series: GrowthSeries): A
 
 export const growthFailed = (s: AppState, view: MapView, failure: Failure): AppState =>
   whileBuilding(s, view, { busy: false, progress: null, failure });
+
+/** S31: 「토큰 넣기」 in the SC4 호출 한도 패널 opens the token field inside the panel; it stays open for this map. */
+export const openLimitToken = (s: AppState): AppState => (s.growth && !s.growth.limitToken ? { ...s, growth: { ...s.growth, limitToken: true } } : s);
+
+/**
+ * S31: the refill time when an SC4 notice is a rate limit (epoch ms, or null when GitHub gave none), undefined when it
+ * is not one. A stopped series, a failed build and a failed commit list all open the 호출 한도 패널 (PRD R26).
+ */
+export function noticeLimit(n: GrowthNotice | null): number | null | undefined {
+  if (!n || n.kind === 'progress') return undefined;
+  if (n.kind === 'stopped') return n.code === 'rate-limit' ? n.resetAt : undefined;
+  return n.failure.code === 'rate-limit' ? (n.failure.resetAt ?? null) : undefined;
+}
 
 /** Moves the slider; the index stays on a stop. */
 export function setGrowthIndex(s: AppState, index: number): AppState {

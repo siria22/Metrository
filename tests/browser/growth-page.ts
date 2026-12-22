@@ -10,8 +10,10 @@ import { fetchCommitPage } from '../../src/source/github';
 import { buildGrowth, moreCommits, openGrowth, type GrowthDeps, type Store } from '../../src/ui/actions';
 import { fetchRepository } from '../../src/ui/collect';
 import { closeGrowth, initialState, mapConfig, setGrowthIndex, setLocale, togglePick, viewOf, type AppState, type MapView } from '../../src/ui/state';
+import { closeGuide, openGuide, openLimitToken, setToken } from '../../src/ui/state';
+import { screenCopy } from '../../src/design/copy';
 import { render, type GrowthHandlers, type Handlers, type ViewEnv } from '../../src/ui/view';
-import { GROWTH_API, GROWTH_REPO, growthGitHub } from '../fixtures/growth';
+import { FAKE_RESET, GROWTH_API, GROWTH_REPO, growthGitHub } from '../fixtures/growth';
 
 const style = document.createElement('style');
 style.textContent = `:root {\n${cssDeclarations(tokens.light)}\n}`;
@@ -44,9 +46,20 @@ function mount(view: MapView, deps: GrowthDeps) {
     growthIndex: (i) => store.set(setGrowthIndex(state, i)),
     pickCommit: (sha) => store.set(togglePick(state, sha)),
     moreCommits: () => void moreCommits(store, deps),
+    // S31, like main.ts: the token field inside the 호출 한도 패널, focus into it.
+    growthToken: () => {
+      store.set(openLimitToken(state));
+      root.querySelector<HTMLElement>('[data-key="limit-token"]')?.focus();
+    },
+  };
+  // S31: the panel's token field and guide link; the guide overlay gives focus back as in the app.
+  const more = {
+    token: (v: string) => (state = setToken(state, v)),
+    openGuide: (opener: string) => store.set(openGuide(state, opener)),
+    closeGuide: () => store.set(closeGuide(state)),
   };
   // Handlers other steps add are no-ops here.
-  const on = new Proxy(growth, { get: (t, k) => (t as unknown as Record<string | symbol, unknown>)[k] ?? (() => {}) }) as unknown as Handlers;
+  const on = new Proxy({ ...growth, ...more }, { get: (t, k) => (t as unknown as Record<string | symbol, unknown>)[k] ?? (() => {}) }) as unknown as Handlers;
   const draw = () => render(root, state, on, env);
   draw();
   return { store, locale: (l: 'ko' | 'en') => store.set(setLocale(state, l)) };
@@ -167,10 +180,19 @@ async function pickerCase(): Promise<void> {
   check('English SC4 has no Hangul', !hangul.test(q('.growth-page')!.textContent ?? ''), { text: q('.growth-page')?.textContent?.slice(0, 200) });
 }
 
+const FAKE_TOKEN = 'github_pat_FAKE_FOR_QA_ONLY';
+
 async function limitCase(): Promise<void> {
   const view = await mainView(growthGitHub({ history: HISTORY }).fetch);
-  // The first page and the newest pick's tree; the next API call is refused.
-  const ui = mount(view, depsWith(growthGitHub({ history: HISTORY, limitAfter: 2 }).fetch));
+  // The first page and the newest pick's tree; the next API call is refused. After 「토큰 넣기」 the fake switches to
+  // one whose limit is not spent and that wants the (fake) token, so 다시 시도 with it can finish (S31).
+  let current = growthGitHub({ history: HISTORY, limitAfter: 2 }).fetch;
+  const sent: { url: string; auth: boolean }[] = [];
+  const switching = ((input: string | URL | Request, init?: RequestInit) => {
+    sent.push({ url: String(input), auth: new Headers(init?.headers).has('authorization') });
+    return current(input, init);
+  }) as typeof globalThis.fetch;
+  const ui = mount(view, depsWith(switching));
   click('growth-open');
   await until(() => commitRows().length > 0);
   box(0).click();
@@ -183,6 +205,42 @@ async function limitCase(): Promise<void> {
   check('limit: the unmade snapshot is a hollow placeholder', JSON.stringify(qa('.growth-dot').map((d) => d.dataset.state)) === JSON.stringify(['missing', 'current']));
   check('limit: 다시 시도 is there', !!q('[data-key="growth-retry"]'));
   check('limit: the notice slot sits above the card in the left column', !!q('.growth-main > .growth-stop + .growth-card'));
+
+  // S31 (PRD R26, AC6-1, Figma 189:606): the 호출 한도 패널 in the slot, its three lines and two links.
+  const ko = screenCopy.ko.rateLimit;
+  const panel = q('.growth-limit[data-slot="rate-limit-panel"] .limit-panel');
+  const lines = qa('.growth-limit .limit-line').map((p) => p.textContent);
+  check('S31 SC4: the panel stands in the slot', !!panel);
+  check('S31 SC4: the alert says the limit is used up', q('.growth-limit .alert p')?.textContent === '현재 환경에서의 호출 한도를 모두 소모했어요.');
+  check('S31 SC4: the panel title', q('.growth-limit .limit-title')?.textContent === 'GitHub 호출 한도');
+  check('S31 SC4: 60 per hour per IP, shared', lines[0] === '토큰 없이 부르면 IP 주소마다 시간당 60회예요. 같은 IP를 쓰는 사람끼리 나눠 써요.', { lines });
+  check('S31 SC4: 5,000 per hour with a token', lines[1] === '토큰을 넣으면 그 계정마다 시간당 5,000회로 늘어나요.', { lines });
+  check('S31 SC4: the refill time from x-ratelimit-reset in local time', lines[2] === ko.refill(FAKE_RESET * 1000) && /^한도는 오[전후] \d{1,2}:\d{2}에 다시 차요\.$/.test(lines[2] ?? ''), { line: lines[2] });
+  const links = qa('.growth-limit .limit-links button').map((b) => b.textContent);
+  check('S31 SC4: two links, 토큰 넣기 and the guide', JSON.stringify(links) === JSON.stringify(['토큰 넣기', '토큰은 어떻게 발급받나요?']), { links });
+  check('S31 SC4: the panel is 520px wide', Math.round(panel?.getBoundingClientRect().width ?? 0) === 520, { width: panel?.getBoundingClientRect().width });
+  check('S31 SC4: no token field before 토큰 넣기', !q('[data-key="limit-token"]'));
+  click('guide-open-limit');
+  check('S31 SC4: the guide link opens SC6', q('.guide h2')?.textContent === '토큰 발급 안내');
+  click('guide-close');
+  check('S31 SC4: closing SC6 gives focus back to the link', (document.activeElement as HTMLElement | null)?.dataset.key === 'guide-open-limit');
+  click('limit-token-open');
+  const field = q<HTMLInputElement>('[data-key="limit-token"]');
+  check('S31 SC4: 토큰 넣기 opens a token field inside the panel', !!field && !!field.closest('.limit-body') && field.type === 'password');
+  check('S31 SC4: focus moves into the field', document.activeElement === field);
+  check('S31 SC4: 토큰 넣기 says it is expanded', q('[data-key="limit-token-open"]')?.getAttribute('aria-expanded') === 'true');
+  check('S31 SC4: the field label and help', q('.limit-body .field label')?.textContent === '토큰' && q('.limit-body .field .help')?.textContent === '토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.');
+  field!.value = FAKE_TOKEN;
+  field!.dispatchEvent(new Event('input', { bubbles: true }));
+  current = growthGitHub({ history: HISTORY, token: FAKE_TOKEN }).fetch;
+  const mark = sent.length;
+  click('growth-retry');
+  await until(() => ui.store.get().growth?.busy === false);
+  const after = sent.slice(mark);
+  check('S31 SC4: 다시 시도 with the token finishes the same two picks', !q('.limit-panel') && (q('.growth-slider-head .muted')?.textContent ?? '').startsWith('시점 2개 중'), { text: q('.growth-slider-head .muted')?.textContent });
+  check('S31 SC4: picks unchanged', picked() === '고른 커밋 2개', { picked: picked() });
+  check('S31 SC4: the token went only to api.github.com, never in an address', after.length > 0 && after.every((r) => !r.url.includes(FAKE_TOKEN) && (!r.auth || r.url.startsWith('https://api.github.com/'))), { after: after.slice(0, 5) });
+  check('S31 SC4: the token is not on the page', !(document.body.textContent ?? '').includes(FAKE_TOKEN));
 }
 
 /** Draws one case and stops, for a screenshot. */
