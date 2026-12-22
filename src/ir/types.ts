@@ -155,6 +155,8 @@ export interface Centrality {
   fanOut: number[];
   pagerank: number[];
   betweenness: number[];
+  /** Rank agreement (0..1) of each metric with itself after a small share of imports is dropped (R33). */
+  reliability?: { pagerank: number; fanIn: number; fanOut: number; betweenness: number };
 }
 
 export interface ScoredGraph {
@@ -188,6 +190,7 @@ export interface ReductionReport {
   isolatedFiles: number;
   files: number;
   stations: number;
+  /** Modules the lines are built from: the physical modules, with a big module a city split counted by its parts. */
   modules: number;
   lines: number;
   cities: number;
