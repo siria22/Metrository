@@ -6,6 +6,8 @@ import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
 import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
+import { exampleSlot } from './examples';
+import { attachZoom } from './zoom';
 
 export interface Handlers {
   build(): void;
@@ -199,9 +201,15 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       ),
       tokenField(s, c, on, 'token'),
     ),
-    // Example maps rotating every five seconds come with S18 (IA rule 「예시 노선도」).
-    h('div', { class: 'first-side' }, h('div', { class: 'example', 'aria-hidden': 'true' })),
+    // Example maps of the four fixtures, one every five seconds (IA rule 「예시 노선도」, src/ui/examples.ts).
+    h('div', { class: 'first-side' }, exampleNode(c)),
   );
+}
+
+function exampleNode(c: ScreenCopy): HTMLElement {
+  const slot = exampleSlot();
+  slot.label(c.example.title, c.map.label);
+  return slot.el;
 }
 
 /** Error text: SC1 under the repository field, SC2 above the previous map with a note that it is the previous one. */
@@ -245,6 +253,7 @@ function mapNode(view: MapView): SVGSVGElement {
   if (!svg) {
     svg = svgElement(view.draw.result.svg);
     attachHover(svg);
+    attachZoom(svg);
     mapNodes.set(view, svg);
   }
   return svg;

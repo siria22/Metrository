@@ -634,3 +634,155 @@ input {
     transition: none;
   }
 }
+
+/* ---- S18: example maps, map zoom, dark screen, narrow widths (new blocks only; rules above are unchanged) ---- */
+
+/* SC1.7 example maps (Figma 77:8408): the picture fits inside the slot, centred. */
+figure.example {
+  margin: 0;
+}
+
+.example img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Two-finger zoom and drag on the map (OPEN D6, src/ui/zoom.ts). One finger still scrolls the page until the map is zoomed in. */
+.map-area svg {
+  transform-origin: 0 0;
+  touch-action: pan-x pan-y;
+}
+
+.map-area svg.zoomed {
+  touch-action: none;
+}
+
+/* Dark screen (style B, PRD R31): main.ts switches the token values; this lets the browser draw its own parts dark too. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+}
+
+/*
+ * Under 1024px (IA rule 「폭」, Figma 폭 360 참고 73:9918): the top bar takes two rows (brand and screen language, then
+ * the repository field, 토큰 and 노선도 만들기), the body is one column, and nothing is wider than the screen down to 360px.
+ */
+@media (max-width: 1023px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 64px;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .brand {
+    margin-right: 0;
+  }
+
+  .logo {
+    width: 24px;
+    height: 24px;
+  }
+
+  .top-form {
+    order: 1;
+    flex: 1 0 100%;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .top-repo {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .token-sheet {
+    flex-wrap: wrap;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .token-sheet .field {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .first {
+    flex-direction: column;
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .first-col {
+    width: auto;
+  }
+
+  .example {
+    height: 260px;
+  }
+
+  .result {
+    flex-direction: column;
+  }
+
+  /* The controls panel beside the body (S15) goes under it and keeps to the screen width. */
+  .result > :not(.map-side) {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .map-side {
+    gap: var(--space-4);
+    padding: var(--space-4);
+  }
+
+  .map-card {
+    padding: var(--space-3);
+  }
+
+  .map-area {
+    height: 260px;
+  }
+
+  .card-foot {
+    flex-wrap: wrap;
+    row-gap: var(--space-3);
+  }
+
+  .result-line {
+    flex: 1 0 100%;
+  }
+
+  .id-text {
+    overflow-wrap: anywhere;
+  }
+
+  .overlay {
+    padding: 0;
+  }
+
+  .dialog {
+    width: 100%;
+    max-width: 880px;
+  }
+
+  /* SC5 stacks into one column under 1024px (IA rule 「내려받기 창」). */
+  .dialog-body {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-4);
+  }
+
+  .preview {
+    align-self: center;
+    width: 100%;
+    max-width: 384px;
+    height: auto;
+    aspect-ratio: 2 / 3;
+  }
+}

@@ -1,5 +1,5 @@
 import './style.css';
-import { cssDeclarations, tokens } from '../design/tokens';
+import { themeCss } from '../design/tokens';
 import { downloadPng, downloadSvg } from '../export';
 import { createEngine } from '../pipeline/engine';
 import { renderArt } from '../render/poster';
@@ -27,10 +27,10 @@ import {
 } from './state';
 import { render, type Handlers, type ViewEnv } from './view';
 
-// Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2).
-// The dark set and `prefers-color-scheme` come with S18.
+// Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2): the light
+// set by default, the dark set when the browser or system is in dark mode (R31).
 const tokenStyle = document.createElement('style');
-tokenStyle.textContent = `:root {\n${cssDeclarations(tokens.light)}\n}`;
+tokenStyle.textContent = themeCss();
 document.head.append(tokenStyle);
 
 /** Published address from the build (S6); without it the share link uses this page's address. */

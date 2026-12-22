@@ -4,7 +4,7 @@
 // Colours are #RRGGBB strings, radius and space are px numbers.
 // The map palette (line colours and the paper and night map themes) follows OPEN D2 (S12): v1's twelve hues in
 // v1's order, one set per map theme, each colour at least 3:1 against its theme background.
-// Wiring the dark set to `prefers-color-scheme: dark` belongs to S18.
+// The dark set (style B) applies only under `prefers-color-scheme: dark` (PRD R31, AC7-2): see `themeCss`.
 
 const light = {
   'color/bg/canvas': '#F9FAFC',
@@ -237,4 +237,12 @@ export function cssDeclarations(set: TokenSet): string {
       return `${cssVarName(k)}: ${typeof v === 'number' ? `${v}px` : v};`;
     })
     .join('\n');
+}
+
+/**
+ * The app's token stylesheet: the light set on `:root`, the dark set (style B) only inside
+ * `@media (prefers-color-scheme: dark)`. There is no switch button; the browser or system setting decides (PRD R31).
+ */
+export function themeCss(): string {
+  return `:root {\n${cssDeclarations(light)}\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n${cssDeclarations(dark)}\n  }\n}`;
 }

@@ -176,6 +176,11 @@ const ko = {
     pngFailed: (width: number, height: number) =>
       `PNG를 만들지 못했습니다. 브라우저가 ${width}×${height} 크기의 이미지를 처리하지 못했습니다. SVG로 내려받거나 다시 시도해 주세요.`,
   },
+
+  /** SC1.7: the example maps that change every five seconds. Each picture is labelled with `map.label`. */
+  example: {
+    title: '예시 노선도',
+  },
 };
 
 export type ScreenCopy = typeof ko;
@@ -293,6 +298,10 @@ const en: ScreenCopy = {
     png: 'Download PNG',
     pngBusy: 'Making PNG',
     pngFailed: (width, height) => `Could not make the PNG. The browser could not handle a ${width}×${height} image. Download the SVG or try again.`,
+  },
+
+  example: {
+    title: 'Example maps',
   },
 };
 
