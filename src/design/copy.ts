@@ -30,17 +30,18 @@ const ARCHETYPE_KO: Record<string, string> = {
   'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조',
   'Branching City': '위에서 아래로 갈라지는 계층 구조',
 };
+/** One sentence per city layout and scale value (PRD R15, OPEN D5). No counts: the card reads like a personality test (R13). */
 const URBAN_KO: Record<string, string> = {
-  'Single City': '중심 구조가 하나인 도시',
-  'Metropolitan Area': '중심 노선 하나에 주변 노선이 모인 도시',
-  'Intercity Network': '도시 여러 개가 광역 철도로 이어진 구성',
-  Archipelago: '서로 이어지지 않은 도시 여러 개',
+  'Single City': '모든 길이 한 도심으로 모이는 도시예요',
+  'Metropolitan Area': '큰 도심 하나를 둘러싸고 주변 동네가 모여 사는 도시예요',
+  'Intercity Network': '여러 도시가 광역 철도로 오가며 함께 움직여요',
+  Archipelago: '저마다 따로 사는 섬 같은 도시들이 모여 있어요',
 };
 const SCALE_KO: Record<string, string> = {
-  Village: '파일 50개 미만',
-  Town: '파일 300개 미만',
-  City: '파일 1,500개 미만',
-  Metropolis: '파일 1,500개 이상',
+  Village: '골목 몇 개면 다 돌아보는 작은 마을이에요',
+  Town: '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요',
+  City: '지도가 있어야 길을 찾는 제법 큰 도시예요',
+  Metropolis: '끝에서 끝까지 한참 걸리는 거대 도시예요',
 };
 
 const ARCHETYPE_EN: Record<string, string> = {
@@ -51,18 +52,72 @@ const ARCHETYPE_EN: Record<string, string> = {
   'Modular Metropolis': 'split into several close-knit groups',
   'Branching City': 'branches out from top to bottom',
 };
+/** The English of the same sentences, also used on the poster (PRD R30, OPEN D5). */
 const URBAN_EN: Record<string, string> = {
-  'Single City': 'a city with one center',
-  'Metropolitan Area': 'one main line with lines gathered around it',
-  'Intercity Network': 'several cities joined by intercity rail',
-  Archipelago: 'several cities with no links between them',
+  'Single City': 'Every line runs through one downtown',
+  'Metropolitan Area': 'A big downtown with neighborhoods gathered around it',
+  'Intercity Network': 'Several cities that travel back and forth by intercity rail',
+  Archipelago: 'Island cities that each keep to themselves',
 };
 const SCALE_EN: Record<string, string> = {
-  Village: 'fewer than 50 files',
-  Town: 'fewer than 300 files',
-  City: 'fewer than 1,500 files',
-  Metropolis: '1,500 files or more',
+  Village: 'A small village you can walk around in an afternoon',
+  Town: 'A cozy town you can explore in a day',
+  City: 'A sizable city where you need a map to find your way',
+  Metropolis: 'A vast metropolis that takes a long ride end to end',
 };
+
+// S21: closeness words, comparison cities and their source (PRD R14, R16, R18, R19; OPEN D5, YT-16, YT-18).
+
+/** How close the nearest type is (PRD R14). M4 picks one from the similarity (OPEN YT-16: under 50, 50 to 74, 75 and up). */
+export type Closeness = 'somewhat' | 'fairly' | 'very';
+/** Where the repository sits against the comparison cities (SYSTEM §1 ComplexityResult `relation`). */
+export type MetroRelation = 'simpler' | 'like' | 'more';
+/** The 15 comparison cities of Gallotti et al. (2016) Table S1. M4 `src/identity/cities.ts` keys its rows by these ids (OPEN YT-18). */
+export const CITY_IDS = [
+  'new-york', 'paris', 'seoul', 'tokyo', 'london', 'berlin', 'madrid', 'shanghai',
+  'chicago', 'barcelona', 'moscow', 'mexico-city', 'beijing', 'osaka', 'hong-kong',
+] as const;
+export type CityId = (typeof CITY_IDS)[number];
+const closenessKo: Record<Closeness, string> = { somewhat: '조금', fairly: '꽤', very: '상당히' };
+const closenessEn: Record<Closeness, string> = { somewhat: 'Somewhat', fairly: 'Fairly', very: 'Very' };
+/** Each city's metro by its screen name. Korean says 지하철 for every one (COPY §2 `metroRef`). */
+const metroKo: Record<CityId, string> = {
+  'new-york': '뉴욕 지하철',
+  paris: '파리 지하철',
+  seoul: '서울 지하철',
+  tokyo: '도쿄 지하철',
+  london: '런던 지하철',
+  berlin: '베를린 지하철',
+  madrid: '마드리드 지하철',
+  shanghai: '상하이 지하철',
+  chicago: '시카고 지하철',
+  barcelona: '바르셀로나 지하철',
+  moscow: '모스크바 지하철',
+  'mexico-city': '멕시코시티 지하철',
+  beijing: '베이징 지하철',
+  osaka: '오사카 지하철',
+  'hong-kong': '홍콩 지하철',
+};
+/** English names read after "the": As complex as the Osaka Metro (PRD AC7-1, ia.json SC5.2). */
+const metroEn: Record<CityId, string> = {
+  'new-york': 'New York City Subway',
+  paris: 'Paris Métro',
+  seoul: 'Seoul Metro',
+  tokyo: 'Tokyo Subway',
+  london: 'London Underground',
+  berlin: 'Berlin U-Bahn',
+  madrid: 'Madrid Metro',
+  shanghai: 'Shanghai Metro',
+  chicago: 'Chicago "L"',
+  barcelona: 'Barcelona Metro',
+  moscow: 'Moscow Metro',
+  'mexico-city': 'Mexico City Metro',
+  beijing: 'Beijing Subway',
+  osaka: 'Osaka Metro',
+  'hong-kong': 'Hong Kong MTR',
+};
+/** The data source, its license and its year (RISKS K3 recommendation 2, decision ledger RC7: non-commercial with a source line). */
+const CITY_SOURCE = 'Gallotti, Porter & Barthelemy (2016), Science Advances 2:e1500445, Table S1, CC BY-NC 4.0';
 
 /** Map-only aspects of the download dialog (S17), the names of the map controls' 비율 segment (IA SC2.13). */
 type AspectKey = 'auto' | 'landscape' | 'square';
@@ -75,7 +130,7 @@ const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Sta
 const ko = {
   brand: 'Metrository',
   headline: '저장소마다 고유한 노선도',
-  intro: 'GitHub 저장소의 파일 의존 관계를 지하철 노선도로 그립니다. 노선도는 README에 올릴 SVG와 PNG로 내려받습니다.',
+  intro: 'GitHub 저장소의 파일 의존 관계를 지하철 노선도로 그려요. 노선도는 README에 올릴 SVG와 PNG로 내려받아요.',
   close: '닫기',
 
   top: {
@@ -85,13 +140,13 @@ const ko = {
 
   form: {
     repoLabel: 'GitHub 저장소',
-    repoHelp: 'owner/repo 형식이나 저장소 주소를 넣습니다. TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일을 분석합니다.',
+    repoHelp: 'owner/repo 형식이나 저장소 주소를 넣어요. TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일을 분석해요.',
     repoPlaceholder: 'vitejs/vite',
     generate: '노선도 만들기',
     generating: '노선도 만드는 중',
     tokenLabel: '비공개 저장소 토큰',
     tokenPlaceholder: 'github_pat_로 시작하는 토큰',
-    tokenHelp: '공개 저장소는 비워 둡니다. Contents 읽기 권한만 준 fine-grained 토큰을 넣습니다. 토큰은 이 탭에만 있고 새로 고치면 사라집니다.',
+    tokenHelp: '비공개(Private) 저장소의 경우, Contents 읽기 권한을 가진 fine-grained 토큰이 필요해요. 토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.',
   },
 
   /** The four steps listed on the first screen while a map is being built. */
@@ -107,33 +162,34 @@ const ko = {
     tree: '파일 목록을 받는 중',
     files: (done: number, total: number) => `소스 파일을 받는 중 (${num(done)}/${num(total)})`,
     drawing: '노선도를 그리는 중',
-    done: (stations: number, lines: number) => `역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸습니다.`,
-    capped: (n: number) => `파일이 많아 ${num(n)}개는 받지 않고 그렸습니다.`,
+    done: (stations: number, lines: number) => `역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸어요.`,
+    capped: (n: number) => `파일이 많아 ${num(n)}개는 받지 않고 그렸어요.`,
   },
 
   errors: {
-    'bad-input': '저장소 주소를 읽지 못했습니다. owner/repo 형식으로 넣어 주세요.',
-    'not-found-or-private': '저장소를 찾지 못했습니다. 주소를 확인하거나, 비공개 저장소면 아래에 토큰을 넣어 주세요.',
-    'bad-token': '토큰으로 저장소를 열지 못했습니다. 토큰이 맞는지, 만료되지 않았는지 확인해 주세요. 조직 저장소는 조직이 fine-grained 토큰을 허용해야 열립니다.',
-    'rate-limit': 'GitHub API 호출 한도에 걸렸습니다. 한 시간쯤 뒤에 다시 시도해 주세요.',
-    empty: '빈 저장소입니다. 커밋이 있는 저장소 주소를 넣어 주세요.',
-    'no-source': 'TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일이 없습니다. 다른 저장소 주소를 넣어 주세요.',
-    network: 'GitHub에서 파일을 받지 못했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.',
-    'all-excluded': '파일 트리에서 모든 파일을 제외해 노선도에 넣을 역이 없습니다. 제외를 몇 개 풀어 주세요.',
-    unknown: '노선도를 그리지 못했습니다. 설정을 바꿔 다시 시도해 주세요.',
+    'bad-input': '저장소 주소를 읽지 못했어요. owner/repo 형식으로 넣어 주세요.',
+    'not-found-or-private': '저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요.',
+    'bad-token': '토큰으로 저장소를 열지 못했어요. 토큰이 맞는지, 만료되지 않았는지 확인해 주세요. 조직 저장소는 조직이 fine-grained 토큰을 허용해야 열려요.',
+    'rate-limit': 'GitHub API 호출 한도에 걸렸어요. 한 시간쯤 뒤에 다시 시도해 주세요.',
+    empty: '빈 저장소예요. 커밋이 있는 저장소 주소를 넣어 주세요.',
+    'no-source': 'TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일이 없어요. 다른 저장소 주소를 넣어 주세요.',
+    network: 'GitHub에서 파일을 받지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.',
+    'all-excluded': '파일 트리에서 모든 파일을 제외해 노선도에 넣을 역이 없어요. 제외를 몇 개 풀어 주세요.',
+    unknown: '노선도를 그리지 못했어요. 설정을 바꿔 다시 시도해 주세요.',
   },
 
-  /** SC2: the right panel (노선도 조절) and the compression notice above the map (S15). */
+  /** SC2: the right panel (노선도 설정) and the compression notice above the map (S15). */
   controls: {
-    title: '노선도 조절',
-    lines: '노선 수',
-    stations: '역 수',
+    title: '노선도 설정',
+    lines: '표시할 노선 수',
+    stations: '표시할 역 수',
     theme: '테마',
     themes: { paper: '종이', night: '밤' },
     aspect: '비율',
-    compressed: (ncs: number, linesFrom: number, linesTo: number, stationsFrom: number, stationsTo: number) =>
-      `복잡도가 ${num(ncs)}/100이라 노선을 ${num(linesFrom)}개에서 ${num(linesTo)}개로, 역을 ${num(stationsFrom)}개에서 ${num(stationsTo)}개로 줄였습니다. 노선 수와 역 수로 되돌릴 수 있습니다.`,
-    need: (need: number) => `포함한 파일과 폴더를 담으려면 역이 ${num(need)}개 필요합니다. 역 수를 ${num(need)}개 이상으로 두거나 포함을 빼 주세요.`,
+    /** ia.json SC2 wording: no counts, though the caller still passes them. */
+    compressed: (_ncs: number, _linesFrom: number, _linesTo: number, _stationsFrom: number, _stationsTo: number) =>
+      '복잡도가 높아 일부 노선과 역이 생략되었어요. 표시할 노선 수와 역 수는 노선도 설정 패널에서 조정할 수 있어요.',
+    need: (need: number) => `포함한 파일과 폴더를 담으려면 역이 ${num(need)}개 필요해요. 표시할 역 수를 ${num(need)}개 이상으로 두거나 포함을 빼 주세요.`,
   },
 
   /** SC3: 고급 설정, the expanded part of the right panel (S15). */
@@ -141,9 +197,9 @@ const ko = {
     title: '고급 설정',
     scope: '분석 범위',
     tests: '테스트 파일 포함',
-    testsHelp: '*.test.ts, tests 폴더 같은 테스트 파일도 분석합니다.',
+    testsHelp: '*.test.ts, tests 폴더 같은 테스트 파일도 분석해요.',
     defaults: '기본 제외',
-    defaultsHelp: '설정 파일과 examples, benchmarks 같은 보조 폴더를 뺍니다.',
+    defaultsHelp: '설정 파일과 examples, benchmarks 같은 보조 폴더를 빼요.',
     analyzed: (files: number) => `분석한 파일 ${num(files)}개`,
     fetching: (done: number, total: number) => `새로 분석할 파일을 받는 중 (${num(done)}/${num(total)})`,
     tree: '파일 트리',
@@ -155,9 +211,9 @@ const ko = {
     includePath: (path: string) => `${path} 포함`,
     excludePath: (path: string) => `${path} 제외`,
     stations: (n: number) => `역 ${num(n)}`,
-    noMatch: (query: string) => `${query}와 맞는 파일이나 폴더가 없습니다. 이름을 줄여 다시 찾아 보세요.`,
+    noMatch: (query: string) => `'${query}'에 맞는 파일이나 폴더가 없어요. 이름을 줄여 다시 찾아 보세요.`,
     refused: (path: string, extra: number, remaining: number) =>
-      `${path}를 포함하려면 역이 ${num(extra)}개 더 필요해 더 포함할 수 있는 역 ${num(remaining)}개를 넘습니다. 역 수를 늘리거나 다른 포함을 빼 주세요.`,
+      `${path} 포함에는 역이 ${num(extra)}개 더 필요해 더 포함할 수 있는 역 ${num(remaining)}개를 넘어요. 표시할 역 수를 늘리거나 다른 포함을 빼 주세요.`,
   },
 
   preset: {
@@ -168,23 +224,23 @@ const ko = {
   /** SC2: the map card and the notices above it. */
   map: {
     label: (repo: string) => `${repo} 노선도`,
-    result: (files: number, stations: number, lines: number) => `파일 ${num(files)}개를 분석해 역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸습니다.`,
-    previous: '이전 노선도입니다. 새 노선도가 나오면 바뀝니다.',
-    notFound: (repo: string) => `저장소 ${repo}를 찾지 못했습니다. 주소를 확인하거나, 비공개 저장소면 토큰을 넣어 주세요.`,
-    keptPrevious: '아래는 이전 노선도입니다.',
+    result: (files: number, stations: number, lines: number) => `파일 ${num(files)}개를 분석해 역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸어요.`,
+    previous: '이전 노선도예요. 새 노선도가 나오면 바뀌어요.',
+    notFound: (repo: string) => `${repo} 저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요.`,
+    keptPrevious: '아래는 이전 노선도예요.',
     download: '내려받기',
   },
 
   /** SC2: the Identity card. Type, city and scale names stay in English with a Korean gloss (COPY §6). */
   identity: {
-    title: 'Identity 카드',
+    title: '아이덴티티 카드',
     type: '유형',
     urban: '도시 구성',
     scale: '규모',
     complexity: '복잡도',
     unclassified: '미분류',
     nearest: (name: string, similarity: number) => `가장 가까운 유형 ${name}, 유사도 ${Math.round(similarity)}%`,
-    weak: (second: string) => `약한 일치입니다. 다음으로 가까운 유형은 ${second}입니다.`,
+    weak: (second: string) => `약한 일치예요. ${second}에도 가까워요.`,
     typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조` : (ARCHETYPE_KO[primary] ?? '')),
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
@@ -192,6 +248,20 @@ const ko = {
     /** Ends of the complexity bar in its picture. */
     low: '0',
     high: '100',
+    /** S21 (v3): closeness words, the comparison sentence, the metro names and the data source (PRD R14, R16, R18, R19). */
+    closeness: closenessKo,
+    /** Type cell: the nearest type and how close it is, no number (PRD R14, ia.json SC2.7). */
+    closeTo: (type: string, closeness: Closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`,
+    metros: metroKo,
+    /** Complexity cell: the repository against the nearest comparison city (PRD R16, R19, ia.json SC2.7). */
+    compare: (repo: string, city: CityId, relation: MetroRelation) =>
+      relation === 'like'
+        ? `${repo}은(는) '${metroKo[city]}'만큼 복잡해요`
+        : `${repo}은(는) ${metroKo[city]}보다 ${relation === 'simpler' ? '단순해요' : '복잡해요'}`,
+    /** Caption under the strip of five made-up maps (ia.json SC2.7). */
+    stripCaption: '왼쪽일수록 단순하고 오른쪽일수록 복잡해요',
+    /** Source of the comparison table, with its license and data year (PRD R18, RISKS K3, decision ledger RC7). */
+    metroSource: `비교한 지하철 자료: ${CITY_SOURCE}. 논문이 밝힌 자료 시점은 2009년이라 지금 노선망과 다를 수 있어요.`,
   },
 
   /** SC4: the growth view and its snapshot slider (S16, ia.json SC4). `open` is the SC2.5 button. */
@@ -210,28 +280,28 @@ const ko = {
     map: (label: string) => `${label} 시점 노선도`,
     basis: (mode: GrowthBasis, points: number, cap: number) =>
       mode === 'monthly'
-        ? `릴리스 태그가 없어 달마다 마지막 커밋으로 시점을 나눴습니다. 달이 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`
-        : `릴리스 태그 ${num(points)}개로 시점을 나눴습니다. 태그가 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`,
-    skipped: (labels: string[]) => `분석할 소스 파일이 없는 시점 ${num(labels.length)}개(${labels.join(', ')})는 건너뛰었습니다.`,
+        ? `릴리스 태그가 없어 달마다 마지막 커밋으로 시점을 나눴어요. 달이 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.`
+        : `릴리스 태그 ${num(points)}개로 시점을 나눴어요. 태그가 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.`,
+    skipped: (labels: string[]) => `분석할 소스 파일이 없는 시점 ${num(labels.length)}개(${labels.join(', ')})는 건너뛰었어요.`,
     starting: '시점 노선도를 만드는 중',
     building: (done: number, total: number) => `시점 노선도를 만드는 중 (${num(done)}/${num(total)})`,
     /** A stopped series keeps what it made; `clock` is when the limit resets (HH:MM), null when GitHub did not say. */
     stopped: (code: GrowthStopCode, made: number, rest: number, clock: string | null) => {
       if (made === 0)
         return code === 'network'
-          ? 'GitHub에서 파일을 받지 못해 시점 노선도를 만들지 못했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.'
-          : `GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했습니다. ${clock ?? '한 시간쯤'} 뒤에 다시 시도해 주세요.`;
+          ? 'GitHub에서 파일을 받지 못해 시점 노선도를 만들지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.'
+          : `GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했어요. ${clock ?? '한 시간쯤'} 뒤에 다시 시도해 주세요.`;
       return code === 'network'
-        ? `GitHub에서 파일을 받지 못해 시점 ${num(made)}개까지만 만들었습니다. 네트워크 연결을 확인하고 다시 시도하면 남은 ${num(rest)}개를 이어서 만듭니다.`
-        : `GitHub 호출 한도에 걸려 시점 ${num(made)}개까지만 만들었습니다. ${clock ?? '한 시간쯤'} 뒤에 다시 시도하면 남은 ${num(rest)}개를 이어서 만듭니다.`;
+        ? `GitHub에서 파일을 받지 못해 시점 ${num(made)}개까지만 만들었어요. 네트워크 연결을 확인하고 다시 시도하면 남은 ${num(rest)}개를 이어서 만들어요.`
+        : `GitHub 호출 한도에 걸려 시점 ${num(made)}개까지만 만들었어요. ${clock ?? '한 시간쯤'} 뒤에 다시 시도하면 남은 ${num(rest)}개를 이어서 만들어요.`;
     },
     retry: '다시 시도',
     emptyTitle: '시점을 나눌 수 없는 저장소',
     /** No tags and every commit in one month (ia.json SC4 빈 상태). */
-    emptyMonthly: '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐입니다. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.',
+    emptyMonthly: '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐이에요. 노선도로 돌아가면 지금 구조를 볼 수 있어요.',
     /** At most one snapshot had source files to draw. */
     emptyDrawable: (drawable: number) =>
-      `이 저장소는 그릴 소스 파일이 있는 시점이 ${drawable === 0 ? '없습니다' : '하나뿐입니다'}. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.`,
+      `이 저장소는 그릴 소스 파일이 있는 시점이 ${drawable === 0 ? '없어요' : '하나뿐이에요'}. 노선도로 돌아가면 지금 구조를 볼 수 있어요.`,
   },
 
   /** SC5: the download dialog. */
@@ -239,11 +309,11 @@ const ko = {
     title: '내려받기',
     preview: '미리보기',
     poster: '포스터로 꾸미기',
-    posterHelp: '저장소 이름, 마지막 커밋 날짜, Identity 카드, 공유 링크 QR을 노선도와 한 장에 넣습니다.',
+    posterHelp: '저장소 이름, 마지막 커밋 날짜, 아이덴티티 카드, 공유 링크 QR을 노선도와 한 장에 넣어요.',
     posterSize: '세로 포스터, PNG 2400×3600',
-    englishNote: '이미지 안 문구는 화면 언어와 상관없이 영어로 들어갑니다.',
+    englishNote: '이미지 안 문구는 화면 언어와 상관없이 영어로 들어가요.',
     shareLabel: '공유 링크',
-    shareHelp: '링크를 연 사람의 브라우저에서 노선도를 다시 만듭니다.',
+    shareHelp: '링크를 연 사람의 브라우저에서 노선도를 다시 만들어요.',
   },
 
   export: {
@@ -251,18 +321,18 @@ const ko = {
     png: 'PNG 내려받기',
     pngBusy: 'PNG 만드는 중',
     pngFailed: (width: number, height: number) =>
-      `PNG를 만들지 못했습니다. 브라우저가 ${width}×${height} 크기의 이미지를 처리하지 못했습니다. SVG로 내려받거나 다시 시도해 주세요.`,
+      `PNG를 만들지 못했어요. 브라우저가 ${width}×${height} 크기의 이미지를 처리하지 못했어요. SVG로 내려받거나 다시 시도해 주세요.`,
   },
 
   /** SC5 (S17): map-only size line, share link copy, and the private-repository case (Figma 105:6579, 105:6296). */
   download: {
-    posterHelpPrivate: '저장소 이름, 마지막 커밋 날짜, Identity 카드를 노선도와 한 장에 넣습니다.',
+    posterHelpPrivate: '저장소 이름, 마지막 커밋 날짜, 아이덴티티 카드를 노선도와 한 장에 넣어요.',
     aspects: aspectNamesKo,
     mapSize: (aspect: AspectKey, width: number, height: number) => `${aspectNamesKo[aspect]} 비율, PNG ${width}×${height}`,
     copyLink: '링크 복사',
-    copied: '링크를 복사했습니다.',
-    copyFailed: '링크를 복사하지 못했습니다. 링크 칸의 주소를 직접 복사해 주세요.',
-    privateReason: '비공개 저장소라 공유 링크를 만들지 않고, 포스터에도 QR을 넣지 않습니다. 링크를 받은 사람은 이 저장소를 열 수 없습니다.',
+    copied: '링크를 복사했어요.',
+    copyFailed: '링크를 복사하지 못했어요. 링크 칸의 주소를 직접 복사해 주세요.',
+    privateReason: '비공개 저장소라 공유 링크를 만들지 않고, 포스터에도 QR을 넣지 않아요. 링크를 받은 사람은 이 저장소를 열 수 없어요.',
   },
 
   /** SC1.7: the example maps that change every five seconds. Each picture is labelled with `map.label`. */
@@ -292,7 +362,7 @@ const en: ScreenCopy = {
     generating: 'Building map',
     tokenLabel: 'Private repository token',
     tokenPlaceholder: 'Token starting with github_pat_',
-    tokenHelp: 'Leave it empty for a public repository. Enter a fine-grained token with Contents read access only. The token stays in this tab and is gone when you reload.',
+    tokenHelp: 'A private repository needs a fine-grained token with Contents read access. The token is used only in this tab and is never collected.',
   },
 
   steps: {
@@ -313,7 +383,7 @@ const en: ScreenCopy = {
 
   errors: {
     'bad-input': 'Could not read the repository address. Enter it as owner/repo.',
-    'not-found-or-private': 'Repository not found. Check the address, or add a token below if the repository is private.',
+    'not-found-or-private': 'Repository not found. Check the address, or add a token in the token field if the repository is private.',
     'bad-token': 'The token could not open the repository. Check that the token is correct and has not expired. An organization repository opens only if the organization allows fine-grained tokens.',
     'rate-limit': 'The GitHub API rate limit was reached. Try again in about an hour.',
     empty: 'The repository is empty. Enter the address of a repository with commits.',
@@ -324,15 +394,14 @@ const en: ScreenCopy = {
   },
 
   controls: {
-    title: 'Map controls',
-    lines: 'Lines',
-    stations: 'Stations',
+    title: 'Map settings',
+    lines: 'Lines to show',
+    stations: 'Stations to show',
     theme: 'Theme',
     themes: { paper: 'Paper', night: 'Night' },
     aspect: 'Aspect',
-    compressed: (ncs, linesFrom, linesTo, stationsFrom, stationsTo) =>
-      `Complexity is ${num(ncs)}/100, so the map has ${plural(linesTo, 'line')} instead of ${num(linesFrom)} and ${plural(stationsTo, 'station')} instead of ${num(stationsFrom)}. You can change them back with Lines and Stations.`,
-    need: (need) => `Your included files and folders need ${plural(need, 'station')}. Keep Stations at ${num(need)} or more, or remove an include.`,
+    compressed: (_ncs, _linesFrom, _linesTo, _stationsFrom, _stationsTo) => 'The map is complex, so some lines and stations are left out. You can adjust Lines to show and Stations to show in the map settings panel.',
+    need: (need) => `Your included files and folders need ${plural(need, 'station')}. Keep Stations to show at ${num(need)} or more, or remove an include.`,
   },
 
   advanced: {
@@ -340,7 +409,7 @@ const en: ScreenCopy = {
     scope: 'Analysis scope',
     tests: 'Include test files',
     testsHelp: 'Also analyzes test files such as *.test.ts and the tests folder.',
-    defaults: 'Default excludes',
+    defaults: 'Default exclusions',
     defaultsHelp: 'Leaves out config files and side folders such as examples and benchmarks.',
     analyzed: (files) => `Analyzed ${plural(files, 'file')}`,
     fetching: (done, total) => `Fetching new files to analyze (${num(done)}/${num(total)})`,
@@ -355,7 +424,7 @@ const en: ScreenCopy = {
     stations: (n) => plural(n, 'station'),
     noMatch: (query) => `No file or folder matches ${query}. Try a shorter name.`,
     refused: (path, extra, remaining) =>
-      `Including ${path} needs ${plural(extra, 'more station')}, more than the ${num(remaining)} you can still include. Raise Stations or remove another include.`,
+      `Including ${path} needs ${plural(extra, 'more station')}, more than the ${num(remaining)} you can still include. Raise Stations to show or remove another include.`,
   },
 
   preset: {
@@ -367,7 +436,7 @@ const en: ScreenCopy = {
     label: (repo) => `Map of ${repo}`,
     result: (files, stations, lines) => `Analyzed ${plural(files, 'file')} and drew ${plural(stations, 'station')} on ${plural(lines, 'line')}.`,
     previous: 'This is the previous map. It changes when the new map is ready.',
-    notFound: (repo) => `Repository ${repo} not found. Check the address, or add a token if the repository is private.`,
+    notFound: (repo) => `Repository ${repo} not found. Check the address, or add a token in the token field if the repository is private.`,
     keptPrevious: 'The map below is the previous one.',
     download: 'Download',
   },
@@ -387,6 +456,13 @@ const en: ScreenCopy = {
     complexityValue: (score) => `${Math.round(score)}/100`,
     low: '0',
     high: '100',
+    closeness: closenessEn,
+    closeTo: (type, closeness) => `${closenessEn[closeness]} close to ${type}`,
+    metros: metroEn,
+    compare: (repo, city, relation) =>
+      `${repo} is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
+    stripCaption: 'Simpler to the left, more complex to the right',
+    metroSource: `Metro data: ${CITY_SOURCE}. The paper dates the data to 2009, so today's networks may differ.`,
   },
 
   growth: {
@@ -429,7 +505,7 @@ const en: ScreenCopy = {
     poster: 'Make it a poster',
     posterHelp: 'Puts the repository name, last commit date, Identity card, and share link QR on one sheet with the map.',
     posterSize: 'Portrait poster, PNG 2400×3600',
-    englishNote: 'Text in the image is in English whatever the screen language.',
+    englishNote: 'Text in the image is in English regardless of the screen language.',
     shareLabel: 'Share link',
     shareHelp: 'Opening the link rebuilds the map in that person\'s browser.',
   },
@@ -460,10 +536,10 @@ const en: ScreenCopy = {
 export const screenCopy = { ko, en };
 export type Locale = keyof typeof screenCopy;
 
-/** Names on the screen-language buttons, each in its own language whatever the screen language (OPEN FB15). */
+/** Names on the screen-language buttons, each in its own language regardless of the screen language (OPEN FB15). */
 export const localeNames: Record<Locale, string> = { ko: '한국어', en: 'English' };
 
-/** Text inside the exported image. English whatever the screen language (PRD R24). */
+/** Text inside the exported image. English regardless of the screen language (PRD R24). */
 export const imageCopy = {
   brand: 'Metrository',
   slogan: 'Every repository has its own world.',
@@ -487,6 +563,18 @@ export const imageCopy = {
   complexityScale: { low: '0', high: '100' },
   drawnWith: 'Drawn with Metrository',
   scanHint: 'Scan to open the live map.',
+  /** S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). */
+  closeTo: (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`,
+  /** Note line of the City and Scale cells, by value id (OPEN D5). */
+  urbanLine: (urban: string) => URBAN_EN[urban] ?? '',
+  scaleLine: (scale: string) => SCALE_EN[scale] ?? '',
+  /** Value line of the Complexity cell: As complex as the Osaka Metro (ia.json SC5.2, CASES I-1m). */
+  compare: (city: CityId, relation: MetroRelation) =>
+    `${relation === 'like' ? 'As complex as' : relation === 'simpler' ? 'Simpler than' : 'More complex than'} the ${metroEn[city]}`,
+  /** Note line of the Complexity cell (ia.json SC5.2). */
+  measuredAgainst: 'Measured against 15 real metro maps',
+  /** Source line on the poster (RISKS K3, decision ledger RC7). */
+  metroSource: `Metro data: ${CITY_SOURCE}, data from 2009`,
 };
 
 export { num as formatNumber };

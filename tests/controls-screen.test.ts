@@ -95,8 +95,8 @@ describe('SC2.2 automatic compression notice (AC2-4)', () => {
     expect(note.ncsBefore).toBeGreaterThan(60);
     expect(s.view!.identity.ncs).toBe(note.ncsBefore);
     expect(c.preset).toBe('detailed');
-    expect(screenCopy.ko.controls.compressed(ncsShown(note), 12, note.to.maxLines, 80, note.to.maxStations)).toMatch(
-      /^복잡도가 \d+\/100이라 노선을 12개에서 \d+개로, 역을 80개에서 \d+개로 줄였습니다\. 노선 수와 역 수로 되돌릴 수 있습니다\.$/,
+    expect(screenCopy.ko.controls.compressed(ncsShown(note), 12, note.to.maxLines, 80, note.to.maxStations)).toBe(
+      '복잡도가 높아 일부 노선과 역이 생략되었어요. 표시할 노선 수와 역 수는 노선도 설정 패널에서 조정할 수 있어요.',
     );
   });
 
