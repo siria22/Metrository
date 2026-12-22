@@ -18,6 +18,8 @@ import { qrMatrix, qrMatrixFromPath, QR_QUIET } from '../src/render/qr';
 import { renderSvg } from '../src/render/render';
 import { synthetic } from '../src/synthetic/graphs';
 
+/** The v2 poster tail line, which AC7-1 says the poster no longer has. */
+const DRAWN_WITH = 'Drawn with Metrository';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const HANGUL = /[\u1100-\u11FF\u3131-\u318E\uAC00-\uD7A3]/;
 const LINK = 'https://example.github.io/metrository/?repo=vitejs/vite';
@@ -217,7 +219,7 @@ describe('share-link QR on the poster (M5, uqr, OPEN D24)', () => {
     expect(svg).not.toContain('class="qr"');
     expect(svg).not.toContain('crispEdges');
     expect(texts(svg)).not.toContain(imageCopy.scanHint);
-    expect(texts(svg)).not.toContain(imageCopy.drawnWith);
+    expect(texts(svg)).not.toContain(DRAWN_WITH);
   });
 });
 

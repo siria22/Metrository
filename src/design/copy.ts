@@ -289,15 +289,10 @@ const ko = {
     scale: '규모',
     complexity: '복잡도',
     unclassified: '미분류',
-    nearest: (name: string, similarity: number) => `가장 가까운 유형 ${name}, 유사도 ${Math.round(similarity)}%`,
     weak: (second: string) => `약한 일치예요. ${second}에도 가까워요.`,
     typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? '')),
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
-    complexityValue: (score: number) => `${Math.round(score)}/100`,
-    /** Ends of the complexity bar in its picture. */
-    low: '0',
-    high: '100',
     /** S21 (v3): closeness words, the comparison sentence, the metro names and the data source (PRD R14, R16, R18, R19). */
     closeness: closenessKo,
     /** Type cell: the nearest type and how close it is, no number (PRD R14, ia.json SC2.7). */
@@ -391,7 +386,7 @@ const ko = {
     shareText: (repo: string) => `${repo}의 지하철 노선도예요.`,
   },
 
-  /** SC1.7: the example maps that change every five seconds. Each picture is labelled with `map.label`. */
+  /** SC1.7: the example maps that change every six seconds (PRD R6). Each picture is labelled with `map.label`. */
   example: {
     title: '예시 노선도',
   },
@@ -552,14 +547,10 @@ const en: ScreenCopy = {
     scale: 'Scale',
     complexity: 'Complexity',
     unclassified: 'Unclassified',
-    nearest: (name, similarity) => `Nearest type ${name}, ${Math.round(similarity)}% similar`,
     weak: (second) => `This is a weak match. The next nearest type is ${second}.`,
     typeGloss: (primary, secondary) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? '')),
     urbanGloss: (urban) => URBAN_EN[urban] ?? '',
     scaleGloss: (scale) => SCALE_EN[scale] ?? '',
-    complexityValue: (score) => `${Math.round(score)}/100`,
-    low: '0',
-    high: '100',
     closeness: closenessEn,
     closeTo: (type, closeness) => `${closenessEn[closeness]} close to ${type}`,
     metros: metroEn,
@@ -682,8 +673,6 @@ export const localeNames: Record<Locale, string> = { ko: '한국어', en: 'Engli
 export const imageCopy = {
   brand: 'Metrository',
   slogan: 'Every repository has its own world.',
-  /** Type names stay in English on the artwork (Sirius 2026-12-21). */
-  identity: (combined: string, urban: string, scale: string) => `${combined}, ${urban}, ${scale}`,
   legend: 'Lines',
   /** Line name as drawn; `nth` (2, 3, ...) tells apart lines that would otherwise share a name (PRD R13). */
   lineName: (name: string, extra: number, nth = 1) => `${name}${nth > 1 ? ` ${nth}` : ''}${extra > 0 ? ` +${extra}` : ''}`,
@@ -694,13 +683,8 @@ export const imageCopy = {
   /** Names of the four Identity slots on the poster. */
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
   unclassified: 'Unclassified',
-  /** Note lines under Unclassified in the Type cell (PRD AC4-1): the nearest type and its similarity, then on a weak match the next type. */
-  nearestType: (type: string, similarity: number) => `Nearest ${type}, ${Math.round(similarity)}%`,
+  /** Note line under the closeness sentence in the Type cell on a weak match: the next nearest type. */
   weakMatch: (second: string) => `Weak match, next ${second}`,
-  complexityValue: (score: number) => `${Math.round(score)}/100`,
-  /** Ends of the Complexity bar in its picture. */
-  complexityScale: { low: '0', high: '100' },
-  drawnWith: 'Drawn with Metrository',
   scanHint: 'Scan to open the live map.',
   /** S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). */
   closeTo: (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`,

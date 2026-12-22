@@ -32,7 +32,7 @@ export interface ControlsState {
   counts: PresetValues;
   theme: MapTheme;
   aspect: MapAspect;
-  /** Right panel open; 닫기 folds it and the map card gets a 노선도 조절 button (IA rule 「패널 접기」). */
+  /** Right panel open; 닫기 folds it and the head row's 노선도 설정 button opens it again (IA rule 「패널 접기」, PRD R11). */
   panelOpen: boolean;
   /** 고급 설정 expanded: SC3. */
   advancedOpen: boolean;

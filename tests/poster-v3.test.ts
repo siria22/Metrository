@@ -17,6 +17,8 @@ import type { Collection } from '../src/ui/collect';
 import { artInput, artOptions, initialState, mapConfig, openDialog, shareLink, viewOf, type MapView } from '../src/ui/state';
 import { FIXTURE_REPOS, loadFixture } from './fixtures';
 
+/** The v2 poster tail line, which AC7-1 says the poster no longer has. */
+const DRAWN_WITH = 'Drawn with Metrository';
 const PAGE = { origin: 'https://example.github.io', pathname: '/metrository/' };
 const engine = createEngine();
 
@@ -198,8 +200,8 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       const below = texts.filter((t) => t.y - t.size > cellsBottom);
       expect(below.map((t) => t.text)).toEqual([imageCopy.scanHint]);
       expect(Number(attr(/<g class="qr"[^>]*>\n(<rect [^>]*\/>)/.exec(svg)![1], 'y'))).toBeGreaterThan(cellsBottom);
-      expect(texts.filter((t) => t.text.includes(imageCopy.drawnWith))).toEqual([]);
-      expect(svg).not.toContain(imageCopy.drawnWith);
+      expect(texts.filter((t) => t.text.includes(DRAWN_WITH))).toEqual([]);
+      expect(svg).not.toContain(DRAWN_WITH);
     });
 
     it(`${repo}: I-1j the map area is the poster width less twice the repository name's left x (within 1 unit)`, () => {
