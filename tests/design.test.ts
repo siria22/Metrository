@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { copy, imageCopy, screenCopy } from '../src/design/copy';
+import { imageCopy, localeNames, screenCopy } from '../src/design/copy';
 import { DEFAULT_PRESET_ID, PRESETS, presetById } from '../src/design/presets';
 import { cssDeclarations, cssVarName, textStyles, tokens } from '../src/design/tokens';
 import { DEFAULT_CONFIG } from '../src/ir/config';
@@ -40,16 +40,16 @@ const SAMPLES: Record<string, unknown[][]> = {
   'errors.unknown-file': [[['src/a.ts']]],
   'errors.pinned-over-budget': [[12]],
   'errors.minimum-over-budget': [[24]],
-  'report.pairsValue': [[3, 4]],
-  'report.archetypeValue': [
-    ['Unclassified', null, null, 'Modular Metropolis'],
-    ['Hub City', 'Hub City', null, 'Hub City'],
-    ['Hub City + Loop Network', 'Hub City', 'Loop Network', 'Hub City'],
-  ],
-  'report.urbanValue': [['Single City']],
-  'report.scaleValue': [['Town']],
-  'report.ncsValue': [[63.4]],
-  'report.cyclesValue': [[0, 0], [2, 5]],
+  'map.label': [['vitejs/vite']],
+  'map.result': [[201, 48, 7], [1, 1, 1]],
+  'map.notFound': [['vitejs/vitee']],
+  'identity.nearest': [['Modular Metropolis', 17.4]],
+  'identity.weak': [['Loop Network']],
+  'identity.typeGloss': [['Hub City', null], ['Hub City', 'Loop Network']],
+  'identity.urbanGloss': [['Single City']],
+  'identity.scaleGloss': [['Town']],
+  'identity.complexityValue': [[63.4]],
+  'export.pngFailed': [[2400, 3600]],
   identity: [['Hub City', 'Single City', 'Town']],
   lineName: [['src/pipeline', 0], ['src/pipeline', 2]],
   stats: [[201, 48, 7], [1, 1, 1]],
@@ -119,8 +119,8 @@ describe('design tokens (M9, AC7-2 part)', () => {
     for (const c of [...Object.values(paper), ...Object.values(night)]) expect(c).toMatch(/^#[0-9A-F]{6}$/);
   });
 
-  it('leaves no colour value in the renderer files; colours come from the token file', () => {
-    const files = filesUnder(join(SRC, 'render')).filter((f) => /\.(ts|css)$/.test(f));
+  it('leaves no colour value in the renderer and screen files; colours come from the token file', () => {
+    const files = [...filesUnder(join(SRC, 'render')), ...filesUnder(join(SRC, 'ui'))].filter((f) => /\.(ts|css)$/.test(f));
     expect(files.length).toBeGreaterThan(0);
     const hits = files.flatMap((f) => (readFileSync(f, 'utf8').match(COLOR_LITERAL) ?? []).map((m) => `${f}: ${m}`));
     expect(hits).toEqual([]);
@@ -157,8 +157,29 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     expect(screenCopy.en.status.done(48, 7)).toBe('Drew the map with 48 stations and 7 lines.');
   });
 
-  it('keeps the v1 copy object pointing at the Korean screen copy', () => {
-    for (const k of Object.keys(screenCopy.ko) as (keyof typeof screenCopy.ko)[]) expect(copy[k], k).toBe(screenCopy.ko[k]);
+  it('names both screen languages in their own language, outside the screen copy (OPEN FB15)', () => {
+    expect(Object.keys(localeNames)).toEqual(Object.keys(screenCopy));
+    expect(localeNames).toEqual({ ko: '한국어', en: 'English' });
+  });
+
+  it('lists the six analyzed languages in the repository help (OPEN W4, IA SC1.4)', () => {
+    for (const lang of ['TypeScript', 'JavaScript', 'Kotlin', 'Java', 'Python', 'Rust']) {
+      expect(screenCopy.ko.form.repoHelp).toContain(lang);
+      expect(screenCopy.en.form.repoHelp).toContain(lang);
+    }
+  });
+
+  it('writes the SC1, SC2 and SC5 frame texts as the frames show them', () => {
+    const ko = screenCopy.ko;
+    expect(ko.status.files(120, 201)).toBe('소스 파일을 받는 중 (120/201)');
+    expect(ko.map.result(201, 48, 7)).toBe('파일 201개를 분석해 역 48개, 노선 7개로 그렸습니다.');
+    expect(`${ko.map.notFound('vitejs/vitee')} ${ko.map.keptPrevious}`).toBe(
+      '저장소 vitejs/vitee를 찾지 못했습니다. 주소를 확인하거나, 비공개 저장소면 토큰을 넣어 주세요. 아래는 이전 노선도입니다.',
+    );
+    expect(ko.identity.nearest('Modular Metropolis', 17.4)).toBe('가장 가까운 유형 Modular Metropolis, 유사도 17%');
+    expect(ko.identity.weak('Loop Network')).toBe('약한 일치입니다. 다음으로 가까운 유형은 Loop Network입니다.');
+    expect(ko.export.pngFailed(2400, 3600)).toBe('PNG를 만들지 못했습니다. 브라우저가 2400×3600 크기의 이미지를 처리하지 못했습니다. SVG로 내려받거나 다시 시도해 주세요.');
+    expect(screenCopy.en.map.result(1, 1, 1)).toBe('Analyzed 1 file and drew 1 station on 1 line.');
   });
 
   it('names every preset in both screen languages', () => {
