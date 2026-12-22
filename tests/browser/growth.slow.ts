@@ -6,9 +6,12 @@
  *      npx vite-node tests/browser/growth.slow.ts --shots <dir>   (PNG of the four SC4 states, for a person to look at)
  * Browser: CHROME_PATH, else Chrome or Edge at the usual Windows, macOS or Linux location. Port: random.
  *
- * Checks: the stop dots and range positions equal the release tags (5, and 15 capped at 12); 이전 시점 walks every
- * stop with its own map; the slider reaches the newest; closing and reopening fetches nothing; English SC4 has no
- * Hangul; a rate limit keeps the newest snapshots with hollow placeholders and 다시 시도; the empty frame's title.
+ * Checks (S30, CASES G-1 to G-4 on a fake history of 130 commits): 성장 보기 lists the latest 100 commits with one
+ * request, rows of a message line and an 「author, date」 line without e-mail, 「더 보기」 at the end; the build is locked
+ * below 2 picks and a 13th pick is refused; 3 picks give 3 stops, each a map with stations, the picked message on its
+ * info line and no 「역 0」 or 「0 stations」; the compression caption; 「더 보기」 stacks the next page; the picker stands
+ * right of the card at 1280px; closing and reopening fetches nothing; English SC4 has no Hangul; a rate limit keeps
+ * the newest snapshot with a hollow placeholder, the rate-limit slot, the made count and 다시 시도.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
@@ -51,7 +54,7 @@ const BASE_ARGS = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-de
 
 /** Opens `url` in a headless browser and resolves with what the page POSTs to /__growth_result. */
 function runPage(browser: string, url: string, result: Promise<string>): Promise<string> {
-  const child = spawn(browser, [...BASE_ARGS, `--user-data-dir=${profile()}`, url], { stdio: 'ignore' });
+  const child = spawn(browser, [...BASE_ARGS, `--user-data-dir=${profile()}`, '--window-size=1280,1000', url], { stdio: 'ignore' });
   const timeout = new Promise<string>((_, reject) => setTimeout(() => reject(new Error('growth.slow: page gave no result in 90 s')), 90000).unref());
   const exited = new Promise<string>((_, reject) => child.on('exit', (code) => reject(new Error(`growth.slow: browser exited early (code ${code})`))));
   return Promise.race([result, timeout, exited]).finally(() => child.kill());
@@ -113,7 +116,7 @@ async function main(): Promise<number> {
     console.log(JSON.stringify(rows));
     console.log(`growth.slow: ${rows.length - failed.length}/${rows.length} assertions passed (${browser})`);
     for (const f of failed) console.error(`FAIL ${f.name} ${JSON.stringify(f.detail ?? '')}`);
-    return failed.length || rows.length < 20 ? 1 : 0;
+    return failed.length || rows.length < 30 ? 1 : 0;
   } finally {
     await server.close();
   }

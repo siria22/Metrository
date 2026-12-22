@@ -11,7 +11,8 @@ import type { ArtInput, ArtOptions } from '../render/poster';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
 import type { ControlsState } from './controls';
-import { SNAPSHOT_CAP, type GrowthMode, type GrowthSeries, type Snapshot } from '../growth';
+import { SNAPSHOT_CAP, SNAPSHOT_MIN, type GrowthSeries, type Snapshot } from '../growth';
+import type { BlobCache, CommitItem, CommitPage } from '../source/github';
 
 /** SC1 first screen or SC2 map screen. The download dialog (SC5) opens over SC2. */
 export type Screen = 'first' | 'map';
@@ -229,27 +230,40 @@ export function resultCounts(view: MapView): { files: number; stations: number; 
   return { files: r.files, stations: r.stations, lines: r.lines };
 }
 
-// ---- SC4 growth view (S16, SYSTEM §4-7, §4-9, ia.json SC4) ----
+// ---- SC4 growth view (S16, S30; SYSTEM §4-7, §4-9 v3, ia.json SC4) ----
 
-/** Snapshots laid out so far (made or skipped) of the snapshots picked. */
+/** Snapshots laid out so far (made or skipped) of the commits picked. */
 export interface GrowthProgress {
   done: number;
   total: number;
 }
 
-/** The growth view of one map. It stays in memory when closed, so opening it again on the same map fetches nothing. */
+/**
+ * The growth view of one map: the commit picker on the right and the growth card on the left (SYSTEM §4-9 v3). It
+ * stays in memory when closed, so opening it again on the same map fetches nothing and keeps the picks.
+ */
 export interface GrowthState {
   /** The map the series belongs to; a new build drops the growth state. */
   view: MapView;
-  /** SC4 is on screen (it replaces the SC2 body and folds the right panel, IA rule 「자리」). */
+  /** SC4 is on screen (it replaces the SC2 body, IA rule 「자리」). */
   open: boolean;
+  /** Commit list pages, oldest request first; 「더 보기」 stacks the next one (SYSTEM §4-9 v3 SC4). */
+  pages: CommitPage[];
+  /** A commit list request is in flight: the first page or 「더 보기」. */
+  listBusy: boolean;
+  /** Why the last commit list request failed; null after a page lands. */
+  listFailure: Failure | null;
+  /** Shas of the picked commits, in the order picked; 2 to 12 build (PRD R25). */
+  picked: string[];
+  /** Bodies by blob sha for every build of this map, so 다시 시도 downloads only what it has not seen (SYSTEM §4-7 v3). */
+  cache: BlobCache;
   busy: boolean;
   progress: GrowthProgress | null;
   /** The last series built; a retry keeps showing it until the new one lands. */
   series: GrowthSeries | null;
   /** Selected slider stop, an index into `series.snapshots`. */
   index: number;
-  /** Snapshots picked, as last reported while building; 0 when nothing was reported. */
+  /** Commits picked for the build in flight or the last one; 0 before any build. */
   total: number;
   /** A failure other than a limit or network stop (those come back in `series.stoppedBy`). */
   failure: Failure | null;
@@ -265,25 +279,86 @@ export function growthOpen(s: AppState): boolean {
   return s.screen === 'map' && !!s.view && !!s.growth?.open && s.growth.view === s.view;
 }
 
-/** Opening needs a build unless this map already has a finished series or one is being built. */
-export function growthNeedsBuild(s: AppState): boolean {
-  const g = s.growth;
-  if (!g || g.view !== s.view) return true;
-  if (g.busy) return false;
-  return !g.series || !!g.series.stoppedBy || !!g.failure;
-}
-
-/** 성장 보기 or 다시 시도: SC4 opens and the build starts; a previous series of the same map stays until the new one lands. */
-export function startGrowth(s: AppState, view: MapView): AppState {
-  const prev = s.growth?.view === view ? s.growth : null;
-  return {
-    ...s,
-    dialog: null,
-    growth: { view, open: true, busy: true, progress: null, series: prev?.series ?? null, index: prev?.index ?? 0, total: 0, failure: null },
+/**
+ * 성장 보기: SC4 opens. The same map's growth view opens again as it was (picks, pages, series); another map's is
+ * replaced by an empty one with a new blob cache.
+ */
+export function openGrowthView(s: AppState, view: MapView): AppState {
+  if (s.growth?.view === view) return { ...s, dialog: null, growth: { ...s.growth, open: true } };
+  const growth: GrowthState = {
+    view,
+    open: true,
+    pages: [],
+    listBusy: false,
+    listFailure: null,
+    picked: [],
+    cache: new Map(),
+    busy: false,
+    progress: null,
+    series: null,
+    index: 0,
+    total: 0,
+    failure: null,
   };
+  return { ...s, dialog: null, growth };
 }
 
-export const reopenGrowth = (s: AppState): AppState => (s.growth ? { ...s, dialog: null, growth: { ...s.growth, open: true } } : s);
+/** The first commit page is still to be asked: nothing landed and nothing is in flight. */
+export function growthNeedsList(s: AppState): boolean {
+  const g = s.growth;
+  return !!g && g.view === s.view && g.pages.length === 0 && !g.listBusy;
+}
+
+/** 「더 보기」 is there: the last page said more rows follow. */
+export function growthHasMore(g: GrowthState): boolean {
+  const last = g.pages[g.pages.length - 1];
+  return !!last && last.more;
+}
+
+/** Answers for the commit list land only while the growth state is still the same map's. */
+function forList(s: AppState, view: MapView, patch: Partial<GrowthState>): AppState {
+  return s.growth?.view === view ? { ...s, growth: { ...s.growth, ...patch } } : s;
+}
+
+export const listRequested = (s: AppState, view: MapView): AppState => forList(s, view, { listBusy: true, listFailure: null });
+
+export const listLoaded = (s: AppState, view: MapView, page: CommitPage): AppState =>
+  s.growth?.view === view ? forList(s, view, { listBusy: false, listFailure: null, pages: [...s.growth.pages, page] }) : s;
+
+export const listFailed = (s: AppState, view: MapView, failure: Failure): AppState => forList(s, view, { listBusy: false, listFailure: failure });
+
+/** Every row of the commit list, newest first, across the pages. */
+export const commitRows = (g: GrowthState): CommitItem[] => g.pages.flatMap((p) => p.items);
+
+/**
+ * A commit row pressed: picked, or unpicked when it was. Nothing changes while the series is being built, and a 13th
+ * commit is not picked (PRD R25, AC5-1).
+ */
+export function togglePick(s: AppState, sha: string): AppState {
+  const g = s.growth;
+  if (!g || g.busy) return s;
+  if (g.picked.includes(sha)) return { ...s, growth: { ...g, picked: g.picked.filter((p) => p !== sha) } };
+  if (g.picked.length >= SNAPSHOT_CAP || !commitRows(g).some((c) => c.sha === sha)) return s;
+  return { ...s, growth: { ...g, picked: [...g.picked, sha] } };
+}
+
+/** 「시점 노선도 만들기」 is unlocked: 2 commits or more picked and no build in flight (PRD AC5-1). */
+export const canBuildGrowth = (g: GrowthState): boolean => g.picked.length >= SNAPSHOT_MIN && !g.busy;
+
+/** The picked commits as M6 takes them: in list order from the bottom, so commits with the same date go oldest first. */
+export function pickedCommits(g: GrowthState): CommitItem[] {
+  const chosen = new Set(g.picked);
+  return commitRows(g)
+    .filter((c) => chosen.has(c.sha))
+    .reverse();
+}
+
+/** 시점 노선도 만들기 or 다시 시도: the build starts; a previous series of the same map stays until the new one lands. */
+export function startGrowth(s: AppState, view: MapView): AppState {
+  if (s.growth?.view !== view) return s;
+  const total = s.growth.picked.length;
+  return { ...s, growth: { ...s.growth, busy: true, progress: { done: 0, total }, total, failure: null } };
+}
 
 /** 노선도로 돌아가기: back to where SC4 was opened (SC2, or SC3 with the advanced settings still open). */
 export const closeGrowth = (s: AppState): AppState => (s.growth?.open ? { ...s, growth: { ...s.growth, open: false } } : s);
@@ -296,7 +371,7 @@ function whileBuilding(s: AppState, view: MapView, patch: Partial<GrowthState>):
 export const growthProgressed = (s: AppState, view: MapView, done: number, total: number): AppState =>
   whileBuilding(s, view, { progress: { done, total }, total });
 
-/** A finished (or stopped) series: the slider starts on the newest snapshot, the one that looks like the main map. */
+/** A finished (or stopped) series: the slider starts on the newest snapshot. */
 export const growthReady = (s: AppState, view: MapView, series: GrowthSeries): AppState =>
   whileBuilding(s, view, { busy: false, progress: null, series, index: Math.max(0, series.snapshots.length - 1), failure: null });
 
@@ -312,13 +387,15 @@ export function setGrowthIndex(s: AppState, index: number): AppState {
   return next === g.index ? s : { ...s, growth: { ...g, index: next } };
 }
 
-/** One dot of the slider bar (Figma 73:8768): before, on and after the selected stop, or a snapshot not made. */
+/** One dot of the slider bar (Figma 189:576): before, on and after the selected stop, or a snapshot not made. */
 export type GrowthDot = 'done' | 'current' | 'rest' | 'missing';
 
 export type GrowthNotice =
   | { kind: 'progress'; done: number; total: number }
-  | { kind: 'stopped'; code: 'rate-limit' | 'network'; made: number; rest: number; resetAt: number | null }
-  | { kind: 'failure'; failure: Failure };
+  | { kind: 'stopped'; code: 'rate-limit' | 'network'; picked: number; made: number; resetAt: number | null }
+  | { kind: 'failure'; failure: Failure }
+  /** The commit list could not be fetched: its 다시 시도 asks the page again. */
+  | { kind: 'list'; failure: Failure };
 
 /** What SC4 shows, derived from the state; view.ts draws it with screen copy. */
 export interface GrowthModel {
@@ -326,24 +403,19 @@ export interface GrowthModel {
   stops: Snapshot[];
   /** Selected stop, or -1 when there is none. */
   index: number;
-  /** Placeholders in front of the stops: snapshots a stop left unmade, or not made yet while building (always the oldest, S14 builds newest first). */
+  /** Placeholders in front of the stops: snapshots a stop left unmade, or not made yet while building (always the oldest, M6 builds newest first). */
   missing: number;
   dots: GrowthDot[];
   notice: GrowthNotice | null;
-  /** The empty state (ia.json SC4 빈 상태): at most one snapshot to show and nothing stopped. */
-  empty: { monthly: boolean; drawable: number } | null;
-  /** How the snapshots were picked, for the caption (SC4.7). `points` is the snapshots picked (at most the cap), not the tags there were (OPEN YT-14). */
-  basis: { mode: GrowthMode; points: number; cap: number } | null;
-  /** Picked snapshots left out because they had nothing to draw (S14 `skipped`, OPEN FB18). */
+  /**
+   * The card without a map (ia.json SC4 빈 상태): `pick` before any series, asking for 2 commits or more; `none` when
+   * a finished series had nothing to draw at any picked commit.
+   */
+  empty: 'pick' | 'none' | null;
+  /** Picked commits left out because they had nothing to draw (M6 `skipped`, OPEN FB18). */
   skipped: string[];
-  /** Building: the card is dimmed (Figma 73:9019). */
+  /** Building: the card, the commit list and 「더 보기」 are dimmed (Figma 189:558). */
   dim: boolean;
-}
-
-/** Picked snapshots of a series: reported while building, else the cap over the points there were. */
-function pickedOf(g: GrowthState, series: GrowthSeries): number {
-  if (g.total > 0) return g.total;
-  return series.mode === null ? 0 : Math.min(SNAPSHOT_CAP, series.available);
 }
 
 export function growthModel(g: GrowthState): GrowthModel {
@@ -354,13 +426,13 @@ export function growthModel(g: GrowthState): GrowthModel {
   let notice: GrowthNotice | null = null;
   if (g.busy) {
     notice = { kind: 'progress', done: g.progress?.done ?? 0, total: g.progress?.total ?? 0 };
-    // Nothing to show yet: the bar shows how many are picked, the newest (the main map) first.
+    // Nothing to show yet: the bar shows how many are picked, the newest first.
     if (!stops.length && g.progress) missing = Math.max(0, g.progress.total - g.progress.done);
   } else if (g.failure) notice = { kind: 'failure', failure: g.failure };
   else if (series?.stoppedBy) {
-    missing = Math.max(0, pickedOf(g, series) - stops.length - series.skipped.length);
-    notice = { kind: 'stopped', code: series.stoppedBy.code, made: stops.length, rest: missing, resetAt: series.stoppedBy.resetAt };
-  }
+    missing = Math.max(0, series.picked - stops.length - series.skipped.length);
+    notice = { kind: 'stopped', code: series.stoppedBy.code, picked: series.picked, made: stops.length, resetAt: series.stoppedBy.resetAt };
+  } else if (g.listFailure) notice = { kind: 'list', failure: g.listFailure };
   let dots: GrowthDot[];
   if (stops.length) dots = [...Array<GrowthDot>(missing).fill('missing'), ...stops.map((_, i): GrowthDot => (i < index ? 'done' : i === index ? 'current' : 'rest'))];
   else if (g.busy && g.progress && g.progress.total > 0) {
@@ -368,18 +440,8 @@ export function growthModel(g: GrowthState): GrowthModel {
     dots = [...Array<GrowthDot>(Math.max(0, g.progress.total - made)).fill('missing'), ...Array<GrowthDot>(made - 1).fill('done'), 'current'];
   } else dots = Array<GrowthDot>(missing).fill('missing');
   const settled = !g.busy && !g.failure && !!series && !series.stoppedBy;
-  const empty = settled && stops.length <= 1 ? { monthly: series!.mode === 'monthly' && series!.skipped.length === 0, drawable: stops.length } : null;
-  return {
-    stops,
-    index,
-    missing,
-    dots,
-    notice,
-    empty,
-    basis: series?.mode ? { mode: series.mode, points: pickedOf(g, series), cap: SNAPSHOT_CAP } : null,
-    skipped: series?.skipped ?? [],
-    dim: g.busy,
-  };
+  const empty = !series && !g.busy && !g.failure ? 'pick' : settled && stops.length === 0 ? 'none' : null;
+  return { stops, index, missing, dots, notice, empty, skipped: series?.skipped ?? [], dim: g.busy };
 }
 
 /** Files and stations of a snapshot, for the line above its map (SC4.3). */
@@ -387,8 +449,19 @@ export function snapshotCounts(s: Snapshot): { files: number; stations: number }
   return { files: s.graph.files.length, stations: s.layout.network.stations.length };
 }
 
-/** `YYYY-MM-DD` of a snapshot date, null when the snapshot has none (tags without releases). */
-export const snapshotDay = (s: Snapshot): string | null => (s.date ? s.date.slice(0, 10) : null);
+/**
+ * The third item of the snapshot info (SC4.3): the change from the snapshot before, or this snapshot's own counts for
+ * the first one. When the station count did not change the counts stand in, so the line never reads 「역 0」
+ * (PRD AC5-1, CASES G-4d; decision ledger S30).
+ */
+export function snapshotLine(stops: readonly Snapshot[], index: number): { kind: 'change' | 'counts'; files: number; stations: number } | null {
+  const stop = stops[index];
+  if (!stop) return null;
+  const now = snapshotCounts(stop);
+  const before = index > 0 ? snapshotCounts(stops[index - 1]) : null;
+  if (!before || now.stations === before.stations) return { kind: 'counts', ...now };
+  return { kind: 'change', files: now.files - before.files, stations: now.stations - before.stations };
+}
 
 /** Local `HH:MM` of an epoch-ms time, for when the GitHub limit resets. */
 export function clockOf(ms: number): string {

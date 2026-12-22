@@ -6,9 +6,12 @@ import type { PresetId } from '../design/presets';
 import { admitTree, TreeCheckError } from '../pipeline/tree';
 import type { MapAspect } from '../render/render';
 import type { Engine } from '../pipeline/engine';
-import type { CollectOptions, RepoRef } from '../source/github';
+import type { CollectOptions, CommitPage, CommitPageOptions, RepoRef } from '../source/github';
 import type { Collection } from './collect';
 import type { GrowthOptions, GrowthSeries } from '../growth';
+import type { MetroConfig } from '../ir/config';
+import type { MapDraw } from '../pipeline/draw';
+import { applyPreset } from '../pipeline/preset';
 import {
   buildFailed,
   failureOf,
@@ -36,7 +39,21 @@ import {
   type MapTheme,
   type TreeCheck,
 } from './controls';
-import { growthFailed, growthNeedsBuild, growthProgressed, growthReady, reopenGrowth, startGrowth } from './state';
+import {
+  canBuildGrowth,
+  growthFailed,
+  growthHasMore,
+  growthNeedsList,
+  growthProgressed,
+  growthReady,
+  listFailed,
+  listLoaded,
+  listRequested,
+  openGrowthView,
+  pickedCommits,
+  startGrowth,
+  type MapView,
+} from './state';
 
 export interface Store {
   get(): AppState;
@@ -105,40 +122,83 @@ export async function savePng(store: Store, save: () => Promise<void>): Promise<
   }
 }
 
-// ---- SC4 growth view (S16, SYSTEM §4-7) ----
+// ---- SC4 growth view (S16, S30; SYSTEM §4-7 v3, §4-9 v3) ----
 
 export interface GrowthDeps {
+  /** M1 `fetchCommitPage`; tests pass it with the growth fixture's fake GitHub. */
+  commits: (ref: RepoRef, opts: CommitPageOptions) => Promise<CommitPage>;
   /** M6 `buildGrowthSeries`; tests pass it with the growth fixture's fake GitHub. */
   series: (ref: RepoRef, opts: GrowthOptions) => Promise<GrowthSeries>;
 }
 
+/** The repository of a map, with its branch when the address named one, so the commit list is the drawn branch's (RC38). */
+function growthRef(view: MapView): RepoRef {
+  const branch = view.collection.sources.tree.ref.ref;
+  return branch ? { owner: view.owner, repo: view.name, ref: branch } : { owner: view.owner, repo: view.name };
+}
+
 /**
- * 성장 보기 (and 다시 시도): opens SC4 and builds the growth series of the map on screen. Snapshots are drawn with
- * the config the main map was drawn with and the main collection seeds the blob cache, so the newest snapshot
- * fetches no body and draws exactly like the main map (SYSTEM §4-7). A map that already has a finished series, or
- * one being built, only reopens. A limit or network stop comes back in the series (`stoppedBy`); anything else
- * thrown is the failure shown above the card. Returns what was thrown, or null.
+ * The config the series asks for: the main map's, with the values it asked for before automatic compression and
+ * compression on, so each snapshot compresses by the `drawMap` rule on its own (SYSTEM §4-7 v3).
  */
-export async function openGrowth(store: Store, deps: GrowthDeps, retry = false): Promise<unknown> {
+export function growthConfig(draw: MapDraw): MetroConfig {
+  return applyPreset({ ...draw.config, compression: { ...draw.config.compression, auto: true } }, draw.compression.from);
+}
+
+/**
+ * 성장 보기: opens SC4 and asks for the first commit page, one call (PRD AC5-1). Opening it again on the same map
+ * shows it as it was and asks nothing. Returns what was thrown, or null.
+ */
+export async function openGrowth(store: Store, deps: GrowthDeps): Promise<unknown> {
   const s = store.get();
-  const view = s.view;
-  if (!view || s.busy) return null;
-  if (!retry && !growthNeedsBuild(s)) {
-    store.set(reopenGrowth(s));
+  if (!s.view || s.busy) return null;
+  store.set(openGrowthView(s, s.view));
+  return growthNeedsList(store.get()) ? moreCommits(store, deps) : null;
+}
+
+/**
+ * The next commit page: the first one when none landed (also the 다시 시도 of a failed list), else 「더 보기」 from the
+ * pinned top commit (SYSTEM §4-1 v3). Returns what was thrown, or null.
+ */
+export async function moreCommits(store: Store, deps: GrowthDeps): Promise<unknown> {
+  const s = store.get();
+  const g = s.growth;
+  if (!g || !s.view || g.view !== s.view || g.listBusy) return null;
+  if (g.pages.length > 0 && !growthHasMore(g)) return null;
+  const view = g.view;
+  store.set(listRequested(s, view));
+  try {
+    const page = await deps.commits(growthRef(view), { token: s.token.trim() || undefined, after: g.pages[g.pages.length - 1] });
+    store.set(listLoaded(store.get(), view, page));
     return null;
+  } catch (e) {
+    store.set(listFailed(store.get(), view, failureOf(e, `${view.owner}/${view.name}`)));
+    return e;
   }
-  if (s.growth?.view === view && s.growth.busy) return null;
+}
+
+/**
+ * 시점 노선도 만들기 and 다시 시도: builds the series of the picked commits (2 to 12) with the map's blob cache, so a
+ * retry, with a token added or not, takes the same picks and downloads only bodies it has not seen (SYSTEM §4-7 v3).
+ * A limit or network stop comes back in the series (`stoppedBy`); anything else thrown is the failure shown above the
+ * card. Returns what was thrown, or null.
+ */
+export async function buildGrowth(store: Store, deps: GrowthDeps): Promise<unknown> {
+  const s = store.get();
+  const g = s.growth;
+  const view = s.view;
+  if (!view || s.busy || !g || g.view !== view || !canBuildGrowth(g)) return null;
+  const picked = pickedCommits(g);
   store.set(startGrowth(s, view));
   try {
-    const series = await deps.series(
-      { owner: view.owner, repo: view.name },
-      {
-        token: store.get().token.trim() || undefined,
-        config: view.draw.config,
-        main: view.collection.sources,
-        onSnapshot: (done, total) => store.set(growthProgressed(store.get(), view, done, total)),
-      },
-    );
+    const series = await deps.series(growthRef(view), {
+      token: store.get().token.trim() || undefined,
+      picked,
+      config: growthConfig(view.draw),
+      main: view.collection.sources,
+      cache: g.cache,
+      onSnapshot: (done, total) => store.set(growthProgressed(store.get(), view, done, total)),
+    });
     store.set(growthReady(store.get(), view, series));
     return null;
   } catch (e) {

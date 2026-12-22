@@ -5,6 +5,10 @@
 // History: v0.1.0 (26 files) -> v0.2.0 (43) -> v0.3.0 (70) -> v0.4.0 (92) -> v1.0.0 (110). Folders appear over
 // time (http in v0.2.0, middleware and plugins in v0.3.0, devtools in v0.4.0); a file keeps its imports once its
 // targets exist and changes its body now and then, so many blobs repeat between releases and some do not.
+//
+// Commit list (S30, PRD R24): each commit has a message, an author name and e-mail and an author date. With the
+// `history` option filler commits spread over the five months bring the list to that many rows, so the newest 100 rows
+// cover several releases and 「더 보기」 has more to show.
 
 export const GROWTH_OWNER = 'growth-owner';
 export const GROWTH_NAME = 'growth-fixture';
@@ -211,20 +215,64 @@ export function distinctBlobs(versions: GrowthVersion[]): Set<string> {
   return out;
 }
 
-interface FakeCommit {
+export interface FakeCommit {
   sha: string;
+  /** Author date (the fake gives the committer the same one). */
   date: string;
+  /** Release whose files the commit has. */
   version: number;
+  /** Full message: a subject line, and a trailer with an e-mail address in the body (RISKS K1). */
+  message: string;
+  author: string;
+  email: string;
 }
 
-/** Commits newest first: each release commit is the last of its month, with one earlier commit in the month. */
-function commitList(): FakeCommit[] {
+/** Made-up authors; the e-mail addresses are in the API answer and must never reach the screen. */
+const AUTHORS: [string, string][] = [
+  ['Mina Kim', 'mina.kim@example.com'],
+  ['Joon Lee', 'joon@example.org'],
+  ['Sara Park', 'sara.park@example.net'],
+  ['Ho Choi', 'ho@example.com'],
+];
+
+const DAY = 86_400_000;
+const iso = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
+
+/**
+ * Commits newest first: each release commit is the last of its month, with one earlier commit in the month. With
+ * `history` above those nine, filler commits spread evenly from 2026-01-06 to 2026-05-26 fill the list up to `history`
+ * rows; a filler has the files of the newest release dated before it (the first release before January's).
+ */
+export function commitList(history = 0): FakeCommit[] {
   const out: FakeCommit[] = [];
+  const who = (k: number) => AUTHORS[k % AUTHORS.length];
   GROWTH_VERSIONS.forEach((v, i) => {
-    if (i > 0) out.push({ sha: fakeSha(`commit:mid:${v.tag}`), date: `${MONTHS[i]}-10T09:00:00Z`, version: i - 1 });
-    out.push({ sha: v.commit, date: v.date, version: i });
+    if (i > 0) {
+      const [author, email] = who(2 * i);
+      out.push({ sha: fakeSha(`commit:mid:${v.tag}`), date: `${MONTHS[i]}-10T09:00:00Z`, version: i - 1, message: `Prepare ${v.tag}`, author, email });
+    }
+    const [author, email] = who(2 * i + 1);
+    out.push({ sha: v.commit, date: v.date, version: i, message: `Release ${v.tag}\n\nCo-Authored-By: ${AUTHORS[0][0]} <${AUTHORS[0][1]}>`, author, email });
   });
-  return out.reverse();
+  const fillers = Math.max(0, history - out.length);
+  const start = Date.parse('2026-01-06T15:30:00Z');
+  const span = Date.parse('2026-05-26T15:30:00Z') - start;
+  for (let k = 0; k < fillers; k++) {
+    const ms = start + Math.round((k * span) / Math.max(1, fillers - 1) / DAY) * DAY + (k % 7) * 60_000;
+    const date = iso(ms);
+    const released = GROWTH_VERSIONS.filter((v) => v.date <= date).length;
+    const [author, email] = who(k);
+    const dir = PLAN[k % PLAN.length].dir.replace('src/', '');
+    out.push({
+      sha: fakeSha(`commit:filler:${k}`),
+      date,
+      version: Math.max(0, released - 1),
+      message: `Update ${dir} (${k + 1})\n\nSigned-off-by: ${author} <${email}>`,
+      author,
+      email,
+    });
+  }
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 export interface GrowthFakeOptions {
@@ -238,6 +286,8 @@ export interface GrowthFakeOptions {
   limitAfter?: number;
   /** api.github.com requests must carry this token, as for a private repository; raw requests are refused. */
   token?: string;
+  /** Rows of the commit list (S30): filler commits bring the nine release-month commits up to this many. */
+  history?: number;
 }
 
 /** Reset time the fake limit reports (epoch seconds). */
@@ -250,7 +300,7 @@ export const FAKE_RESET = 1798761600;
  */
 export function growthGitHub(o: GrowthFakeOptions = {}) {
   const calls: string[] = [];
-  const commits = commitList();
+  const commits = commitList(o.history);
   const latest = GROWTH_VERSIONS.length - 1;
   const extra = Array.from({ length: o.extraReleases ?? 0 }, (_, k) => ({
     tag: `v1.0.${k + 1}`,
@@ -319,12 +369,29 @@ export function growthGitHub(o: GrowthFakeOptions = {}) {
       return json(list.reverse());
     }
     if (path === '/commits') {
+      // `sha` is the branch, or the pinned top commit of the first page (「더 보기」, SYSTEM §4-1 v3).
       const until = q.get('until');
-      const branch = q.get('sha') ?? 'main';
-      if (branch !== 'main') return json({ message: 'Not Found' }, 404);
-      const pick = commits.filter((c) => !until || c.date < until);
+      const from = q.get('sha') ?? 'main';
+      const top = from === 'main' ? 0 : commits.findIndex((c) => c.sha === from);
+      if (top < 0) return json({ message: 'Not Found' }, 404);
+      const pick = commits.slice(top).filter((c) => !until || c.date < until);
       const n = Number(q.get('per_page') ?? 30);
-      return json(pick.slice(0, n).map((c) => ({ sha: c.sha, commit: { committer: { date: c.date } } })));
+      const page = Number(q.get('page') ?? 1);
+      const rows = pick.slice((page - 1) * n, page * n).map((c) => ({
+        sha: c.sha,
+        commit: {
+          message: c.message,
+          author: { name: c.author, email: c.email, date: c.date },
+          committer: { name: c.author, email: c.email, date: c.date },
+        },
+        author: { login: c.author.toLowerCase().replace(/ /g, '-') },
+      }));
+      // GitHub sends Link only when the list has more than one page; the last page has no rel="next".
+      const pages = Math.ceil(pick.length / n);
+      const at = (k: number) => `<${GROWTH_API}/commits?sha=${encodeURIComponent(from)}&per_page=${n}&page=${k}>`;
+      const links = [page < pages && `${at(page + 1)}; rel="next"`, page < pages && `${at(pages)}; rel="last"`, page > 1 && `${at(1)}; rel="first"`, page > 1 && `${at(page - 1)}; rel="prev"`];
+      const link = links.filter(Boolean).join(', ');
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json', ...(pages > 1 ? { link } : {}) } });
     }
     if (path.startsWith('/git/trees/')) {
       const v = versionOfRef(decodeURIComponent(path.slice('/git/trees/'.length)));

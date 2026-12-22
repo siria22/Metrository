@@ -18,8 +18,6 @@ export const signed = (n: number): string => {
 
 /** What stopped a growth series: the GitHub limit or the network (SYSTEM §1 GrowthSeries `stoppedBy`). */
 type GrowthStopCode = 'rate-limit' | 'network';
-/** How the snapshots were picked (SYSTEM §4-7); null never reaches the screen with snapshots. */
-type GrowthBasis = 'releases' | 'tags' | 'monthly';
 
 /** Korean explanations of the English type names shown on the artwork. */
 const ARCHETYPE_KO: Record<string, string> = {
@@ -264,7 +262,7 @@ const ko = {
     metroSource: `비교한 지하철 자료: ${CITY_SOURCE}. 논문이 밝힌 자료 시점은 2009년이라 지금 노선망과 다를 수 있어요.`,
   },
 
-  /** SC4: the growth view and its snapshot slider (S16, ia.json SC4). `open` is the SC2.5 button. */
+  /** SC4: the growth view, its snapshot slider and the commit picker (S16, S30, ia.json SC4). `open` is the SC2.5 button. */
   growth: {
     open: '성장 보기',
     title: '성장 보기',
@@ -278,30 +276,31 @@ const ko = {
     /** The first snapshot has nothing before it: its own counts. */
     counts: (files: number, stations: number) => `파일 ${num(files)}개, 역 ${num(stations)}개`,
     map: (label: string) => `${label} 시점 노선도`,
-    basis: (mode: GrowthBasis, points: number, cap: number) =>
-      mode === 'monthly'
-        ? `릴리스 태그가 없어 달마다 마지막 커밋으로 시점을 나눴어요. 달이 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.`
-        : `릴리스 태그 ${num(points)}개로 시점을 나눴어요. 태그가 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑아요.`,
+    /** Caption under the slider (ia.json SC4.6). */
+    auto: '시점마다 자동 압축으로 역 수를 정해요.',
     skipped: (labels: string[]) => `분석할 소스 파일이 없는 시점 ${num(labels.length)}개(${labels.join(', ')})는 건너뛰었어요.`,
-    starting: '시점 노선도를 만드는 중',
     building: (done: number, total: number) => `시점 노선도를 만드는 중 (${num(done)}/${num(total)})`,
-    /** A stopped series keeps what it made; `clock` is when the limit resets (HH:MM), null when GitHub did not say. */
-    stopped: (code: GrowthStopCode, made: number, rest: number, clock: string | null) => {
-      if (made === 0)
-        return code === 'network'
-          ? 'GitHub에서 파일을 받지 못해 시점 노선도를 만들지 못했어요. 네트워크 연결을 확인하고 다시 시도해 주세요.'
-          : `GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했어요. ${clock ?? '한 시간쯤'} 뒤에 다시 시도해 주세요.`;
-      return code === 'network'
-        ? `GitHub에서 파일을 받지 못해 시점 ${num(made)}개까지만 만들었어요. 네트워크 연결을 확인하고 다시 시도하면 남은 ${num(rest)}개를 이어서 만들어요.`
-        : `GitHub 호출 한도에 걸려 시점 ${num(made)}개까지만 만들었어요. ${clock ?? '한 시간쯤'} 뒤에 다시 시도하면 남은 ${num(rest)}개를 이어서 만들어요.`;
+    /** What a limit or network stop left (ia.json SC4 오류 「그린 수」): picked commits and snapshots made. */
+    stopped: (code: GrowthStopCode, picked: number, made: number) => {
+      const cause = code === 'network' ? 'GitHub에서 파일을 받지 못해' : '호출 한도에 막혀';
+      return made === 0 ? `${cause} 시점 노선도를 만들지 못했어요.` : `${cause} 고른 커밋 ${num(picked)}개 가운데 ${num(made)}개까지만 만들었어요.`;
     },
     retry: '다시 시도',
-    emptyTitle: '시점을 나눌 수 없는 저장소',
-    /** No tags and every commit in one month (ia.json SC4 빈 상태). */
-    emptyMonthly: '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐이에요. 노선도로 돌아가면 지금 구조를 볼 수 있어요.',
-    /** At most one snapshot had source files to draw. */
+    /** The card before any series (ia.json SC4 빈 상태). */
+    emptyPick: '커밋 목록에서 시점으로 삼을 커밋을 2개 이상 골라 주세요.',
+    /** A finished series with nothing to draw at any picked commit. */
     emptyDrawable: (drawable: number) =>
       `이 저장소는 그릴 소스 파일이 있는 시점이 ${drawable === 0 ? '없어요' : '하나뿐이에요'}. 노선도로 돌아가면 지금 구조를 볼 수 있어요.`,
+    /** The commit picker panel (ia.json SC4.7 to SC4.12, Figma 189:589). */
+    pickerTitle: '커밋 고르기',
+    pickerHelp: '성장 시점으로 삼을 커밋을 2개부터 12개까지 골라요.',
+    picked: (n: number) => `고른 커밋 ${num(n)}개`,
+    /** Second line of a commit row: author name and commit date, never an e-mail address (PRD R24). */
+    commitMeta: (author: string, day: string) => (author ? `${author}, ${day}` : day),
+    listLoading: '커밋 목록을 받는 중',
+    more: '더 보기',
+    build: '시점 노선도 만들기',
+    buildBusy: '만드는 중',
   },
 
   /** SC5: the download dialog. */
@@ -476,27 +475,25 @@ const en: ScreenCopy = {
     change: (files, stations) => `Files ${signed(files)}, stations ${signed(stations)}`,
     counts: (files, stations) => `${plural(files, 'file')}, ${plural(stations, 'station')}`,
     map: (label) => `Map at ${label}`,
-    basis: (mode, points, cap) =>
-      mode === 'monthly'
-        ? `The repository has no release tags, so snapshots follow the last commit of each month. With more than ${num(cap)} months, the first and last are kept and the rest are picked evenly.`
-        : `Snapshots follow ${plural(points, 'release tag')}. With more than ${num(cap)} tags, the first and last are kept and the rest are picked evenly.`,
+    auto: 'Automatic compression sets the station count of each snapshot.',
     skipped: (labels) => `Left out ${plural(labels.length, 'snapshot')} with no source files to analyze: ${labels.join(', ')}.`,
-    starting: 'Building snapshot maps',
     building: (done, total) => `Building snapshot maps (${num(done)}/${num(total)})`,
-    stopped: (code, made, rest, clock) => {
-      if (made === 0)
-        return code === 'network'
-          ? 'Could not fetch files from GitHub, so no snapshot map was built. Check your network connection and try again.'
-          : `The GitHub API rate limit stopped the snapshot maps before any was built. Try again ${clock ? `after ${clock}` : 'in about an hour'}.`;
-      return code === 'network'
-        ? `Could not fetch files from GitHub, so the build stopped after ${plural(made, 'snapshot')}. Check your network connection and try again to build the remaining ${num(rest)}.`
-        : `The GitHub API rate limit stopped the build after ${plural(made, 'snapshot')}. Try again ${clock ? `after ${clock}` : 'in about an hour'} to build the remaining ${num(rest)}.`;
+    stopped: (code, picked, made) => {
+      const cause = code === 'network' ? 'Could not fetch files from GitHub' : 'The API rate limit was reached';
+      return made === 0 ? `${cause}, so no snapshot map was built.` : `${cause}, so only ${num(made)} of the ${plural(picked, 'picked commit')} were built.`;
     },
     retry: 'Try again',
-    emptyTitle: 'No snapshots to compare',
-    emptyMonthly: 'This repository has no release tags and all its commits fall within one month, so it has only one snapshot. Go back to the map to see its current structure.',
+    emptyPick: 'Pick at least 2 commits from the commit list to use as snapshots.',
     emptyDrawable: (drawable) =>
       `${drawable === 0 ? 'No snapshot' : 'Only one snapshot'} of this repository has source files to draw. Go back to the map to see its current structure.`,
+    pickerTitle: 'Pick commits',
+    pickerHelp: 'Pick 2 to 12 commits to use as growth snapshots.',
+    picked: (n) => `${plural(n, 'commit')} picked`,
+    commitMeta: (author, day) => (author ? `${author}, ${day}` : day),
+    listLoading: 'Fetching the commit list',
+    more: 'Show more',
+    build: 'Build snapshot maps',
+    buildBusy: 'Building',
   },
 
   dialog: {

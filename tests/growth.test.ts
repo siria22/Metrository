@@ -1,7 +1,7 @@
-// M6 growth against the growth fixture's fake GitHub (SYSTEM §2 M6, §4-7, PRD AC5-1). No real GitHub.
+// M6 growth against the growth fixture's fake GitHub (SYSTEM §2 M6, §4-7 v3, PRD AC5-1, R23, R25). No real GitHub.
 import { describe, expect, it } from 'vitest';
-import { buildGrowthSeries, compareVersions, monthsBetween, pickSnapshots, samplePoints, SNAPSHOT_CAP, tagPoints } from '../src/growth';
-import { withConfig } from '../src/ir/config';
+import { buildGrowthSeries, snapshotLabel, snapshotPoints, SNAPSHOT_CAP, SNAPSHOT_MIN, type PickedCommit } from '../src/growth';
+import { withConfig, type MetroConfig } from '../src/ir/config';
 import type { CleanGraph, ClusteredGraph, ModuleGraph, ScoredGraph } from '../src/ir/types';
 import { buildRawGraph } from '../src/lang/build';
 import { drawMap } from '../src/pipeline/draw';
@@ -9,8 +9,10 @@ import { createEngine } from '../src/pipeline/engine';
 import { selectStations } from '../src/pipeline/select';
 import { followCities } from '../src/pipeline/warm';
 import { fetchSnapshotSources, fetchSources, seedBlobCache, type BlobCache } from '../src/source/github';
+import { growthConfig } from '../src/ui/actions';
 import {
   blobSha,
+  commitList,
   distinctBlobs,
   FAKE_RESET,
   GROWTH_API,
@@ -19,7 +21,9 @@ import {
   GROWTH_VERSIONS,
   growthGitHub,
   sourcePaths,
+  type FakeCommit,
 } from './fixtures/growth';
+import { versionGraph } from './growth-measure';
 
 const REF = { owner: 'growth-owner', repo: 'growth-fixture' };
 /** Obviously fake; never a real credential. */
@@ -28,65 +32,34 @@ const config = withConfig({});
 const raws = (calls: string[]) => calls.filter((u) => u.startsWith(GROWTH_RAW));
 const apis = (calls: string[]) => calls.filter((u) => u.startsWith(GROWTH_API));
 
-describe('snapshot points (SYSTEM §4-7, OPEN YT-1)', () => {
-  it('orders tag names as versions, pre-releases before their release, names without a version last', () => {
-    const names = ['nightly', 'v1.10.0', 'v1.2.0', 'v1.2.0-beta.10', 'v1.2.0-beta.2', 'v0.9', 'create-app@2.0.0', 'v2.0.0-rc.1'];
-    expect([...names].sort(compareVersions)).toEqual(['v0.9', 'v1.2.0-beta.2', 'v1.2.0-beta.10', 'v1.2.0', 'v1.10.0', 'v2.0.0-rc.1', 'create-app@2.0.0', 'nightly']);
+/** A commit list row as the screen hands it to M6: the first line of the message. */
+const picked = (c: FakeCommit): PickedCommit => ({ sha: c.sha, date: c.date, message: c.message.split('\n')[0] });
+const COMMITS = commitList();
+/** The five release commits, oldest first. */
+const RELEASES = GROWTH_VERSIONS.map((v) => picked(COMMITS.find((c) => c.sha === v.commit)!));
+const labelOf = (i: number) => `${GROWTH_VERSIONS[i].date.slice(0, 10)} ${GROWTH_VERSIONS[i].commit.slice(0, 7)}`;
+const stationsOf = (s: { layout: { network: { stations: unknown[] } } }) => s.layout.network.stations.length;
+
+describe('picked commits (SYSTEM §1 PickedCommits, OPEN YT-22)', () => {
+  it('orders by commit date, names each by date and short sha, keeps the message', () => {
+    const points = snapshotPoints([RELEASES[3], RELEASES[0], RELEASES[4], RELEASES[1]]);
+    expect(points.map((p) => p.label)).toEqual([0, 1, 3, 4].map(labelOf));
+    expect(points.map((p) => p.commit)).toEqual([0, 1, 3, 4].map((i) => GROWTH_VERSIONS[i].commit));
+    expect(points.map((p) => p.message)).toEqual(['Release v0.1.0', 'Release v0.2.0', 'Release v0.4.0', 'Release v1.0.0']);
+    expect(snapshotLabel('2024-03-02T10:00:00Z', 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678')).toBe('2024-03-02 a1b2c3d');
   });
 
-  it('thins to the cap evenly with the first and last kept', () => {
-    const items = Array.from({ length: 15 }, (_, i) => i);
-    const picked = samplePoints(items, 12);
-    expect(picked).toHaveLength(12);
-    expect(picked[0]).toBe(0);
-    expect(picked[11]).toBe(14);
-    for (let i = 1; i < picked.length; i++) expect(picked[i]).toBeGreaterThan(picked[i - 1]);
-    expect(samplePoints(items.slice(0, 5), 12)).toEqual([0, 1, 2, 3, 4]);
-    expect(SNAPSHOT_CAP).toBe(12);
-  });
-
-  it('takes releases by date with the commit from the tag list, else tags by version, else nothing', () => {
-    const tags = [
-      { name: 'v2.0.0', commit: 'c2' },
-      { name: 'v1.0.0', commit: 'c1' },
-      { name: 'v1.5.0', commit: 'c15' },
-    ];
-    const releases = [
-      { tag: 'v2.0.0', date: '2026-03-01T00:00:00Z', draft: false },
-      { tag: 'v1.5.0', date: '2026-01-01T00:00:00Z', draft: false },
-      { tag: 'v3.0.0', date: '2026-04-01T00:00:00Z', draft: true },
-      { tag: 'v9.0.0', date: '2026-05-01T00:00:00Z', draft: false },
-    ];
-    expect(tagPoints(releases, tags)).toEqual({
-      mode: 'releases',
-      points: [
-        { label: 'v1.5.0', commit: 'c15', date: '2026-01-01T00:00:00Z' },
-        { label: 'v2.0.0', commit: 'c2', date: '2026-03-01T00:00:00Z' },
-      ],
-    });
-    expect(tagPoints([], tags)).toEqual({
-      mode: 'tags',
-      points: [
-        { label: 'v1.0.0', commit: 'c1' },
-        { label: 'v1.5.0', commit: 'c15' },
-        { label: 'v2.0.0', commit: 'c2' },
-      ],
-    });
-    expect(tagPoints(releases, [])).toBeNull();
-  });
-
-  it('lists calendar months', () => {
-    expect(monthsBetween('2025-11-20T00:00:00Z', '2026-02-01T00:00:00Z')).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
-  });
-
-  it('picks monthly snapshots from the last commit of each month when there is no tag', async () => {
-    const gh = growthGitHub({ releases: false, tags: false });
-    const picked = await pickSnapshots(REF, { fetch: gh.fetch });
-    expect(picked.mode).toBe('monthly');
-    expect(picked.points.map((p) => p.label)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05']);
-    expect(picked.points.map((p) => p.commit)).toEqual(GROWTH_VERSIONS.map((v) => v.commit));
-    // releases, tags, repository, newest commit, then one commit per earlier month.
-    expect(apis(gh.calls)).toHaveLength(4 + 4);
+  it('takes 2 to 12 commits; a commit picked twice counts once; the same date keeps the order given', () => {
+    expect([SNAPSHOT_MIN, SNAPSHOT_CAP]).toEqual([2, 12]);
+    const many = commitList(30).map(picked);
+    expect(() => snapshotPoints([RELEASES[0]])).toThrow(RangeError);
+    expect(() => snapshotPoints([RELEASES[0], RELEASES[0]])).toThrow(RangeError);
+    expect(() => snapshotPoints(many.slice(0, 13))).toThrow(RangeError);
+    expect(snapshotPoints(many.slice(0, 12))).toHaveLength(12);
+    expect(snapshotPoints([RELEASES[1], RELEASES[0], RELEASES[1]]).map((p) => p.commit)).toEqual([RELEASES[0].sha, RELEASES[1].sha]);
+    const twin = { ...RELEASES[2], sha: 'b'.repeat(40), message: 'Same minute' };
+    expect(snapshotPoints([twin, RELEASES[2]]).map((p) => p.message)).toEqual(['Same minute', 'Release v0.3.0']);
+    expect(snapshotPoints([RELEASES[2], twin]).map((p) => p.message)).toEqual(['Release v0.3.0', 'Same minute']);
   });
 });
 
@@ -145,91 +118,106 @@ describe('snapshot collection with the blob cache (SYSTEM §1 BlobCache, RISKS K
 
   it('with a token, a body that hits the limit stops the series with the reset time (RISKS K6)', async () => {
     const gh = growthGitHub({ token: TOKEN, limitAfter: 6 });
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, token: TOKEN, config });
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, token: TOKEN, config, picked: RELEASES });
     expect(gh.calls[6]).toContain('/git/blobs/'); // the seventh API call, the first one over the limit
     expect(series.stoppedBy).toEqual({ code: 'rate-limit', resetAt: FAKE_RESET * 1000 });
   });
 });
 
-describe('growth series (PRD AC5-1, SYSTEM §4-7)', () => {
-  it('one snapshot per release, oldest first, each drawn from that release’s files', async () => {
+describe('growth series of the picked commits (PRD AC5-1, SYSTEM §4-7 v3)', () => {
+  it('one snapshot per picked commit, oldest first, each drawn from that commit; only trees are asked', async () => {
     const gh = growthGitHub();
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config });
-    expect(series.mode).toBe('releases');
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config, picked: [RELEASES[4], RELEASES[0], RELEASES[2]] });
     expect(series.stoppedBy).toBeUndefined();
-    expect(series.skipped).toEqual([]);
-    expect(series.available).toBe(GROWTH_VERSIONS.length);
-    expect(series.snapshots.map((s) => s.label)).toEqual(GROWTH_VERSIONS.map((v) => v.tag));
-    expect(series.snapshots.map((s) => s.date)).toEqual(GROWTH_VERSIONS.map((v) => v.published));
-    series.snapshots.forEach((s, i) => {
-      expect(s.commit).toBe(GROWTH_VERSIONS[i].commit);
-      expect(s.graph.files.map((f) => f.id)).toEqual(sourcePaths(GROWTH_VERSIONS[i]));
-      expect(Object.keys(s.layout.positions).length).toBeGreaterThan(0);
+    expect([series.picked, series.skipped]).toEqual([3, []]);
+    expect(series.snapshots.map((s) => s.label)).toEqual([0, 2, 4].map(labelOf));
+    expect(series.snapshots.map((s) => s.message)).toEqual(['Release v0.1.0', 'Release v0.3.0', 'Release v1.0.0']);
+    series.snapshots.forEach((s, k) => {
+      const v = GROWTH_VERSIONS[[0, 2, 4][k]];
+      expect(s.commit).toBe(v.commit);
+      expect(s.date).toBe(v.date);
+      expect(s.graph.files.map((f) => f.id)).toEqual(sourcePaths(v));
+      expect(stationsOf(s)).toBeGreaterThan(0);
       expect(s.svg.startsWith('<svg')).toBe(true);
     });
-    // releases + tags + one tree per snapshot.
-    expect(apis(gh.calls)).toHaveLength(2 + GROWTH_VERSIONS.length);
+    // One tree per snapshot and nothing else: no tags, releases or commit lists (SYSTEM §4-7 v3).
+    expect(apis(gh.calls)).toHaveLength(3);
+    expect(apis(gh.calls).every((u) => u.includes('/git/trees/'))).toBe(true);
   });
 
-  it('the latest snapshot draws exactly like the main map of that release, compressed or not', async () => {
+  it('each snapshot is compressed on its own by the drawMap rule: above the threshold cut, below kept', async () => {
+    const engine = createEngine();
+    const graphs = GROWTH_VERSIONS.map(versionGraph);
+    const ncs = graphs.map((g) => drawMap(engine, g, withConfig({ compression: { auto: false } })).compression.ncsBefore);
+    // A threshold between the simplest and the most tangled release: some snapshots compress and some do not.
+    const threshold = (Math.min(...ncs) + Math.max(...ncs)) / 2;
+    const cfg: MetroConfig = withConfig({ compression: { auto: true, threshold } });
+    const alone = graphs.map((g) => drawMap(engine, g, cfg));
+    expect(new Set(alone.map((d) => d.compression.applied))).toEqual(new Set([true, false]));
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config: cfg, picked: RELEASES });
+    expect(series.snapshots.map(stationsOf)).toEqual(alone.map((d) => d.result.network.stations.length));
+    // Off, every snapshot keeps the asked values: the compressed ones would have more stations.
+    const plain = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config: withConfig({ compression: { auto: true, threshold: 1000 } }), picked: RELEASES });
+    alone.forEach((d, i) => {
+      if (d.compression.applied) expect(stationsOf(series.snapshots[i])).toBeLessThan(stationsOf(plain.snapshots[i]));
+    });
+  });
+
+  it('the snapshot of the main map’s commit draws exactly like the main map, compressed and with tree checks', async () => {
     const latest = GROWTH_VERSIONS[GROWTH_VERSIONS.length - 1];
     const gh = growthGitHub();
     const main = await fetchSources(GROWTH_REPO, { fetch: gh.fetch });
     expect(main.input.sources.map((s) => s.path)).toEqual(sourcePaths(latest));
     const raw = buildRawGraph(main.input);
-    // Forced compression and a tree check, so the drawn config differs from the asked one.
     const asked = withConfig({ compression: { auto: true, threshold: 0 } });
     const drawn = drawMap(createEngine(), raw, asked, { include: [], exclude: ['src/devtools'] });
     expect(drawn.compression.applied).toBe(true);
     expect(drawn.config.selection.excluded.length).toBeGreaterThan(0);
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: drawn.config, main });
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: growthConfig(drawn), main, picked: [RELEASES[1], RELEASES[4]] });
     expect(series.snapshots[series.snapshots.length - 1].svg).toBe(drawn.result.svg);
-    // The older snapshots had no devtools folder; they draw without the exclusion instead of failing.
-    expect(series.snapshots).toHaveLength(GROWTH_VERSIONS.length);
-  });
-
-  it('more releases than the cap: the slider holds the cap, first and last release in', async () => {
-    const gh = growthGitHub({ extraReleases: 10 });
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config });
-    expect(series.available).toBe(15);
-    expect(series.snapshots).toHaveLength(SNAPSHOT_CAP);
-    expect(series.snapshots[0].label).toBe('v0.1.0');
-    expect(series.snapshots[SNAPSHOT_CAP - 1].label).toBe('v1.0.10');
-    expect(new Set(series.snapshots.map((s) => s.label)).size).toBe(SNAPSHOT_CAP);
-  });
-
-  it('without releases orders tags as versions; without tags falls back to months', async () => {
-    const byTags = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ releases: false }).fetch, config });
-    expect(byTags.mode).toBe('tags');
-    expect(byTags.snapshots.map((s) => s.label)).toEqual(GROWTH_VERSIONS.map((v) => v.tag));
-    const monthly = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ releases: false, tags: false }).fetch, config });
-    expect(monthly.mode).toBe('monthly');
-    expect(monthly.snapshots.map((s) => s.graph.files.length)).toEqual(GROWTH_VERSIONS.map((v) => sourcePaths(v).length));
+    // The older snapshot had no devtools folder; it draws without the exclusion instead of failing.
+    expect(series.snapshots).toHaveLength(2);
   });
 
   it('a rate limit keeps the snapshots made so far (the newest) and says when to retry', async () => {
-    // releases, tags, then trees of v1.0.0 and v0.4.0; the next API call is refused.
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ limitAfter: 4 }).fetch, config });
-    expect(series.snapshots.map((s) => s.label)).toEqual(['v0.4.0', 'v1.0.0']);
+    // Trees of v1.0.0 and v0.4.0; the third API call is refused.
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ limitAfter: 2 }).fetch, config, picked: RELEASES });
+    expect(series.snapshots.map((s) => s.label)).toEqual([3, 4].map(labelOf));
     expect(series.stoppedBy).toEqual({ code: 'rate-limit', resetAt: FAKE_RESET * 1000 });
+    expect(series.picked).toBe(5);
 
-    const none = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ limitAfter: 0 }).fetch, config });
-    expect(none).toEqual({ mode: null, snapshots: [], available: 0, skipped: [], stoppedBy: { code: 'rate-limit', resetAt: FAKE_RESET * 1000 } });
+    const none = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ limitAfter: 0 }).fetch, config, picked: RELEASES });
+    expect(none).toEqual({ snapshots: [], picked: 5, skipped: [], stoppedBy: { code: 'rate-limit', resetAt: FAKE_RESET * 1000 } });
   });
 
-  it('a snapshot with nothing to draw is skipped and the series goes on', async () => {
+  it('a retry with the same cache downloads only bodies it has not seen (SYSTEM §4-7 v3)', async () => {
+    const cache: BlobCache = new Map();
+    const first = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub({ limitAfter: 2 }).fetch, config, picked: RELEASES, cache });
+    expect(first.snapshots).toHaveLength(2);
+    const gh = growthGitHub();
+    const again = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config, picked: RELEASES, cache });
+    expect([again.snapshots.length, again.stoppedBy]).toEqual([5, undefined]);
+    const seen = distinctBlobs(GROWTH_VERSIONS.slice(3));
+    const unseen = [...distinctBlobs(GROWTH_VERSIONS.slice(0, 3))].filter((b) => !seen.has(b));
+    expect(raws(gh.calls)).toHaveLength(unseen.length);
+    expect(unseen.length).toBeLessThan(distinctBlobs(GROWTH_VERSIONS).size);
+  });
+
+  it('a snapshot with nothing to draw is skipped, counted in the progress, and the series goes on', async () => {
     // A size cap of one byte leaves no source file to download at any commit.
     const gh = growthGitHub();
     await expect(fetchSnapshotSources(REF, GROWTH_VERSIONS[0].commit, new Map(), { fetch: gh.fetch, maxFileBytes: 1 })).rejects.toMatchObject({ code: 'no-source' });
-    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config, maxFileBytes: 1 });
+    const progress: number[][] = [];
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config, maxFileBytes: 1, picked: RELEASES, onSnapshot: (d, t) => progress.push([d, t]) });
     expect(series.stoppedBy).toBeUndefined();
     expect(series.snapshots).toEqual([]);
-    expect(series.skipped).toEqual(GROWTH_VERSIONS.map((v) => v.tag));
+    expect(series.skipped).toEqual([0, 1, 2, 3, 4].map(labelOf));
+    expect(progress).toEqual([1, 2, 3, 4, 5].map((d) => [d, 5]));
   });
 
-  it('the same history gives the same series', async () => {
-    const a = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config });
-    const b = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config });
+  it('the same picks give the same series', async () => {
+    const a = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config, picked: RELEASES });
+    const b = await buildGrowthSeries(GROWTH_REPO, { fetch: growthGitHub().fetch, config, picked: [...RELEASES].reverse() });
     expect(b.snapshots.map((s) => s.svg)).toEqual(a.snapshots.map((s) => s.svg));
   });
 });
