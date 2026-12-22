@@ -1,7 +1,7 @@
 // 화면 문구와 이미지 문구는 모두 이 파일에 둔다. 화면 코드와 렌더러는 이 파일의 키만 부른다.
 // screenCopy: 화면 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다(PRD R27, AC7-3).
 // imageCopy: 이미지 안 문구, 화면 언어와 상관없이 영어다(PRD R24).
-// copy: v1 모양 그대로 둔 한국어 묶음. S5가 screenCopy[locale]로 옮길 때까지 main.ts가 읽는다. 렌더러는 imageCopy만 읽는다(S3).
+// localeNames: 화면 언어 칸의 두 이름. 어느 화면 언어에서나 제 언어로 쓰므로 screenCopy 밖에 둔다(OPEN FB15).
 
 import type { PresetId } from './presets';
 
@@ -16,7 +16,7 @@ const ARCHETYPE_KO: Record<string, string> = {
   'Linear Town': '한 줄로 길게 이어진 구조',
   'Loop Network': '되돌아오는 순환 경로가 많은 구조',
   'Grid City': '연결이 고르게 퍼진 구조',
-  'Modular Metropolis': '응집된 군집 여러 개로 나뉜 구조',
+  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조',
   'Branching City': '위에서 아래로 갈라지는 계층 구조',
 };
 const URBAN_KO: Record<string, string> = {
@@ -58,19 +58,35 @@ const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Sta
 
 const ko = {
   brand: 'Metrository',
-  slogan: 'Every repository has its own world.',
-  intro: '공개 GitHub 저장소의 파일 의존 관계를 지하철 노선도로 그립니다.',
+  headline: '저장소마다 고유한 노선도',
+  intro: 'GitHub 저장소의 파일 의존 관계를 지하철 노선도로 그립니다. 노선도는 README에 올릴 SVG와 PNG로 내려받습니다.',
+  close: '닫기',
+
+  top: {
+    token: '토큰',
+    locale: '화면 언어',
+  },
 
   form: {
     repoLabel: 'GitHub 저장소',
-    repoHelp: 'owner/repo 형식이나 저장소 주소를 넣습니다. JavaScript와 TypeScript 파일을 분석합니다.',
+    repoHelp: 'owner/repo 형식이나 저장소 주소를 넣습니다. TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일을 분석합니다.',
     repoPlaceholder: 'vitejs/vite',
     generate: '노선도 만들기',
-    sample: '예시 저장소로 그려 보기',
+    generating: '노선도 만드는 중',
+    tokenLabel: '비공개 저장소 토큰',
+    tokenPlaceholder: 'github_pat_로 시작하는 토큰',
+    tokenHelp: '공개 저장소는 비워 둡니다. Contents 읽기 권한만 준 fine-grained 토큰을 넣습니다. 토큰은 이 탭에만 있고 새로 고치면 사라집니다.',
+  },
+
+  /** The four steps listed on the first screen while a map is being built. */
+  steps: {
+    repo: '저장소 정보',
+    tree: '파일 목록',
+    files: '소스 파일',
+    draw: '노선도 그리기',
   },
 
   status: {
-    idle: '저장소 주소를 넣고 노선도 만들기를 누르세요.',
     repo: '저장소 정보를 받는 중',
     tree: '파일 목록을 받는 중',
     files: (done: number, total: number) => `소스 파일을 받는 중 (${num(done)}/${num(total)})`,
@@ -112,59 +128,88 @@ const ko = {
     names: presetNamesKo,
   },
 
+  /** SC2: the map card and the notices above it. */
+  map: {
+    label: (repo: string) => `${repo} 노선도`,
+    result: (files: number, stations: number, lines: number) => `파일 ${num(files)}개를 분석해 역 ${num(stations)}개, 노선 ${num(lines)}개로 그렸습니다.`,
+    previous: '이전 노선도입니다. 새 노선도가 나오면 바뀝니다.',
+    notFound: (repo: string) => `저장소 ${repo}를 찾지 못했습니다. 주소를 확인하거나, 비공개 저장소면 토큰을 넣어 주세요.`,
+    keptPrevious: '아래는 이전 노선도입니다.',
+    download: '내려받기',
+  },
+
+  /** SC2: the Identity card. Type, city and scale names stay in English with a Korean gloss (COPY §6). */
+  identity: {
+    title: 'Identity 카드',
+    type: '유형',
+    urban: '도시 구성',
+    scale: '규모',
+    complexity: '복잡도',
+    unclassified: '미분류',
+    nearest: (name: string, similarity: number) => `가장 가까운 유형 ${name}, 유사도 ${Math.round(similarity)}%`,
+    weak: (second: string) => `약한 일치입니다. 다음으로 가까운 유형은 ${second}입니다.`,
+    typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조` : (ARCHETYPE_KO[primary] ?? '')),
+    urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
+    scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
+    complexityValue: (score: number) => `${Math.round(score)}/100`,
+    /** Ends of the complexity bar in its picture. */
+    low: '0',
+    high: '100',
+  },
+
+  /** SC5: the download dialog. */
+  dialog: {
+    title: '내려받기',
+    preview: '미리보기',
+    poster: '포스터로 꾸미기',
+    posterHelp: '저장소 이름, 마지막 커밋 날짜, Identity 카드, 공유 링크 QR을 노선도와 한 장에 넣습니다.',
+    posterSize: '세로 포스터, PNG 2400×3600',
+    englishNote: '이미지 안 문구는 화면 언어와 상관없이 영어로 들어갑니다.',
+    shareLabel: '공유 링크',
+    shareHelp: '링크를 연 사람의 브라우저에서 노선도를 다시 만듭니다.',
+  },
+
   export: {
     svg: 'SVG 내려받기',
     png: 'PNG 내려받기',
+    pngBusy: 'PNG 만드는 중',
+    pngFailed: (width: number, height: number) =>
+      `PNG를 만들지 못했습니다. 브라우저가 ${width}×${height} 크기의 이미지를 처리하지 못했습니다. SVG로 내려받거나 다시 시도해 주세요.`,
   },
-
-  report: {
-    title: '축약 결과',
-    files: '분석한 파일',
-    stations: '표시한 역',
-    modules: '물리 모듈',
-    lines: '노선',
-    edges: '원본 의존 관계',
-    direct: '보존한 직접 관계',
-    indirect: '축약한 간접 관계',
-    pairs: '노선 사이 관계 보존',
-    pairsValue: (kept: number, total: number) => `${num(kept)}/${num(total)}`,
-    isolated: '생략한 작은 그룹 파일',
-    archetype: '도시 유형',
-    archetypeValue: (combined: string, primary: string | null, secondary: string | null, nearest: string) => {
-      if (!primary) return `미분류, 가장 가까운 유형은 ${nearest}`;
-      if (!secondary) return `${primary}, ${ARCHETYPE_KO[primary] ?? ''}`;
-      return `${combined}, ${primary}에 ${secondary} 성격이 섞인 구조`;
-    },
-    urban: '도시 구성',
-    urbanValue: (urban: string) => `${urban}, ${URBAN_KO[urban] ?? ''}`,
-    scale: '규모',
-    scaleValue: (scale: string) => `${scale}, ${SCALE_KO[scale] ?? ''}`,
-    ncs: '노선망 복잡도',
-    ncsValue: (score: number) => `${Math.round(score)}/100`,
-    cycles: '순환 의존 묶음',
-    cyclesValue: (count: number, largest: number) => (count === 0 ? '없음' : `${num(count)}개, 가장 큰 묶음은 파일 ${num(largest)}개`),
-  },
-
-  emptyPreview: '아직 그린 노선도가 없습니다. 저장소 주소를 넣거나 예시 저장소로 그려 보세요.',
 };
 
 export type ScreenCopy = typeof ko;
 
 const en: ScreenCopy = {
   brand: 'Metrository',
-  slogan: 'Every repository has its own world.',
-  intro: 'Draws the file dependencies of a public GitHub repository as a subway map.',
+  headline: 'A metro map for every repository',
+  intro: 'Draws the file dependencies of a GitHub repository as a subway map. You can download the map as SVG and PNG for your README.',
+  close: 'Close',
+
+  top: {
+    token: 'Token',
+    locale: 'Screen language',
+  },
 
   form: {
     repoLabel: 'GitHub repository',
-    repoHelp: 'Enter owner/repo or a repository address. JavaScript and TypeScript files are analyzed.',
+    repoHelp: 'Enter owner/repo or a repository address. TypeScript, JavaScript, Kotlin, Java, Python, and Rust files are analyzed.',
     repoPlaceholder: 'vitejs/vite',
     generate: 'Build map',
-    sample: 'Try a sample repository',
+    generating: 'Building map',
+    tokenLabel: 'Private repository token',
+    tokenPlaceholder: 'Token starting with github_pat_',
+    tokenHelp: 'Leave it empty for a public repository. Enter a fine-grained token with Contents read access only. The token stays in this tab and is gone when you reload.',
+  },
+
+  steps: {
+    repo: 'Repository info',
+    tree: 'File list',
+    files: 'Source files',
+    draw: 'Drawing the map',
   },
 
   status: {
-    idle: 'Enter a repository address and press Build map.',
     repo: 'Fetching repository info',
     tree: 'Fetching file list',
     files: (done, total) => `Fetching source files (${num(done)}/${num(total)})`,
@@ -175,7 +220,7 @@ const en: ScreenCopy = {
 
   errors: {
     'bad-input': 'Could not read the repository address. Enter it as owner/repo.',
-    'not-found-or-private': 'Repository not found. Check the address, or add a token if the repository is private.',
+    'not-found-or-private': 'Repository not found. Check the address, or add a token below if the repository is private.',
     'bad-token': 'The token could not open the repository. Check that the token is correct and has not expired. An organization repository opens only if the organization allows fine-grained tokens.',
     'rate-limit': 'The GitHub API rate limit was reached. Try again in about an hour.',
     empty: 'The repository is empty. Enter the address of a repository with commits.',
@@ -206,45 +251,57 @@ const en: ScreenCopy = {
     names: presetNamesEn,
   },
 
+  map: {
+    label: (repo) => `Map of ${repo}`,
+    result: (files, stations, lines) => `Analyzed ${plural(files, 'file')} and drew ${plural(stations, 'station')} on ${plural(lines, 'line')}.`,
+    previous: 'This is the previous map. It changes when the new map is ready.',
+    notFound: (repo) => `Repository ${repo} not found. Check the address, or add a token if the repository is private.`,
+    keptPrevious: 'The map below is the previous one.',
+    download: 'Download',
+  },
+
+  identity: {
+    title: 'Identity card',
+    type: 'Type',
+    urban: 'City',
+    scale: 'Scale',
+    complexity: 'Complexity',
+    unclassified: 'Unclassified',
+    nearest: (name, similarity) => `Nearest type ${name}, ${Math.round(similarity)}% similar`,
+    weak: (second) => `This is a weak match. The next nearest type is ${second}.`,
+    typeGloss: (primary, secondary) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? '')),
+    urbanGloss: (urban) => URBAN_EN[urban] ?? '',
+    scaleGloss: (scale) => SCALE_EN[scale] ?? '',
+    complexityValue: (score) => `${Math.round(score)}/100`,
+    low: '0',
+    high: '100',
+  },
+
+  dialog: {
+    title: 'Download',
+    preview: 'Preview',
+    poster: 'Make it a poster',
+    posterHelp: 'Puts the repository name, last commit date, Identity card, and share link QR on one sheet with the map.',
+    posterSize: 'Portrait poster, PNG 2400×3600',
+    englishNote: 'Text in the image is in English whatever the screen language.',
+    shareLabel: 'Share link',
+    shareHelp: 'Opening the link rebuilds the map in that person\'s browser.',
+  },
+
   export: {
     svg: 'Download SVG',
     png: 'Download PNG',
+    pngBusy: 'Making PNG',
+    pngFailed: (width, height) => `Could not make the PNG. The browser could not handle a ${width}×${height} image. Download the SVG or try again.`,
   },
-
-  report: {
-    title: 'Reduction summary',
-    files: 'Files analyzed',
-    stations: 'Stations shown',
-    modules: 'Modules',
-    lines: 'Lines',
-    edges: 'Original dependencies',
-    direct: 'Direct links kept',
-    indirect: 'Indirect links condensed',
-    pairs: 'Links between lines kept',
-    pairsValue: (kept, total) => `${num(kept)}/${num(total)}`,
-    isolated: 'Files in small groups left out',
-    archetype: 'Type',
-    archetypeValue: (combined, primary, secondary, nearest) => {
-      if (!primary) return `Unclassified, nearest type is ${nearest}`;
-      if (!secondary) return `${primary}, ${ARCHETYPE_EN[primary] ?? ''}`;
-      return `${combined}, ${primary} with traits of ${secondary}`;
-    },
-    urban: 'City',
-    urbanValue: (urban) => `${urban}, ${URBAN_EN[urban] ?? ''}`,
-    scale: 'Scale',
-    scaleValue: (scale) => `${scale}, ${SCALE_EN[scale] ?? ''}`,
-    ncs: 'Complexity',
-    ncsValue: (score) => `${Math.round(score)}/100`,
-    cycles: 'Circular dependency groups',
-    cyclesValue: (count, largest) => (count === 0 ? 'None' : `${num(count)}, the largest has ${plural(largest, 'file')}`),
-  },
-
-  emptyPreview: 'No map yet. Enter a repository address or try a sample repository.',
 };
 
 /** Screen copy by screen language. Both languages have the same keys. */
 export const screenCopy = { ko, en };
 export type Locale = keyof typeof screenCopy;
+
+/** Names on the screen-language buttons, each in its own language whatever the screen language (OPEN FB15). */
+export const localeNames: Record<Locale, string> = { ko: '한국어', en: 'English' };
 
 /** Text inside the exported image. English whatever the screen language (PRD R24). */
 export const imageCopy = {
@@ -268,8 +325,5 @@ export const imageCopy = {
   drawnWith: 'Drawn with Metrository',
   scanHint: 'Scan to open the live map.',
 };
-
-/** v1 shape: the Korean screen copy. main.ts reads it until S5 moves the screens to screenCopy[locale]. */
-export const copy = { ...ko };
 
 export { num as formatNumber };

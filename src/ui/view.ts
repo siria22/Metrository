@@ -1,0 +1,415 @@
+// Drawing functions (SYSTEM §4-9): the whole screen is drawn again from AppState on every change.
+// Layout follows the Figma frames SC1 첫 화면 73:5220 (불러오는 중 73:5404, 오류 73:5594), SC2 노선도 73:5785
+// (73:6163, 73:6539) and SC5 내려받기 73:9458 (73:9609, 73:9760) at desktop width. Text comes from screenCopy only.
+import { localeNames, screenCopy, type Locale, type ScreenCopy } from '../design/copy';
+import { pictureFor } from '../design/pictures';
+import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
+import { identityCard, type CardSlot } from './card';
+import { complexitySvg, pictureSvg } from './picture';
+
+export interface Handlers {
+  build(): void;
+  home(): void;
+  locale(locale: Locale): void;
+  repoInput(value: string): void;
+  token(value: string): void;
+  toggleToken(open?: boolean): void;
+  openDownload(): void;
+  closeDialog(): void;
+  poster(on: boolean): void;
+  downloadSvg(): void;
+  downloadPng(): void;
+}
+
+export interface ViewEnv {
+  /** Share link of the map, null for a private repository. */
+  link(view: MapView): string | null;
+  /** SVG of the dialog preview, the same string the downloads save. */
+  art(view: MapView, dialog: DialogState): string;
+}
+
+type Child = Node | string | null | false | undefined;
+type Attrs = Record<string, string | number | boolean | EventListener | null | undefined>;
+
+/** Element helper: `on*` attributes are listeners, `value` and `checked` are set as properties. */
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'value') (el as HTMLInputElement).value = String(v);
+    else if (k === 'checked') (el as HTMLInputElement).checked = Boolean(v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
+  return el;
+}
+
+function svgElement(svg: string): SVGSVGElement {
+  return new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
+}
+
+const asset = (name: string) => new URL(`./assets/${name}.svg`, import.meta.url).href;
+
+/** Layers of the main icon (Figma 아이콘/메인 25:55): file, box inset, image inset for the stroke overflow. */
+const LOGO_LAYERS: [string, string, string][] = [
+  ['logo-base', '0', '0'],
+  ['logo-blue-line', '25% 18.75% 62.5% 15.63%', '-14.06% -2.68%'],
+  ['logo-mint-line', '37.5% 18.75% 37.5% 15.63%', '-7.03% -2.68%'],
+  ['logo-yellow-line', '15.63% 62.5% 21.88% 25%', '-2.81% -14.06%'],
+  ['logo-lavender-line', '43.75% 18.75% 21.88% 43.75%', '-5.11% -4.69%'],
+  ['logo-interchange', '33.4% 58.4% 58.4% 33.4%', '-10.71%'],
+  ['logo-interchange', '58.4% 33.4% 33.4% 58.4%', '-10.71%'],
+  ['logo-blue-termini', '23.54% 17.29% 73.54% 14.16%', '-10% -0.43%'],
+  ['logo-mint-termini', '57.91% 17.29% 36.04% 14.16%', '-4.84% -0.43%'],
+  ['logo-yellow-termini', '14.16% 61.04% 20.41% 23.54%', '-0.45% -1.9%'],
+  ['logo-lavender-termini', '42.29% 17.29% 20.41% 42.29%', '-0.79% -0.72%'],
+];
+const LOGO_URLS = LOGO_LAYERS.map(([file]) => asset(file));
+const ERROR_ICON = asset('error');
+
+function logo(): HTMLElement {
+  return h(
+    'span',
+    { class: 'logo', 'aria-hidden': 'true' },
+    ...LOGO_LAYERS.map(([, box, img], i) =>
+      h('span', { class: 'logo-layer', style: `inset: ${box}` }, h('span', { class: 'logo-layer', style: `inset: ${img}` }, h('img', { src: LOGO_URLS[i], alt: '' }))),
+    ),
+  );
+}
+
+function errorAlert(text: string): HTMLElement {
+  return h('div', { class: 'alert alert-error', role: 'alert' }, h('img', { class: 'alert-icon', src: ERROR_ICON, alt: '' }), h('p', {}, text));
+}
+
+function field(id: string, label: string, input: HTMLInputElement, help: string): HTMLElement {
+  input.id = id;
+  input.setAttribute('aria-describedby', `${id}-help`);
+  return h('div', { class: 'field' }, h('label', { for: id }, label), input, h('p', { class: 'help', id: `${id}-help` }, help));
+}
+
+function bar(p: Progress): HTMLElement {
+  return h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: `width: ${Math.round(progressShare(p) * 1000) / 10}%` }));
+}
+
+/** The one-line step text of SC2 and of the first screen's current step. */
+function stepText(c: ScreenCopy, p: Progress): string {
+  if (p.step === 1) return c.status.repo;
+  if (p.step === 2) return c.status.tree;
+  if (p.step === 3) return c.status.files(p.done, p.total);
+  return c.status.drawing;
+}
+
+/** The token field (SC1.6); typed text goes to AppState only, Enter builds. */
+function tokenField(s: AppState, c: ScreenCopy, on: Handlers, id: string): HTMLElement {
+  const input = h('input', {
+    type: 'password',
+    class: 'input',
+    value: s.token,
+    placeholder: c.form.tokenPlaceholder,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'data-key': id,
+    oninput: (e: Event) => on.token((e.target as HTMLInputElement).value),
+    onkeydown: (e: Event) => {
+      if ((e as KeyboardEvent).key === 'Enter') on.build();
+    },
+  });
+  return field(id, c.form.tokenLabel, input, c.form.tokenHelp);
+}
+
+function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const lang = h(
+    'div',
+    { class: 'segment', role: 'group', 'aria-label': c.top.locale },
+    ...(Object.keys(localeNames) as Locale[]).map((l) =>
+      h('button', { type: 'button', lang: l, 'aria-pressed': String(s.locale === l), 'data-key': `locale-${l}`, onclick: () => on.locale(l) }, localeNames[l]),
+    ),
+  );
+  const brand = h('button', { type: 'button', class: 'brand', 'data-key': 'brand', onclick: () => on.home() }, logo(), h('span', {}, c.brand));
+  if (s.screen === 'first') return h('header', { class: 'topbar' }, brand, h('div', { class: 'spacer' }), lang);
+  const repo = h('input', {
+    type: 'text',
+    class: 'input top-repo',
+    value: s.repoInput,
+    placeholder: c.form.repoPlaceholder,
+    'aria-label': c.form.repoLabel,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'data-key': 'top-repo',
+    oninput: (e: Event) => on.repoInput((e.target as HTMLInputElement).value),
+  });
+  const form = h(
+    'form',
+    { class: 'top-form', onsubmit: (e: Event) => (e.preventDefault(), on.build()) },
+    repo,
+    h(
+      'button',
+      { type: 'button', class: 'btn btn-text', 'aria-expanded': String(s.tokenOpen), 'aria-controls': 'token-sheet', 'data-key': 'top-token', onclick: () => on.toggleToken() },
+      c.top.token,
+    ),
+    h('button', { type: 'submit', class: 'btn btn-secondary', 'data-key': 'top-build' }, c.form.generate),
+  );
+  return h('header', { class: 'topbar' }, brand, form, h('div', { class: 'spacer' }), lang);
+}
+
+function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const repo = h('input', {
+    type: 'text',
+    class: 'input',
+    value: s.repoInput,
+    placeholder: c.form.repoPlaceholder,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'data-key': 'repo',
+    oninput: (e: Event) => on.repoInput((e.target as HTMLInputElement).value),
+  });
+  let notice: HTMLElement;
+  if (s.busy && s.progress) {
+    const p = s.progress;
+    const labels = [c.steps.repo, c.steps.tree, p.step === 3 ? c.status.files(p.done, p.total) : c.steps.files, c.steps.draw];
+    notice = h(
+      'div',
+      { class: 'notice-first', role: 'status' },
+      h(
+        'ol',
+        { class: 'steps' },
+        ...labels.map((label, i) => h('li', { class: i + 1 === p.step ? 'current' : '', 'aria-current': i + 1 === p.step ? 'step' : null }, h('span', { class: 'step-num' }, String(i + 1)), label)),
+      ),
+      bar(p),
+    );
+  } else if (s.failure) {
+    notice = h('div', { class: 'notice-first' }, errorAlert(failureText(s, c, false)));
+  } else notice = h('div', { class: 'notice-first notice-empty', role: 'status' });
+
+  return h(
+    'main',
+    { class: 'first' },
+    h(
+      'div',
+      { class: 'first-col' },
+      h('h1', { class: 'headline' }, c.headline),
+      h('p', { class: 'intro' }, c.intro),
+      h(
+        'form',
+        { class: 'first-form', novalidate: true, onsubmit: (e: Event) => (e.preventDefault(), on.build()) },
+        field('repo', c.form.repoLabel, repo, c.form.repoHelp),
+        notice,
+        h('div', {}, h('button', { type: 'submit', class: 'btn btn-primary', disabled: s.busy, 'data-key': 'build' }, s.busy ? c.form.generating : c.form.generate)),
+      ),
+      tokenField(s, c, on, 'token'),
+    ),
+    // Example maps rotating every five seconds come with S18 (IA rule 「예시 노선도」).
+    h('div', { class: 'first-side' }, h('div', { class: 'example', 'aria-hidden': 'true' })),
+  );
+}
+
+/** Error text: SC1 under the repository field, SC2 above the previous map with a note that it is the previous one. */
+function failureText(s: AppState, c: ScreenCopy, onMap: boolean): string {
+  const f = s.failure!;
+  if (!onMap) return c.errors[f.code];
+  const text = f.code === 'not-found-or-private' ? c.map.notFound(f.repo) : c.errors[f.code];
+  return `${text} ${c.map.keptPrevious}`;
+}
+
+/** Hovering a line, a station or a legend row brings its line(s) forward and fades the rest (v1 behaviour). */
+function attachHover(svg: SVGSVGElement): void {
+  for (const path of svg.querySelectorAll<SVGPathElement>('path.ln')) {
+    const hit = path.cloneNode(true) as SVGPathElement;
+    hit.setAttribute('class', 'hit');
+    hit.setAttribute('stroke', 'transparent');
+    hit.setAttribute('stroke-width', '18');
+    path.after(hit);
+  }
+  const tagged = [...svg.querySelectorAll<SVGElement>('[data-line], [data-lines]')];
+  const linesOf = (el: SVGElement) => (el.dataset.line ?? el.dataset.lines ?? '').split(' ').filter(Boolean);
+  let current = '';
+  const focus = (ids: string[]) => {
+    const key = ids.join(' ');
+    if (key === current) return;
+    current = key;
+    svg.classList.toggle('focusing', ids.length > 0);
+    for (const el of tagged) el.classList.toggle('on', ids.length > 0 && linesOf(el).some((x) => ids.includes(x)));
+  };
+  svg.addEventListener('pointerover', (e) => {
+    const el = (e.target as Element).closest<SVGElement>('[data-line], [data-lines]');
+    focus(el ? linesOf(el) : []);
+  });
+  svg.addEventListener('pointerleave', () => focus([]));
+}
+
+/** The map SVG of a view, parsed once and moved between redraws so hover state and parsing are not redone. */
+const mapNodes = new WeakMap<MapView, SVGSVGElement>();
+function mapNode(view: MapView): SVGSVGElement {
+  let svg = mapNodes.get(view);
+  if (!svg) {
+    svg = svgElement(view.draw.result.svg);
+    attachHover(svg);
+    mapNodes.set(view, svg);
+  }
+  return svg;
+}
+
+const PICTURES: Record<CardSlot, (view: MapView, c: ScreenCopy) => string> = {
+  type: (v) => pictureSvg(pictureFor('type', v.identity.archetype.primary)),
+  urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
+  scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
+  complexity: (v, c) => complexitySvg(v.identity.ncs, c.identity.low, c.identity.high),
+};
+
+function identitySection(view: MapView, c: ScreenCopy): HTMLElement {
+  return h(
+    'section',
+    { class: 'identity', 'aria-labelledby': 'identity-title' },
+    h('h2', { id: 'identity-title' }, c.identity.title),
+    ...identityCard(view.identity, c).map((item) => {
+      const pic = h('div', { class: 'pic' });
+      pic.append(svgElement(PICTURES[item.slot](view, c)));
+      return h(
+        'div',
+        { class: 'id-item', 'data-slot': item.slot },
+        h('div', { class: 'pic-slot' }, pic),
+        h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, g))),
+      );
+    }),
+  );
+}
+
+function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const view = s.view!;
+  let notice: HTMLElement;
+  if (s.busy && s.progress)
+    notice = h('div', { class: 'notice', role: 'status' }, h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress)));
+  else if (s.failure) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
+  else notice = h('div', { class: 'notice notice-empty', role: 'status' });
+  const repo = `${view.owner}/${view.name}`;
+  const n = resultCounts(view);
+  const area = h('div', { class: s.busy ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
+  area.append(mapNode(view));
+  return h(
+    'main',
+    { class: 'result' },
+    h(
+      'div',
+      { class: 'map-side' },
+      notice,
+      h(
+        'section',
+        { class: 'map-card' },
+        area,
+        h(
+          'div',
+          { class: 'card-foot' },
+          h('p', { class: 'result-line' }, s.busy ? c.map.previous : c.map.result(n.files, n.stations, n.lines)),
+          // 성장 보기 comes with S16, the controls panel and the compression notice with S15.
+          h('button', { type: 'button', class: 'btn btn-primary', 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
+        ),
+      ),
+      identitySection(view, c),
+    ),
+  );
+}
+
+function tokenSheet(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  return h(
+    'div',
+    { class: 'token-sheet', id: 'token-sheet' },
+    tokenField(s, c, on, 'top-token-field'),
+    h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'token-close', onclick: () => on.toggleToken(false) }, c.close),
+  );
+}
+
+let previewCache: { svg: string; el: SVGSVGElement } | null = null;
+function previewNode(svg: string): SVGSVGElement {
+  if (previewCache?.svg !== svg) previewCache = { svg, el: svgElement(svg) };
+  return previewCache.el;
+}
+
+function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLElement {
+  const view = s.view!;
+  const d = s.dialog!;
+  const link = env.link(view);
+  const preview = h('div', { class: 'preview', role: 'img', 'aria-label': c.dialog.preview });
+  preview.append(previewNode(env.art(view, d)));
+  const busy = d.png === 'busy';
+  const toggle = h('input', {
+    type: 'checkbox',
+    role: 'switch',
+    class: 'switch',
+    checked: d.poster,
+    'aria-describedby': 'poster-help',
+    'data-key': 'poster',
+    onchange: (e: Event) => on.poster((e.target as HTMLInputElement).checked),
+  });
+  const settings = h(
+    'div',
+    { class: 'settings' },
+    h(
+      'div',
+      { class: 'download-group' },
+      h(
+        'label',
+        { class: 'toggle-row' },
+        h('span', { class: 'toggle-text' }, h('span', { class: 'toggle-name' }, c.dialog.poster), h('span', { class: 'toggle-help', id: 'poster-help' }, c.dialog.posterHelp)),
+        toggle,
+      ),
+      // Map-only size and aspect come with S17.
+      d.poster && h('p', { class: 'muted' }, c.dialog.posterSize),
+      h('p', { class: 'muted' }, c.dialog.englishNote),
+      d.png === 'error' && errorAlert(c.export.pngFailed(...pngSize(previewNode(env.art(view, d))))),
+      h(
+        'div',
+        { class: 'btn-row' },
+        h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'svg', onclick: () => on.downloadSvg() }, c.export.svg),
+        h('button', { type: 'button', class: 'btn btn-primary btn-png', disabled: busy, 'data-key': 'png', onclick: () => on.downloadPng() }, busy ? c.export.pngBusy : c.export.png),
+      ),
+    ),
+    // The copy button and the private-repository reason come with S17.
+    link && h('hr', { class: 'divider' }),
+    link && field('share-link', c.dialog.shareLabel, h('input', { type: 'text', class: 'input', value: link, readonly: true, 'data-key': 'share-link' }), c.dialog.shareHelp),
+  );
+  const box = h(
+    'div',
+    { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dialog-title' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'dialog-title' }, c.dialog.title), h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'dialog-close', onclick: () => on.closeDialog() }, c.close)),
+    h('div', { class: 'dialog-body' }, preview, settings),
+  );
+  return h(
+    'div',
+    {
+      class: 'overlay',
+      onclick: (e: Event) => {
+        if (e.target === e.currentTarget) on.closeDialog();
+      },
+    },
+    box,
+  );
+}
+
+/** PNG pixel size of an SVG: twice its width and height (M7). */
+function pngSize(svg: SVGSVGElement): [number, number] {
+  return [Number(svg.getAttribute('width')) * 2, Number(svg.getAttribute('height')) * 2];
+}
+
+/** Draws the whole screen into `root`, keeping keyboard focus on the element with the same `data-key`. */
+export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEnv): void {
+  const c = screenCopy[s.locale];
+  const active = document.activeElement as HTMLElement | null;
+  const key = active?.dataset.key;
+  const caret = active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
+  const hadDialog = root.querySelector('.dialog') !== null;
+
+  document.documentElement.lang = s.locale;
+  const parts: Child[] = [topBar(s, c, on)];
+  if (s.screen === 'map' && s.tokenOpen) parts.push(tokenSheet(s, c, on));
+  parts.push(s.screen === 'map' && s.view ? mapScreen(s, c, on) : firstScreen(s, c, on));
+  if (s.dialog && s.view) parts.push(dialog(s, c, on, env));
+  root.replaceChildren(...(parts.filter(Boolean) as Node[]));
+
+  const target = s.dialog && !hadDialog ? 'dialog-close' : !s.dialog && hadDialog ? 'download' : key;
+  const el = target ? root.querySelector<HTMLElement>(`[data-key="${target}"]`) : null;
+  if (el && !(el as HTMLButtonElement).disabled) {
+    el.focus({ preventScroll: true });
+    if (caret && el instanceof HTMLInputElement && el.type !== 'checkbox' && target === key) el.setSelectionRange(caret[0], caret[1]);
+  }
+}
