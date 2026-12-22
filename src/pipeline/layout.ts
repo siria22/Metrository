@@ -82,7 +82,7 @@ interface CoreLayout {
 }
 
 /** Grid layout of one city (or the whole map): force model, snapping, local search, final routes. */
-function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement): CoreLayout {
+function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement, warm?: ReadonlyMap<StationId, Point>): CoreLayout {
   const ids = net.stations.map((s) => s.id);
   const n = ids.length;
   const idx = new Map(ids.map((id, i) => [id, i]));
@@ -114,7 +114,7 @@ function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement):
   const triplesOf: number[][] = Array.from({ length: n }, () => []);
   triples.forEach((t, i) => new Set(t).forEach((s) => triplesOf[s].push(i)));
 
-  const pos = forceLayout(net, idx, gedges, triples, cfg, placement);
+  const pos = forceLayout(net, idx, gedges, triples, cfg, placement, warm);
   const grid = snapToGrid(pos, gedges, cfg, station.map((s) => (s.interchange ? 1000 : 0) + incident[idx.get(s.id)!].length * 10 + s.score));
 
   // Local search on the grid: straighter, octilinear, shorter, fewer crossings.
@@ -226,7 +226,7 @@ function layoutCore(net: MetroNetwork, cfg: LayoutConfig, placement: Placement):
  * Several cities: each city is laid out on its own, the city areas are packed apart, and intercity
  * rail is routed between them on the 8-direction grid around every station.
  */
-export function layoutNetwork(net: MetroNetwork, cfg: LayoutConfig, showLabels = true): MetroLayout {
+export function layoutNetwork(net: MetroNetwork, cfg: LayoutConfig, showLabels = true, warm?: ReadonlyMap<StationId, Point>): MetroLayout {
   const placement: Placement = cfg.strategy === 'auto' ? 'radial' : cfg.strategy;
   const cell = cfg.cell;
   const ids: StationId[] = [];
@@ -235,7 +235,7 @@ export function layoutNetwork(net: MetroNetwork, cfg: LayoutConfig, showLabels =
   const cityOfStation = new Map<StationId, string>();
 
   if (net.cities.length <= 1) {
-    const core = layoutCore(net, cfg, placement);
+    const core = layoutCore(net, cfg, placement, warm);
     ids.push(...core.ids);
     grid.push(...core.grid);
     core.gedges.forEach((e, i) => edges.push({ a: core.ids[e.a], b: core.ids[e.b], lines: e.lines, transfer: e.transfer, grid: core.routes[i] }));
@@ -254,7 +254,7 @@ export function layoutNetwork(net: MetroNetwork, cfg: LayoutConfig, showLabels =
         intercity: [],
       };
       stations.forEach((s) => cityOfStation.set(s.id, city.id));
-      return { city, core: layoutCore(sub, cfg, placement), labelW: stations.map((s) => textWidth(s.label)) };
+      return { city, core: layoutCore(sub, cfg, placement, warm), labelW: stations.map((s) => textWidth(s.label)) };
     });
     // Pack the city areas: label room on both sides, room above for the city name, one free cell between.
     const boxes = parts.map((p, k) => {
@@ -633,6 +633,12 @@ function initialPlacement(net: MetroNetwork, idx: Map<string, number>, gedges: G
   return { pos, count };
 }
 
+/**
+ * Starting temperature factor of a warm-started force model (growth, SYSTEM §4-7). Chosen by measurement in S14:
+ * on the RISKS E2 pairs and the growth fixture 0.5 moved shared stations least of 1, 0.5, 0.25 and 0.1.
+ */
+const WARM_TEMPERATURE = 0.5;
+
 /** Continuous layout: an archetype-shaped start, then a force model with line straightening relaxes it. */
 function forceLayout(
   net: MetroNetwork,
@@ -641,10 +647,12 @@ function forceLayout(
   triples: [number, number, number][],
   cfg: LayoutConfig,
   placement: Placement,
+  warm?: ReadonlyMap<StationId, Point>,
 ): Point[] {
   const n = net.stations.length;
   const rand = rng(cfg.seed);
   const { pos, count } = initialPlacement(net, idx, gedges, placement);
+  if (warm) warmPlacement(net, idx, gedges, pos, count, warm, cfg.targetEdgeCells);
   for (let i = 0; i < n; i++) {
     if (count[i] > 0) {
       pos[i].x /= count[i];
@@ -657,7 +665,7 @@ function forceLayout(
 
   const k = 1;
   const iters = cfg.forceIterations;
-  let temp = Math.sqrt(n) * 0.5;
+  let temp = Math.sqrt(n) * 0.5 * (warm ? WARM_TEMPERATURE : 1);
   const disp: Point[] = pos.map(() => ({ x: 0, y: 0 }));
   for (let it = 0; it < iters; it++) {
     for (const d of disp) {
@@ -711,6 +719,52 @@ function forceLayout(
     temp = Math.max(0.01, temp * 0.985);
   }
   return pos;
+}
+
+/**
+ * Growth continuation (SYSTEM §4-7): a returning station starts from the newer snapshot's cell (1 force unit =
+ * `T` cells), the returning stations centred on the origin; a new station starts at the mean of its returning
+ * neighbours. Stations with neither keep the archetype placement.
+ */
+function warmPlacement(
+  net: MetroNetwork,
+  idx: Map<string, number>,
+  gedges: GEdge[],
+  pos: Point[],
+  count: number[],
+  warm: ReadonlyMap<StationId, Point>,
+  T: number,
+): void {
+  const back: { i: number; p: Point }[] = [];
+  for (const s of net.stations) {
+    const q = warm.get(s.id);
+    if (q) back.push({ i: idx.get(s.id)!, p: { x: q.x / T, y: q.y / T } });
+  }
+  if (back.length === 0) return;
+  const mx = back.reduce((a, b) => a + b.p.x, 0) / back.length;
+  const my = back.reduce((a, b) => a + b.p.y, 0) / back.length;
+  const known = new Set<number>();
+  for (const { i, p } of back) {
+    pos[i] = { x: p.x - mx, y: p.y - my };
+    count[i] = 1;
+    known.add(i);
+  }
+  const near = pos.map(() => ({ x: 0, y: 0, k: 0 }));
+  for (const e of gedges)
+    for (const [from, to] of [
+      [e.a, e.b],
+      [e.b, e.a],
+    ])
+      if (known.has(from) && !known.has(to)) {
+        near[to].x += pos[from].x;
+        near[to].y += pos[from].y;
+        near[to].k++;
+      }
+  near.forEach((v, i) => {
+    if (v.k === 0) return;
+    pos[i] = { x: v.x / v.k, y: v.y / v.k };
+    count[i] = 1;
+  });
 }
 
 function snapToGrid(pos: Point[], gedges: GEdge[], cfg: LayoutConfig, priority: number[]): Point[] {
