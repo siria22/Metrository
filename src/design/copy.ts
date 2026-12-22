@@ -258,6 +258,8 @@ export const imageCopy = {
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
   unclassified: 'Unclassified',
   complexityValue: (score: number) => `${Math.round(score)}/100`,
+  /** Ends of the Complexity bar in its picture. */
+  complexityScale: { low: '0', high: '100' },
   drawnWith: 'Drawn with Metrository',
   scanHint: 'Scan to open the live map.',
 };

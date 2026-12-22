@@ -126,8 +126,8 @@ function pushComplexityPicture(out: string[], ncs: number, x: number, y: number)
   out.push(`<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" fill="${c.tile}"/>`);
   out.push(`<rect x="20" y="41" width="120" height="12" rx="6" fill="${c.track}"/>`);
   out.push(`<rect x="20" y="41" width="${f(120 * share)}" height="12" rx="6" fill="${c.fill}"/>`);
-  out.push(`<text x="20" y="74.2" font-size="12" fill="${c.tick}">0</text>`);
-  out.push(`<text x="140" y="74.2" font-size="12" text-anchor="end" fill="${c.tick}">100</text>`);
+  out.push(`<text x="20" y="74.2" font-size="12" fill="${c.tick}">${esc(imageCopy.complexityScale.low)}</text>`);
+  out.push(`<text x="140" y="74.2" font-size="12" text-anchor="end" fill="${c.tick}">${esc(imageCopy.complexityScale.high)}</text>`);
   out.push('</g>');
 }
 
