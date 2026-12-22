@@ -1,9 +1,10 @@
-import type { DependencyEdge, EdgeKind, FileNode, RawGraph } from './types';
+import type { DependencyEdge, EdgeKind, FileNode, Lang, RawGraph } from './types';
 
 /** Saved RawGraph files carry this tag so other JSON is refused instead of half-read. */
 export const GRAPH_FORMAT = 'metrository.rawgraph/1';
 
-const KINDS: EdgeKind[] = ['import', 'reexport', 'require', 'dynamic'];
+const KINDS: EdgeKind[] = ['import', 'reexport', 'require', 'dynamic', 'wildcard'];
+const LANGS: Lang[] = ['js', 'kotlin', 'java', 'python', 'rust'];
 
 export type GraphFormatErrorCode = 'bad-json' | 'bad-format' | 'bad-shape';
 
@@ -26,7 +27,7 @@ export function serializeRawGraph(raw: RawGraph): string {
     `"meta":${JSON.stringify({ owner: m.owner, name: m.name, ref: m.ref, treeSha: m.treeSha })},`,
     `"packages":${JSON.stringify(raw.packages)},`,
     '"files":[',
-    raw.files.map((f) => JSON.stringify({ id: f.id, loc: f.loc })).join(',\n'),
+    raw.files.map((f) => JSON.stringify(f.lang ? { id: f.id, loc: f.loc, lang: f.lang } : { id: f.id, loc: f.loc })).join(',\n'),
     '],',
     '"edges":[',
     raw.edges.map((e) => JSON.stringify({ id: e.id, source: e.source, target: e.target, kind: e.kind, weight: e.weight })).join(',\n'),
@@ -57,9 +58,9 @@ export function parseRawGraph(text: string): RawGraph {
   if (!Array.isArray(files)) bad('files');
   if (!Array.isArray(edges)) bad('edges');
   const outFiles: FileNode[] = (files as unknown[]).map((f, i) => {
-    if (!isObj(f) || !isStr(f.id) || !isNum(f.loc)) bad(`files[${i}]`);
+    if (!isObj(f) || !isStr(f.id) || !isNum(f.loc) || (f.lang !== undefined && !LANGS.includes(f.lang as Lang))) bad(`files[${i}]`);
     const r = f as Record<string, unknown>;
-    return { id: r.id as string, loc: r.loc as number };
+    return r.lang === undefined ? { id: r.id as string, loc: r.loc as number } : { id: r.id as string, loc: r.loc as number, lang: r.lang as Lang };
   });
   const outEdges: DependencyEdge[] = (edges as unknown[]).map((e, i) => {
     if (!isObj(e) || !isStr(e.id) || !isStr(e.source) || !isStr(e.target) || !KINDS.includes(e.kind as EdgeKind) || !isNum(e.weight)) bad(`edges[${i}]`);

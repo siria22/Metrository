@@ -5,7 +5,11 @@ export type ModuleId = string;
 export type LineId = string;
 export type StationId = string;
 
-export type EdgeKind = 'import' | 'reexport' | 'require' | 'dynamic';
+/** `wildcard`: one `a.b.*` import linked to every file of the package (OPEN YT-3). */
+export type EdgeKind = 'import' | 'reexport' | 'require' | 'dynamic' | 'wildcard';
+
+/** Source language of a file, by analyzer: `js` covers TypeScript and JavaScript. */
+export type Lang = 'js' | 'kotlin' | 'java' | 'python' | 'rust';
 
 export interface RepositoryMetadata {
   owner: string;
@@ -30,6 +34,7 @@ export interface BuildInput {
 export interface FileNode {
   id: FileId;
   loc: number;
+  lang?: Lang;
 }
 
 export interface DependencyEdge {

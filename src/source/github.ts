@@ -140,7 +140,7 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
     .slice(0, maxFiles)
     .sort((a, b) => cmp(a.path, b.path));
   const packageFiles = blobs.filter(
-    (e) => (e.path === 'package.json' || e.path.endsWith('/package.json')) && !e.path.split('/').includes('node_modules'),
+    (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
   );
 
   const rawUrl = (path: string) => `${RAW}/${ref.owner}/${ref.repo}/${encodePath(branch)}/${encodePath(path)}`;

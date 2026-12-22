@@ -1,7 +1,11 @@
-import type { BuildInput, DependencyEdge, EdgeKind, RawGraph, SourceFile } from '../ir/types';
-import { cmp, dirname, normalizePath } from '../ir/util';
+import type { BuildInput, DependencyEdge, EdgeKind, Lang, RawGraph, SourceFile } from '../ir/types';
+import { basename, cmp, dirname, normalizePath } from '../ir/util';
 import { countLoc, extractSpecifiers } from './imports';
+import { analyzeJvm } from './jvm';
+import { analyzePython } from './python';
+import type { LangRef } from './refs';
 import { createResolver, type PackageInfo } from './resolve';
+import { analyzeRust, rustPackageRoots } from './rust';
 
 export type { BuildInput, SourceFile };
 
@@ -61,32 +65,55 @@ export function flattenExports(exp: unknown): Record<string, string> | undefined
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Language of a source path by extension; anything else goes to the TS/JS analyzer as before. */
+export function langOf(path: string): Lang {
+  if (path.endsWith('.kt')) return 'kotlin';
+  if (path.endsWith('.java')) return 'java';
+  if (path.endsWith('.py')) return 'python';
+  if (path.endsWith('.rs')) return 'rust';
+  return 'js';
+}
+
 /** Turns fetched sources into the language-independent RawGraph. */
 export function buildRawGraph(input: BuildInput): RawGraph {
   const sources = input.sources
-    .map((s) => ({ path: normalizePath(s.path), content: s.content }))
+    .map((s) => ({ path: normalizePath(s.path), content: s.content, lang: langOf(normalizePath(s.path)) }))
     .sort((a, b) => cmp(a.path, b.path));
-  const packages = parsePackages(input.packageJsons);
+  const manifests = input.packageJsons.map((m) => ({ path: normalizePath(m.path), content: m.content }));
+  const cargo = manifests.filter((m) => basename(m.path) === 'Cargo.toml');
+  const packages = parsePackages(manifests.filter((m) => basename(m.path) !== 'Cargo.toml'));
   const resolve = createResolver(
     sources.map((s) => s.path),
     packages,
   );
   const edges = new Map<string, DependencyEdge>();
+  const addEdge = (source: string, target: string, kind: EdgeKind) => {
+    if (target === source) return;
+    const id = edgeId(source, target, kind);
+    const prev = edges.get(id);
+    if (prev) prev.weight += 1;
+    else edges.set(id, { id, source, target, kind, weight: 1 });
+  };
   for (const src of sources) {
+    if (src.lang !== 'js') continue;
     for (const { spec, kind } of extractSpecifiers(src.content)) {
       const target = resolve(src.path, spec);
-      if (!target || target === src.path) continue;
-      const id = edgeId(src.path, target, kind);
-      const prev = edges.get(id);
-      if (prev) prev.weight += 1;
-      else edges.set(id, { id, source: src.path, target, kind, weight: 1 });
+      if (target) addEdge(src.path, target, kind);
     }
   }
+  const of = (...langs: Lang[]) => sources.filter((s) => langs.includes(s.lang));
+  const refs: LangRef[] = [
+    ...analyzeJvm(of('kotlin', 'java').map((s) => ({ path: s.path, content: s.content, dialect: s.lang as 'kotlin' | 'java' }))),
+    ...analyzePython(of('python')),
+    ...analyzeRust(of('rust'), cargo),
+  ];
+  for (const r of refs) for (const t of r.targets) addEdge(r.from, t, r.kind);
+  const roots = [...packages.map((p) => p.root), ...rustPackageRoots(cargo)].filter((r) => r !== '');
   return {
     meta: input.meta,
-    files: sources.map((s) => ({ id: s.path, loc: countLoc(s.content) })),
+    files: sources.map((s) => ({ id: s.path, loc: countLoc(s.content), lang: s.lang })),
     edges: [...edges.values()].sort((a, b) => cmp(a.id, b.id)),
-    packages: packages.map((p) => p.root).filter((r) => r !== ''),
+    packages: [...new Set(roots)].sort(cmp),
   };
 }
 
