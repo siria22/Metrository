@@ -53,6 +53,11 @@ const SCALE_EN: Record<string, string> = {
   Metropolis: '1,500 files or more',
 };
 
+/** Map-only aspects of the download dialog (S17), the names of the map controls' 비율 segment (IA SC2.13). */
+type AspectKey = 'auto' | 'landscape' | 'square';
+const aspectNamesKo: Record<AspectKey, string> = { auto: '자동', landscape: '가로', square: '정사각' };
+const aspectNamesEn: Record<AspectKey, string> = { auto: 'Auto', landscape: 'Landscape', square: 'Square' };
+
 const presetNamesKo: Record<PresetId, string> = { simple: '간단히', normal: '보통', detailed: '자세히' };
 const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Standard', detailed: 'Detailed' };
 
@@ -176,6 +181,17 @@ const ko = {
     pngFailed: (width: number, height: number) =>
       `PNG를 만들지 못했습니다. 브라우저가 ${width}×${height} 크기의 이미지를 처리하지 못했습니다. SVG로 내려받거나 다시 시도해 주세요.`,
   },
+
+  /** SC5 (S17): map-only size line, share link copy, and the private-repository case (Figma 105:6579, 105:6296). */
+  download: {
+    posterHelpPrivate: '저장소 이름, 마지막 커밋 날짜, Identity 카드를 노선도와 한 장에 넣습니다.',
+    aspects: aspectNamesKo,
+    mapSize: (aspect: AspectKey, width: number, height: number) => `${aspectNamesKo[aspect]} 비율, PNG ${width}×${height}`,
+    copyLink: '링크 복사',
+    copied: '링크를 복사했습니다.',
+    copyFailed: '링크를 복사하지 못했습니다. 링크 칸의 주소를 직접 복사해 주세요.',
+    privateReason: '비공개 저장소라 공유 링크를 만들지 않고, 포스터에도 QR을 넣지 않습니다. 링크를 받은 사람은 이 저장소를 열 수 없습니다.',
+  },
 };
 
 export type ScreenCopy = typeof ko;
@@ -293,6 +309,16 @@ const en: ScreenCopy = {
     png: 'Download PNG',
     pngBusy: 'Making PNG',
     pngFailed: (width, height) => `Could not make the PNG. The browser could not handle a ${width}×${height} image. Download the SVG or try again.`,
+  },
+
+  download: {
+    posterHelpPrivate: 'Puts the repository name, last commit date, and Identity card on one sheet with the map.',
+    aspects: aspectNamesEn,
+    mapSize: (aspect, width, height) => `${aspectNamesEn[aspect]} aspect, PNG ${width}×${height}`,
+    copyLink: 'Copy link',
+    copied: 'Copied the link.',
+    copyFailed: 'Could not copy the link. Copy the address in the link field yourself.',
+    privateReason: 'This is a private repository, so no share link is made and the poster has no QR. People who get a link cannot open this repository.',
   },
 };
 

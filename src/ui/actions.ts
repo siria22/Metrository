@@ -13,6 +13,7 @@ import {
   openDialog,
   progressed,
   setLastCommit,
+  setCopy,
   setPng,
   startBuild,
   viewOf,
@@ -81,4 +82,19 @@ export async function savePng(store: Store, save: () => Promise<void>): Promise<
     store.set(setPng(store.get(), 'error'));
     return e;
   }
+}
+
+/**
+ * 「링크 복사」 (IA SC5.8): writes the share link to the clipboard and records whether it worked, so the dialog can
+ * say so. There is nothing to copy for a private repository (null link).
+ */
+export async function copyLink(store: Store, link: string | null, write: (text: string) => Promise<void>): Promise<void> {
+  if (!store.get().dialog || link === null) return;
+  let ok = true;
+  try {
+    await write(link);
+  } catch {
+    ok = false;
+  }
+  store.set(setCopy(store.get(), ok ? 'done' : 'failed'));
 }
