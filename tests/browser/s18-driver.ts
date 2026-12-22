@@ -142,6 +142,16 @@ async function map(r: Measured): Promise<void> {
   svg.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'mouse', clientX: cx, clientY: cy, bubbles: true }));
   svg.dispatchEvent(new PointerEvent('pointermove', { pointerId: 9, pointerType: 'mouse', clientX: cx + 50, clientY: cy, bubbles: true }));
   r.mouseIgnored = svg.style.transform === s0;
+
+  // SC4 growth view (S16) at the same width: whatever state the fake history gives, nothing sticks out.
+  $<HTMLButtonElement>('[data-key="growth-open"]')!.click();
+  await until(() => $('.growth-page'));
+  await wait(1500);
+  r.growthOutside = outside();
+  r.growthScrollWidth = document.documentElement.scrollWidth;
+  r.growthClientWidth = document.documentElement.clientWidth;
+  r.growthInside = inside(['.growth-page', '[data-key="growth-close"]']);
+  $<HTMLButtonElement>('[data-key="growth-close"]')!.click();
 }
 
 async function main(): Promise<void> {

@@ -10,6 +10,7 @@ import { EmptyMapError, type MapDraw } from '../pipeline/draw';
 import type { ArtInput, ArtOptions } from '../render/poster';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
+import { SNAPSHOT_CAP, type GrowthMode, type GrowthSeries, type Snapshot } from '../growth';
 
 /** SC1 first screen or SC2 map screen. The download dialog (SC5) opens over SC2. */
 export type Screen = 'first' | 'map';
@@ -55,7 +56,7 @@ export interface DialogState {
   copy: CopyState;
 }
 
-export interface AppState {
+export interface AppState extends GrowthSlice {
   locale: Locale;
   screen: Screen;
   /** Text of the repository field, shared by SC1 and the SC2 top bar. */
@@ -114,7 +115,7 @@ export const toggleToken = (s: AppState, open = !s.tokenOpen): AppState => ({ ..
 export const goFirst = (s: AppState): AppState => ({ ...s, screen: 'first', dialog: null, tokenOpen: false });
 
 export function startBuild(s: AppState): AppState {
-  return { ...s, busy: true, failure: null, progress: { step: 1, done: 0, total: 0 }, dialog: null };
+  return { ...s, busy: true, failure: null, progress: { step: 1, done: 0, total: 0 }, dialog: null, growth: null };
 }
 
 /** Collection progress, or `draw` once the files are in and the map is being drawn. */
@@ -223,6 +224,173 @@ export function progressShare(p: Progress): number {
 export function resultCounts(view: MapView): { files: number; stations: number; lines: number } {
   const r = view.draw.result.reduced.report;
   return { files: r.files, stations: r.stations, lines: r.lines };
+}
+
+// ---- SC4 growth view (S16, SYSTEM §4-7, §4-9, ia.json SC4) ----
+
+/** Snapshots laid out so far (made or skipped) of the snapshots picked. */
+export interface GrowthProgress {
+  done: number;
+  total: number;
+}
+
+/** The growth view of one map. It stays in memory when closed, so opening it again on the same map fetches nothing. */
+export interface GrowthState {
+  /** The map the series belongs to; a new build drops the growth state. */
+  view: MapView;
+  /** SC4 is on screen (it replaces the SC2 body and folds the right panel, IA rule 「자리」). */
+  open: boolean;
+  busy: boolean;
+  progress: GrowthProgress | null;
+  /** The last series built; a retry keeps showing it until the new one lands. */
+  series: GrowthSeries | null;
+  /** Selected slider stop, an index into `series.snapshots`. */
+  index: number;
+  /** Snapshots picked, as last reported while building; 0 when nothing was reported. */
+  total: number;
+  /** A failure other than a limit or network stop (those come back in `series.stoppedBy`). */
+  failure: Failure | null;
+}
+
+export interface GrowthSlice {
+  /** SC4 growth view (S16); absent or null until 성장 보기 is pressed. */
+  growth?: GrowthState | null;
+}
+
+/** SC4 is on screen: the map screen with an open growth view of the map shown. */
+export function growthOpen(s: AppState): boolean {
+  return s.screen === 'map' && !!s.view && !!s.growth?.open && s.growth.view === s.view;
+}
+
+/** Opening needs a build unless this map already has a finished series or one is being built. */
+export function growthNeedsBuild(s: AppState): boolean {
+  const g = s.growth;
+  if (!g || g.view !== s.view) return true;
+  if (g.busy) return false;
+  return !g.series || !!g.series.stoppedBy || !!g.failure;
+}
+
+/** 성장 보기 or 다시 시도: SC4 opens and the build starts; a previous series of the same map stays until the new one lands. */
+export function startGrowth(s: AppState, view: MapView): AppState {
+  const prev = s.growth?.view === view ? s.growth : null;
+  return {
+    ...s,
+    dialog: null,
+    growth: { view, open: true, busy: true, progress: null, series: prev?.series ?? null, index: prev?.index ?? 0, total: 0, failure: null },
+  };
+}
+
+export const reopenGrowth = (s: AppState): AppState => (s.growth ? { ...s, dialog: null, growth: { ...s.growth, open: true } } : s);
+
+/** 노선도로 돌아가기: back to where SC4 was opened (SC2, or SC3 with the advanced settings still open). */
+export const closeGrowth = (s: AppState): AppState => (s.growth?.open ? { ...s, growth: { ...s.growth, open: false } } : s);
+
+/** Answers of a build land only while that build is still the growth state of the same map. */
+function whileBuilding(s: AppState, view: MapView, patch: Partial<GrowthState>): AppState {
+  return s.growth?.view === view && s.growth.busy ? { ...s, growth: { ...s.growth, ...patch } } : s;
+}
+
+export const growthProgressed = (s: AppState, view: MapView, done: number, total: number): AppState =>
+  whileBuilding(s, view, { progress: { done, total }, total });
+
+/** A finished (or stopped) series: the slider starts on the newest snapshot, the one that looks like the main map. */
+export const growthReady = (s: AppState, view: MapView, series: GrowthSeries): AppState =>
+  whileBuilding(s, view, { busy: false, progress: null, series, index: Math.max(0, series.snapshots.length - 1), failure: null });
+
+export const growthFailed = (s: AppState, view: MapView, failure: Failure): AppState =>
+  whileBuilding(s, view, { busy: false, progress: null, failure });
+
+/** Moves the slider; the index stays on a stop. */
+export function setGrowthIndex(s: AppState, index: number): AppState {
+  const g = s.growth;
+  const n = g?.series?.snapshots.length ?? 0;
+  if (!g || n === 0) return s;
+  const next = Math.min(n - 1, Math.max(0, Math.round(index)));
+  return next === g.index ? s : { ...s, growth: { ...g, index: next } };
+}
+
+/** One dot of the slider bar (Figma 73:8768): before, on and after the selected stop, or a snapshot not made. */
+export type GrowthDot = 'done' | 'current' | 'rest' | 'missing';
+
+export type GrowthNotice =
+  | { kind: 'progress'; done: number; total: number }
+  | { kind: 'stopped'; code: 'rate-limit' | 'network'; made: number; rest: number; resetAt: number | null }
+  | { kind: 'failure'; failure: Failure };
+
+/** What SC4 shows, derived from the state; view.ts draws it with screen copy. */
+export interface GrowthModel {
+  /** One slider stop per snapshot made, oldest first (PRD AC5-1, SYSTEM §4-7 「슬라이더 칸 수는 snapshots 길이와 같다」). */
+  stops: Snapshot[];
+  /** Selected stop, or -1 when there is none. */
+  index: number;
+  /** Placeholders in front of the stops: snapshots a stop left unmade, or not made yet while building (always the oldest, S14 builds newest first). */
+  missing: number;
+  dots: GrowthDot[];
+  notice: GrowthNotice | null;
+  /** The empty state (ia.json SC4 빈 상태): at most one snapshot to show and nothing stopped. */
+  empty: { monthly: boolean; drawable: number } | null;
+  /** How the snapshots were picked, for the caption (SC4.7). */
+  basis: { mode: GrowthMode; points: number; cap: number } | null;
+  /** Picked snapshots left out because they had nothing to draw (S14 `skipped`, OPEN FB18). */
+  skipped: string[];
+  /** Building: the card is dimmed (Figma 73:9019). */
+  dim: boolean;
+}
+
+/** Picked snapshots of a series: reported while building, else the cap over the points there were. */
+function pickedOf(g: GrowthState, series: GrowthSeries): number {
+  if (g.total > 0) return g.total;
+  return series.mode === null ? 0 : Math.min(SNAPSHOT_CAP, series.available);
+}
+
+export function growthModel(g: GrowthState): GrowthModel {
+  const series = g.series;
+  const stops = series?.snapshots ?? [];
+  const index = stops.length ? Math.min(Math.max(0, g.index), stops.length - 1) : -1;
+  let missing = 0;
+  let notice: GrowthNotice | null = null;
+  if (g.busy) {
+    notice = { kind: 'progress', done: g.progress?.done ?? 0, total: g.progress?.total ?? 0 };
+    // Nothing to show yet: the bar shows how many are picked, the newest (the main map) first.
+    if (!stops.length && g.progress) missing = Math.max(0, g.progress.total - g.progress.done);
+  } else if (g.failure) notice = { kind: 'failure', failure: g.failure };
+  else if (series?.stoppedBy) {
+    missing = Math.max(0, pickedOf(g, series) - stops.length - series.skipped.length);
+    notice = { kind: 'stopped', code: series.stoppedBy.code, made: stops.length, rest: missing, resetAt: series.stoppedBy.resetAt };
+  }
+  let dots: GrowthDot[];
+  if (stops.length) dots = [...Array<GrowthDot>(missing).fill('missing'), ...stops.map((_, i): GrowthDot => (i < index ? 'done' : i === index ? 'current' : 'rest'))];
+  else if (g.busy && g.progress && g.progress.total > 0) {
+    const made = Math.max(1, g.progress.done);
+    dots = [...Array<GrowthDot>(Math.max(0, g.progress.total - made)).fill('missing'), ...Array<GrowthDot>(made - 1).fill('done'), 'current'];
+  } else dots = Array<GrowthDot>(missing).fill('missing');
+  const settled = !g.busy && !g.failure && !!series && !series.stoppedBy;
+  const empty = settled && stops.length <= 1 ? { monthly: series!.mode === 'monthly' && series!.skipped.length === 0, drawable: stops.length } : null;
+  return {
+    stops,
+    index,
+    missing,
+    dots,
+    notice,
+    empty,
+    basis: series?.mode ? { mode: series.mode, points: series.available, cap: SNAPSHOT_CAP } : null,
+    skipped: series?.skipped ?? [],
+    dim: g.busy,
+  };
+}
+
+/** Files and stations of a snapshot, for the line above its map (SC4.3). */
+export function snapshotCounts(s: Snapshot): { files: number; stations: number } {
+  return { files: s.graph.files.length, stations: s.layout.network.stations.length };
+}
+
+/** `YYYY-MM-DD` of a snapshot date, null when the snapshot has none (tags without releases). */
+export const snapshotDay = (s: Snapshot): string | null => (s.date ? s.date.slice(0, 10) : null);
+
+/** Local `HH:MM` of an epoch-ms time, for when the GitHub limit resets. */
+export function clockOf(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 // ---- download dialog: share link, copy, map theme and aspect (S17) ----

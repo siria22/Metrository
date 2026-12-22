@@ -8,8 +8,9 @@ import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
 import { exampleSlot } from './examples';
 import { attachZoom } from './zoom';
+import { clockOf, growthModel, growthOpen, snapshotCounts, snapshotDay, type GrowthModel, type GrowthState } from './state';
 
-export interface Handlers {
+export interface Handlers extends GrowthHandlers {
   build(): void;
   home(): void;
   locale(locale: Locale): void;
@@ -288,6 +289,7 @@ function identitySection(view: MapView, c: ScreenCopy): HTMLElement {
 }
 
 function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  if (growthOpen(s)) return growthScreen(s, c, on);
   const view = s.view!;
   let notice: HTMLElement;
   if (s.busy && s.progress)
@@ -314,6 +316,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
           { class: 'card-foot' },
           h('p', { class: 'result-line' }, s.busy ? c.map.previous : c.map.result(n.files, n.stations, n.lines)),
           // 성장 보기 comes with S16, the controls panel and the compression notice with S15.
+          h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'growth-open', onclick: () => on.openGrowth() }, c.growth.open),
           h('button', { type: 'button', class: 'btn btn-primary', 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
         ),
       ),
@@ -460,6 +463,179 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
   const el = target ? root.querySelector<HTMLElement>(`[data-key="${target}"]`) : null;
   if (el && !(el as HTMLButtonElement).disabled) {
     el.focus({ preventScroll: true });
-    if (caret && el instanceof HTMLInputElement && el.type !== 'checkbox' && target === key) el.setSelectionRange(caret[0], caret[1]);
+    // Only text-like inputs have a caret; a range or checkbox reports null and refuses setSelectionRange.
+    if (caret && caret[0] !== null && el instanceof HTMLInputElement && el.type !== 'checkbox' && target === key) el.setSelectionRange(caret[0], caret[1]);
   }
+}
+
+// ---- SC4 growth view (S16): Figma SC4 성장 보기 73:8752, 빈 상태 73:8965, 불러오는 중 73:9019, 오류 73:9236 ----
+
+export interface GrowthHandlers {
+  openGrowth(): void;
+  closeGrowth(): void;
+  retryGrowth(): void;
+  growthIndex(index: number): void;
+}
+
+/** Snapshot maps, parsed once each and moved between redraws like the main map. */
+const snapshotNodes = new WeakMap<object, SVGSVGElement>();
+function snapshotNode(snapshot: { svg: string }): SVGSVGElement {
+  let svg = snapshotNodes.get(snapshot);
+  if (!svg) {
+    svg = svgElement(snapshot.svg);
+    attachHover(svg);
+    snapshotNodes.set(snapshot, svg);
+  }
+  return svg;
+}
+
+/** The notice above the growth card: progress, or an error with 다시 시도 (Figma 73:9022, 73:9239). */
+function growthNotice(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement | null {
+  const n = m.notice;
+  if (!n) return null;
+  if (n.kind === 'progress') {
+    const text = n.total > 0 ? c.growth.building(n.done, n.total) : c.growth.starting;
+    const share = n.total > 0 ? Math.min(1, n.done / n.total) : 0;
+    return h(
+      'div',
+      { class: 'growth-notice', role: 'status' },
+      h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, text), h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: `width: ${Math.round(share * 1000) / 10}%` }))),
+    );
+  }
+  const text =
+    n.kind === 'stopped' ? c.growth.stopped(n.code, n.made, n.rest, n.resetAt === null ? null : clockOf(n.resetAt)) : c.errors[n.failure.code];
+  return h(
+    'div',
+    { class: 'growth-notice growth-alert-row' },
+    errorAlert(text),
+    h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'growth-retry', onclick: () => on.retryGrowth() }, c.growth.retry),
+  );
+}
+
+/** The slider (SC4.5): a dot per snapshot over the rail, a range input on top for pointer and keys. */
+function growthSlider(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement {
+  const total = m.dots.length;
+  const track = h(
+    'div',
+    { class: 'growth-track' },
+    h('div', { class: 'growth-rail' }),
+    h('div', { class: 'growth-dots', 'aria-hidden': 'true' }, ...m.dots.map((d) => h('span', { class: 'growth-dot', 'data-state': d }))),
+  );
+  if (m.stops.length) {
+    const stop = m.stops[m.index];
+    track.append(
+      h('input', {
+        type: 'range',
+        class: 'growth-range',
+        min: 0,
+        max: Math.max(0, total - 1),
+        step: 1,
+        value: m.missing + m.index,
+        'aria-label': c.growth.slider,
+        'aria-valuetext': `${stop.label}, ${c.growth.position(m.missing + m.index + 1, total)}`,
+        'data-key': 'growth-slider',
+        oninput: (e: Event) => {
+          const el = e.target as HTMLInputElement;
+          const index = Number(el.value) - m.missing;
+          // A placeholder is not a stop: the thumb goes back to the oldest stop made.
+          if (index < 0) el.value = String(m.missing);
+          on.growthIndex(Math.max(0, index));
+        },
+      }),
+    );
+  }
+  const first = m.missing === 0 ? m.stops[0]?.label : undefined;
+  const last = m.stops[m.stops.length - 1]?.label;
+  return h(
+    'div',
+    { class: m.dim ? 'growth-slider dim' : 'growth-slider' },
+    h(
+      'div',
+      { class: 'growth-slider-head' },
+      h('p', { class: 'growth-slider-label' }, c.growth.slider),
+      m.stops.length ? h('p', { class: 'muted' }, c.growth.position(m.missing + m.index + 1, total)) : null,
+    ),
+    track,
+    h('div', { class: 'growth-ends' }, h('p', {}, first ?? ''), h('p', {}, last ?? '')),
+  );
+}
+
+/** Label, date and change from the snapshot before (SC4.3). */
+function growthInfo(m: GrowthModel, c: ScreenCopy): HTMLElement | null {
+  const stop = m.stops[m.index];
+  if (!stop) return null;
+  const now = snapshotCounts(stop);
+  const before = m.index > 0 ? snapshotCounts(m.stops[m.index - 1]) : null;
+  const day = snapshotDay(stop);
+  return h(
+    'div',
+    { class: 'growth-info' },
+    h('p', { class: 'growth-label' }, stop.label),
+    day && h('p', { class: 'muted' }, day),
+    h('p', { class: 'muted' }, before ? c.growth.change(now.files - before.files, now.stations - before.stations) : c.growth.counts(now.files, now.stations)),
+  );
+}
+
+function growthCaption(m: GrowthModel, c: ScreenCopy): string {
+  const parts: string[] = [];
+  if (m.basis) parts.push(c.growth.basis(m.basis.mode, m.basis.points, m.basis.cap));
+  if (m.skipped.length) parts.push(c.growth.skipped(m.skipped));
+  return parts.join(' ');
+}
+
+function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const g = s.growth as GrowthState;
+  const m = growthModel(g);
+  const head = h(
+    'div',
+    { class: 'panel-head' },
+    h('h2', { id: 'growth-title' }, c.growth.title),
+    h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'growth-close', onclick: () => on.closeGrowth() }, c.growth.back),
+  );
+  let body: HTMLElement;
+  if (m.empty) {
+    body = h(
+      'div',
+      { class: 'growth-body' },
+      h('h3', { class: 'growth-empty-title' }, c.growth.emptyTitle),
+      h('p', { class: 'muted' }, m.empty.monthly ? c.growth.emptyMonthly : c.growth.emptyDrawable(m.empty.drawable)),
+    );
+  } else if (!m.stops.length && !g.busy) {
+    // Stopped before any snapshot, or failed: the notice above says what happened.
+    body = h('div', { class: 'growth-body growth-body-none' });
+  } else {
+    const stop = m.stops[m.index];
+    const area = h('div', { class: m.dim ? 'map-area growth-map dim' : 'map-area growth-map', role: 'img', 'aria-label': c.growth.map(stop?.label ?? `${g.view.owner}/${g.view.name}`) });
+    // While the first series is being built the newest snapshot is the main map (SYSTEM §4-7), so it stands in.
+    area.append(stop ? snapshotNode(stop) : mapNode(g.view));
+    const caption = growthCaption(m, c);
+    body = h(
+      'div',
+      { class: 'growth-body' },
+      growthInfo(m, c),
+      area,
+      growthSlider(m, c, on),
+      h(
+        'div',
+        { class: 'growth-foot' },
+        h(
+          'div',
+          { class: 'btn-group' },
+          h('button', { type: 'button', class: 'btn btn-secondary', disabled: m.index <= 0, 'data-key': 'growth-prev', onclick: () => on.growthIndex(m.index - 1) }, c.growth.prev),
+          h(
+            'button',
+            { type: 'button', class: 'btn btn-secondary', disabled: m.index < 0 || m.index >= m.stops.length - 1, 'data-key': 'growth-next', onclick: () => on.growthIndex(m.index + 1) },
+            c.growth.next,
+          ),
+        ),
+        caption && h('p', { class: 'growth-caption muted' }, caption),
+      ),
+    );
+  }
+  return h(
+    'main',
+    { class: 'growth-page' },
+    growthNotice(m, c, on),
+    h('section', { class: 'growth-card', 'aria-labelledby': 'growth-title' }, head, body),
+  );
 }

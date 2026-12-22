@@ -13,13 +13,27 @@
  *  - AC7-3: after switching to English the screen text has 0 Hangul (the 한국어 button name aside, OPEN FB15) and
  *    the map SVG string is unchanged.
  *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
+ *  - SC4 growth view (S16): nothing outside the width at 360px.
  *  - R31: in dark mode the page uses the dark tokens (canvas #0D0E16, card radius 6px); the map stays paper (D22).
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
+
+/** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const s = netServer();
+    s.once('error', fail);
+    s.listen(0, '127.0.0.1', () => {
+      const a = s.address();
+      s.close(() => (a && typeof a === 'object' ? done(a.port) : fail(new Error('no port'))));
+    });
+  });
+}
 
 const CANDIDATES = [
   process.env.CHROME_PATH,
@@ -100,7 +114,7 @@ async function main(): Promise<number> {
     console.error('s18.slow: no Chrome or Edge found; set CHROME_PATH');
     return 2;
   }
-  const server = await createServer({ root: process.cwd(), logLevel: 'error', server: { port: 0, host: '127.0.0.1' }, plugins: [harness] });
+  const server = await createServer({ root: process.cwd(), logLevel: 'error', server: { port: await freePort(), strictPort: true, host: '127.0.0.1' }, plugins: [harness] });
   await server.listen();
   const failures: string[] = [];
   let asserts = 0;
@@ -111,6 +125,7 @@ async function main(): Promise<number> {
   try {
     const addr = server.httpServer?.address();
     if (!addr || typeof addr === 'string') throw new Error('no server address');
+    if (addr.port === 5173) throw new Error('s18.slow: refused port 5173');
     const base = `http://127.0.0.1:${addr.port}/`;
     const runs: [string, string, number, boolean][] = [
       ['first-360', `${base}?s18=first`, 360, false],
@@ -146,6 +161,8 @@ async function main(): Promise<number> {
         check(r.zoom?.moved && r.zoom?.zoomedClass && r.zoom?.touchAction === 'none', `${name}: one touch drags the zoomed map (${JSON.stringify(r.zoom)})`);
         check(r.zoom?.scrollWidth <= r.page?.clientWidth, `${name}: zooming does not widen the page`);
         check(r.mouseIgnored, `${name}: mouse input does not zoom`);
+        check(r.growthOutside?.length === 0 && r.growthScrollWidth <= r.growthClientWidth, `${name}: growth view inside the width (${r.growthOutside?.slice(0, 3)})`);
+        for (const [sel, ok] of Object.entries(r.growthInside ?? {})) check(ok, `${name}: growth ${sel} inside the width`);
         check(r.mapBg === '#F6F3EC', `${name}: map keeps the paper theme (${r.mapBg})`);
       }
       if (dark) {
