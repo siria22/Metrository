@@ -25,6 +25,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Korean line breaks (S25, PRD R33, SYSTEM §4-13, RISKS K7): Korean text breaks between words only, and a word
+ * longer than its box (a long address) still wraps instead of widening the box. Korean blocks never use
+ * `overflow-wrap: anywhere`; flex children that hold long text get `min-width: 0`.
+ */
+body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 h1,
 h2,
 p,
@@ -327,6 +337,132 @@ input {
 
 .notice-first.notice-empty {
   height: var(--space-2);
+}
+
+/* ---- S25: SC1 guide and form (Figma 189:3, 189:335, 189:379, 폭 360 참고 189:697) and SC6 (189:400) ---- */
+
+.first-col {
+  min-width: 0;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* 노선도 만들기 takes the whole form width, at 1280 (520px) and at 360 alike (R2). */
+.btn-build {
+  width: 100%;
+}
+
+/* Fields and the guide link dim with the button while a map loads (Figma 189:335, R4). */
+.field.locked,
+.link-btn:disabled {
+  opacity: 0.5;
+}
+
+/* 「토큰은 어떻게 발급받나요?」: underlined small text that opens SC6. */
+.link-btn {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-btn:disabled {
+  cursor: default;
+}
+
+/* SC6: a 600px window centred over the backdrop (뒤 가림 189:401); it scrolls when the screen is shorter. */
+.guide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  padding: var(--space-6) var(--space-4);
+  overflow: auto;
+  background: var(--color-text-primary);
+}
+
+.guide {
+  flex: none;
+  width: 600px;
+  max-width: 100%;
+  margin: auto;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.guide .panel-head h2 {
+  min-width: 0;
+}
+
+.guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+.guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.guide-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3-5);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: 12px;
+}
+
+.guide-link {
+  color: var(--color-text-secondary);
+}
+
+/* Dark screens are not reworked in v3 (PRD X3); the backdrop takes the dark canvas so it never turns light. */
+@media (prefers-color-scheme: dark) {
+  .guide-overlay {
+    background: var(--color-bg-canvas);
+  }
+}
+
+/* 360 reference (189:697): one column with 16px between parts, and the guide link a 44px touch target. */
+@media (max-width: 1023px) {
+  main.first,
+  .first .first-col,
+  .first .first-form {
+    gap: var(--space-4);
+  }
+
+  .first .link-btn {
+    min-height: 44px;
+  }
+
+  .guide-body {
+    padding: var(--space-4);
+  }
 }
 
 .steps {
@@ -1285,8 +1421,9 @@ figure.example {
     flex: 1 0 100%;
   }
 
+  /* Korean card text breaks between words (S25, SYSTEM §4-13): break-word from body, not anywhere. */
   .id-text {
-    overflow-wrap: anywhere;
+    min-width: 0;
   }
 
   .overlay {
@@ -1324,10 +1461,14 @@ figure.example {
     flex-wrap: wrap;
   }
 
-  .share .input,
-  .alert-info p {
+  .share .input {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* Korean notice text breaks between words (S25, SYSTEM §4-13). */
+  .alert-info p {
+    min-width: 0;
   }
 
   .btn-row {

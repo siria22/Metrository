@@ -40,12 +40,14 @@ export function metaTags(site: string | null): HtmlTagDescriptor[] {
     attrs: { [key]: id, content: String(content) },
     injectTo: 'head',
   });
+  // The first screen's intro is three paragraphs (S25); the description joins them.
+  const intro = copy.intro.join(' ');
   const tags = [
-    tag('name', 'description', copy.intro),
+    tag('name', 'description', intro),
     tag('property', 'og:type', 'website'),
     tag('property', 'og:site_name', copy.brand),
     tag('property', 'og:title', copy.headline),
-    tag('property', 'og:description', copy.intro),
+    tag('property', 'og:description', intro),
   ];
   if (site) {
     tags.push(

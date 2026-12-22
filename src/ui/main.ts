@@ -30,6 +30,7 @@ import { render, type ControlHandlers, type Handlers, type ViewEnv } from './vie
 import { buildGrowthSeries } from '../growth';
 import { openGrowth } from './actions';
 import { closeGrowth, growthOpen, setGrowthIndex } from './state';
+import { closeGuide, openGuide } from './state';
 import type { GrowthHandlers } from './view';
 
 // Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2): the light
@@ -124,6 +125,9 @@ const on: Handlers = {
     const { view } = state;
     if (view) void copyLink(store, env.link(view), (text) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))));
   },
+  // S25: SC6 token guide; the view moves focus into it and back to the opening link.
+  openGuide: (opener) => store.set(openGuide(state, opener)),
+  closeGuide: () => store.set(closeGuide(state)),
 };
 
 function draw(): void {
@@ -132,7 +136,9 @@ function draw(): void {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (state.dialog) store.set(closeDialog(state));
+  // SC6 sits over everything else, so Escape closes it first (S25).
+  if (state.guide) store.set(closeGuide(state));
+  else if (state.dialog) store.set(closeDialog(state));
   else if (state.tokenOpen) store.set(toggleToken(state, false));
 });
 
@@ -171,7 +177,7 @@ function growthOn(): GrowthHandlers {
 window.addEventListener(
   'keydown',
   (e) => {
-    if (e.key === 'Escape' && growthOpen(state) && !state.dialog && !state.tokenOpen) on.closeGrowth();
+    if (e.key === 'Escape' && growthOpen(state) && !state.dialog && !state.tokenOpen && !state.guide) on.closeGrowth();
   },
   true,
 );
