@@ -14,6 +14,7 @@
  *    the map SVG string is unchanged.
  *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
  *  - SC4 growth view (S16): nothing outside the width at 360px.
+ *  - SC2 controls panel and SC3 advanced settings (S15): panel, 고급 설정, file tree inside the width.
  *  - R31: in dark mode the page uses the dark tokens (canvas #0D0E16, card radius 6px); the map stays paper (D22).
  */
 import { spawn } from 'node:child_process';
@@ -163,6 +164,9 @@ async function main(): Promise<number> {
         check(r.mouseIgnored, `${name}: mouse input does not zoom`);
         check(r.growthOutside?.length === 0 && r.growthScrollWidth <= r.growthClientWidth, `${name}: growth view inside the width (${r.growthOutside?.slice(0, 3)})`);
         for (const [sel, ok] of Object.entries(r.growthInside ?? {})) check(ok, `${name}: growth ${sel} inside the width`);
+        for (const [sel, ok] of Object.entries(r.panelInside ?? {})) check(ok, `${name}: controls panel ${sel} inside the width`);
+        check(r.advancedOutside?.length === 0 && r.advancedScrollWidth <= r.advancedClientWidth, `${name}: advanced settings inside the width (${r.advancedOutside?.slice(0, 5)})`);
+        for (const [sel, ok] of Object.entries(r.advancedInside ?? {})) check(ok, `${name}: advanced ${sel} inside the width`);
         check(r.mapBg === '#F6F3EC', `${name}: map keeps the paper theme (${r.mapBg})`);
       }
       if (dark) {

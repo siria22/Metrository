@@ -680,6 +680,310 @@ input {
   background: var(--color-bg-info-subtle);
 }
 
+/* ---- S15: SC2 map controls and SC3 advanced settings (Figma 73:5785, 73:6918 and their states) ---- */
+
+/* Figma icons as masks, so each takes the colour token of its place (아이콘/* 67:16x, text/secondary). */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--color-text-secondary);
+  -webkit-mask: var(--icon) center / 82% no-repeat;
+  mask: var(--icon) center / 82% no-repeat;
+}
+
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 440px;
+  border-left: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+
+.panel.busy {
+  opacity: 0.45;
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+}
+
+.control-label {
+  font-weight: 700;
+}
+
+.control-row {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.segment-control {
+  border-radius: var(--radius-input);
+}
+
+.segment-control button {
+  min-height: 44px;
+  padding: 0 var(--space-3-5);
+}
+
+.control-slider {
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+
+.slider {
+  --fill: 50%;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(to right, var(--color-bg-primary-default) var(--fill), var(--color-bg-muted) var(--fill));
+}
+
+.slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border: 2px solid var(--color-bg-primary-default);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  appearance: none;
+}
+
+.slider::-moz-range-track {
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-muted);
+}
+
+.slider::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-primary-default);
+}
+
+.slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-bg-primary-default);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+}
+
+/* 펼침 줄 32:157: the 고급 설정 row. */
+.expand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 48px;
+  padding: var(--space-3-5) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-default);
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.expand-row .icon {
+  -webkit-mask-size: 100%;
+  mask-size: 100%;
+  transition: transform 140ms ease;
+}
+
+.expand-row .icon-open {
+  transform: rotate(90deg);
+}
+
+.advanced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.scope-count {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 33px;
+}
+
+.rule {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--color-bg-control-off);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-3-5);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-input);
+  background: var(--color-bg-field);
+}
+
+.search:focus-within {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+}
+
+.search-input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.tree-head {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1-5) 0;
+  border-bottom: 1px solid var(--color-border-default);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tree-head-name {
+  flex: 1;
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree.busy {
+  opacity: 0.4;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 33px;
+  padding-top: var(--space-1-5);
+  padding-bottom: var(--space-1-5);
+}
+
+.tree-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tree-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-folder {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tree-count {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* One column per check, shared by the header and the rows so 포함 and 제외 sit over their boxes. */
+.tree-cell {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 28px;
+}
+
+/* 체크 칸 8:46. */
+.check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-field);
+  cursor: pointer;
+  appearance: none;
+}
+
+.check:checked {
+  background: var(--color-bg-primary-default);
+}
+
+.check:checked::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: var(--color-text-on-primary-default);
+  -webkit-mask: url('./assets/check.svg') center / contain no-repeat;
+  mask: url('./assets/check.svg') center / contain no-repeat;
+}
+
+.tree-empty {
+  padding-top: var(--space-6);
+  color: var(--color-text-secondary);
+}
+
 /* ---- SC4 growth view (S16): Figma 73:8752, 73:8965, 73:9019, 73:9236 at desktop width ---- */
 
 .growth-page {
@@ -1057,5 +1361,27 @@ figure.example {
   .growth-ends p {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* SC2 controls panel and SC3 advanced settings (S15) under the body: a top rule instead of the left one, the
+     same 16px side padding as the body, and rows that wrap rather than widen the screen. */
+  .panel {
+    border-top: 1px solid var(--color-border-default);
+    border-left: 0;
+  }
+
+  .panel-head,
+  .panel-body {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+
+  .control-row {
+    flex-wrap: wrap;
+  }
+
+  .control,
+  .segment-control {
+    max-width: 100%;
   }
 }

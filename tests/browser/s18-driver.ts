@@ -16,12 +16,14 @@ async function until<T>(fn: () => T | null | undefined | false, ms = 30000): Pro
 }
 const $ = <E extends Element = HTMLElement>(sel: string) => document.querySelector<E>(sel);
 
-/** Elements of the app wider than the viewport, or sticking out of it (inside an SVG only the SVG itself counts). */
+/** Elements of the app sticking out of the viewport. Inside an SVG only the SVG counts; inside the map area only the area. */
 function outside(): string[] {
   const w = document.documentElement.clientWidth;
   const out: string[] = [];
   for (const el of document.querySelectorAll('#app *')) {
     if (el.parentElement?.closest('svg')) continue;
+    // The map area clips its SVG (overflow: hidden), so a zoomed map inside it is not page overflow.
+    if (el.parentElement?.closest('.map-area')) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
     if (r.left < -0.5 || r.right > w + 0.5) out.push(`${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').replace(/\s+/g, '.')} [${Math.round(r.left)}, ${Math.round(r.right)}]`);
@@ -152,6 +154,17 @@ async function map(r: Measured): Promise<void> {
   r.growthClientWidth = document.documentElement.clientWidth;
   r.growthInside = inside(['.growth-page', '[data-key="growth-close"]']);
   $<HTMLButtonElement>('[data-key="growth-close"]')!.click();
+
+  // SC2 controls panel and SC3 advanced settings (S15): open by default; unfold 고급 설정 and measure again.
+  await until(() => $('.map-area svg'));
+  r.panelInside = inside(['.panel', '[data-key="controls-close"]', '[data-key="advanced"]']);
+  $<HTMLButtonElement>('[data-key="advanced"]')!.click();
+  await until(() => $('.advanced'));
+  await wait(500);
+  r.advancedOutside = outside();
+  r.advancedScrollWidth = document.documentElement.scrollWidth;
+  r.advancedClientWidth = document.documentElement.clientWidth;
+  r.advancedInside = inside(['.advanced', '[data-key="tree-search"]', '.tree-row']);
 }
 
 async function main(): Promise<void> {
