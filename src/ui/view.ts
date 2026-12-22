@@ -7,7 +7,7 @@ import { progressShare, resultCounts, type AppState, type DialogState, type MapV
 import { identityCard, type CardSlot } from './card';
 import { complexitySvg, pictureSvg } from './picture';
 import { exampleSlot } from './examples';
-import { lineFocus, lineKeyAt } from './highlight';
+import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
 import { excludedFiles, mapNotices, type MapNotice } from './controls';
@@ -22,6 +22,7 @@ export interface Handlers extends GrowthHandlers, ControlHandlers {
   locale(locale: Locale): void;
   repoInput(value: string): void;
   token(value: string): void;
+  /** S27: opens or closes the load panel under the top bar (state field `tokenOpen`). */
   toggleToken(open?: boolean): void;
   openDownload(): void;
   closeDialog(): void;
@@ -59,8 +60,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...
   return el;
 }
 
+/** Parses an SVG string and adopts it into the page, so listeners that use its `ownerDocument` (touchLatch) see the page. */
 function svgElement(svg: string): SVGSVGElement {
-  return new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
+  return document.adoptNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement) as unknown as SVGSVGElement;
 }
 
 const asset = (name: string) => new URL(`./assets/${name}.svg`, import.meta.url).href;
@@ -146,29 +148,60 @@ function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   );
   const brand = h('button', { type: 'button', class: 'brand', 'data-key': 'brand', onclick: () => on.home() }, logo(), h('span', {}, c.brand));
   if (s.screen === 'first') return h('header', { class: 'topbar' }, brand, h('div', { class: 'spacer' }), lang);
-  const repo = h('input', {
-    type: 'text',
-    class: 'input top-repo',
-    value: s.repoInput,
-    placeholder: c.form.repoPlaceholder,
-    'aria-label': c.form.repoLabel,
-    autocomplete: 'off',
-    spellcheck: 'false',
-    'data-key': 'top-repo',
-    oninput: (e: Event) => on.repoInput((e.target as HTMLInputElement).value),
-  });
-  const form = h(
-    'form',
-    { class: 'top-form', onsubmit: (e: Event) => (e.preventDefault(), on.build()) },
-    repo,
+  // S27 (PRD R9, Figma 상단 바 8:78 불러오기): one button opens the load panel in place; the v2 address field and
+  // 「토큰」 button are gone (AC2-2). Under 1024px the button takes a second row of its own (ia.json SC2.1).
+  const load = h(
+    'div',
+    { class: 'load-wrap' },
     h(
       'button',
-      { type: 'button', class: 'btn btn-text', 'aria-expanded': String(s.tokenOpen), 'aria-controls': 'token-sheet', 'data-key': 'top-token', onclick: () => on.toggleToken() },
-      c.top.token,
+      { type: 'button', class: 'btn btn-secondary load-open', 'aria-expanded': String(s.tokenOpen), 'aria-controls': 'load-panel', 'data-key': 'load-open', onclick: () => on.toggleToken() },
+      c.top.load,
     ),
-    h('button', { type: 'submit', class: 'btn btn-secondary', 'data-key': 'top-build' }, c.form.generate),
+    s.tokenOpen && loadPanel(s, c, on),
   );
-  return h('header', { class: 'topbar' }, brand, form, h('div', { class: 'spacer' }), lang);
+  return h('header', { class: 'topbar' }, brand, h('div', { class: 'spacer' }), load, lang);
+}
+
+/**
+ * The load panel (Figma 불러오기 패널 151:2884, 불러오는 중 189:420, 오류 189:434): repository field, token field,
+ * guide link and 노선도 만들기, with progress or the error under the button as on SC1 (R2). It stays open while the
+ * map loads and when it fails; a new map closes it (mapReady). While loading the fields are locked (R4).
+ */
+function loadPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const locked = isLocked(s, 'repo');
+  const repo = h('input', {
+    type: 'text',
+    class: 'input',
+    value: s.repoInput,
+    placeholder: c.form.repoPlaceholder,
+    autocomplete: 'off',
+    spellcheck: 'false',
+    disabled: locked,
+    'data-key': 'load-repo',
+    oninput: (e: Event) => on.repoInput((e.target as HTMLInputElement).value),
+  });
+  const repoField = field('load-repo', c.form.repoLabel, repo, c.form.repoHelp);
+  if (locked) repoField.classList.add('locked');
+  let notice: Child = null;
+  if (s.busy && s.progress)
+    notice = h('div', { class: 'progress', role: 'status', 'data-key': 'load-notice' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress));
+  else if (s.failure)
+    notice = h('div', { class: 'load-notice', 'data-key': 'load-notice' }, errorAlert(failureText(s, c, false)), s.failure.code === 'bad-token' && guideLink(c, on, 'guide-open-load-error'));
+  return h(
+    'form',
+    { class: 'load-panel', id: 'load-panel', 'aria-label': c.top.load, novalidate: true, onsubmit: (e: Event) => (e.preventDefault(), on.build()) },
+    repoField,
+    tokenField(s, c, on, 'load-token'),
+    guideLink(c, on, 'guide-open-load', locked),
+    h('button', { type: 'submit', class: 'btn btn-primary btn-build', disabled: isLocked(s, 'build'), 'data-key': 'load-build' }, s.busy ? c.form.generating : c.form.generate),
+    notice,
+  );
+}
+
+/** The scrim under the top bar while the load panel is open (Figma 201:5026); a press on it closes the panel. */
+function loadScrim(on: Handlers): HTMLElement {
+  return h('div', { class: 'scrim', 'aria-hidden': 'true', 'data-key': 'load-scrim', onclick: () => on.toggleToken(false) });
 }
 
 /**
@@ -299,11 +332,27 @@ function failureText(s: AppState, c: ScreenCopy, onMap: boolean): string {
   return `${text} ${c.map.keptPrevious}`;
 }
 
+/** Legend rows are picked under their own key, so only they open the folder tooltip. */
+const LEGEND_KEY = 'lg:';
+
+/** Folders of a line for the legend tooltip (PRD R10): the line's module paths, a split hub file under its folder. */
+export function lineFolders(view: MapView, line: string): string[] {
+  const l = view.draw.result.clustered.lines.find((x) => x.id === line);
+  return l ? l.modules.map((m) => (m === '.' ? '/' : m.replace(/\/~/, '/').replace(/^~/, ''))) : [];
+}
+
+/** The tooltip on screen now, placed again when the page scrolls (it is fixed, so the map card never clips it). */
+let shownTip: (() => void) | null = null;
+let tipScroll = false;
+
 /**
- * Hovering a line, a station or a legend row brings its line(s) forward and fades the rest (v1 behaviour). The classes
- * come from highlight.ts, which the SC1 example maps use too (AC1-5); touch handling there (touchLatch) is S27's.
+ * Hovering a line, a station or a legend row brings its line(s) forward and fades the rest (v1 behaviour); a legend
+ * row also opens the tooltip with every folder of its line (S27, PRD R10, Figma 범례 툴팁 참고 189:475). Pointer
+ * handling is highlight.ts's touchLatch, as on the SC1 example maps: a mouse hovers, a touch tap latches until the
+ * same thing is tapped again or the finger taps outside (SYSTEM §4-13, OPEN YT-20, AC2-3). Growth snapshots pass no
+ * view: they highlight the same way and open no tooltip.
  */
-function attachHover(svg: SVGSVGElement): void {
+function attachHover(svg: SVGSVGElement, view?: MapView): HTMLElement {
   for (const path of svg.querySelectorAll<SVGPathElement>('path.ln')) {
     const hit = path.cloneNode(true) as SVGPathElement;
     hit.setAttribute('class', 'hit');
@@ -312,17 +361,56 @@ function attachHover(svg: SVGSVGElement): void {
     path.after(hit);
   }
   const focus = lineFocus(svg);
-  svg.addEventListener('pointerover', (e) => focus.set(lineKeyAt(e.target)?.split(' ') ?? []));
-  svg.addEventListener('pointerleave', () => focus.set([]));
+  const tip = h('div', { class: 'legend-tip', role: 'tooltip', hidden: true, 'data-key': 'legend-tip' });
+  const pick = (target: EventTarget | null) => {
+    const row = target instanceof Element ? target.closest('g.lg[data-line]') : null;
+    return row ? `${LEGEND_KEY}${row.getAttribute('data-line')}` : lineKeyAt(target);
+  };
+  const place = (row: Element) => {
+    const r = row.getBoundingClientRect();
+    tip.style.left = '0px';
+    tip.style.top = '0px';
+    const t = tip.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - t.width - 8));
+    const below = r.bottom + 4;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(below + t.height > window.innerHeight ? r.top - t.height - 4 : below)}px`;
+  };
+  touchLatch(svg, pick, (key) => {
+    const legend = key?.startsWith(LEGEND_KEY) ? key.slice(LEGEND_KEY.length) : null;
+    focus.set(legend ? [legend] : key?.split(' ') ?? []);
+    const row = legend ? svg.querySelector(`g.lg[data-line="${legend}"]`) : null;
+    if (!row || !legend || !view) {
+      tip.hidden = true;
+      shownTip = null;
+      return;
+    }
+    const c = screenCopy[tipLocale];
+    const folders = lineFolders(view, legend);
+    const name = view.draw.result.network.lines.find((l) => l.id === legend)?.name ?? legend;
+    tip.replaceChildren(h('p', { class: 'legend-tip-title' }, c.map.folders(name, folders.length)), ...folders.map((f) => h('p', { class: 'legend-tip-folder' }, f)));
+    tip.hidden = false;
+    place(row);
+    shownTip = () => (row.isConnected ? place(row) : (tip.hidden = true));
+    if (!tipScroll) {
+      tipScroll = true;
+      window.addEventListener('scroll', () => shownTip?.(), { passive: true, capture: true });
+    }
+  });
+  return tip;
 }
+
+/** Screen language of the tooltip title, set on every render. */
+let tipLocale: Locale = 'ko';
 
 /** The map SVG of a view, parsed once and moved between redraws so hover state and parsing are not redone. */
 const mapNodes = new WeakMap<MapView, SVGSVGElement>();
+const mapTips = new WeakMap<SVGSVGElement, HTMLElement>();
 function mapNode(view: MapView): SVGSVGElement {
   let svg = mapNodes.get(view);
   if (!svg) {
     svg = svgElement(view.draw.result.svg);
-    attachHover(svg);
+    mapTips.set(svg, attachHover(svg, view));
     attachZoom(svg);
     mapNodes.set(view, svg);
   }
@@ -358,14 +446,17 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   if (growthOpen(s)) return growthScreen(s, c, on);
   const view = s.view!;
   let notice: HTMLElement;
-  if (s.busy && s.progress)
+  // S27: with the load panel open its progress and error sit under its button (R2), so the column above the map
+  // keeps the control notices; a build started elsewhere (a shared link) still reports here.
+  if (s.busy && s.progress && !s.tokenOpen)
     notice = h('div', { class: 'notice', role: 'status' }, h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress)));
-  else if (s.failure) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
+  else if (s.failure && !s.tokenOpen) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
   else notice = controlsNotice(s, c);
   const repo = `${view.owner}/${view.name}`;
-  const n = resultCounts(view);
-  const area = h('div', { class: s.busy || controlsOf(s).scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
-  area.append(mapNode(view));
+  const ctl = controlsOf(s);
+  const area = h('div', { class: s.busy || ctl.scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
+  const svg = mapNode(view);
+  area.append(svg, mapTips.get(svg)!);
   return h(
     'main',
     { class: 'result' },
@@ -373,32 +464,29 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       'div',
       { class: 'map-side' },
       notice,
+      // S27 header row (PRD R8, Figma 머리 줄 152:888): repository name, then 노선도 설정 (panel folded, or under
+      // 1024px where it opens the sheet), 성장 보기 and 내려받기, locked while a map loads (R4). It is a child of
+      // the map column, not of the card, so it stays under the top bar past the card's end; the result line is gone.
       h(
-        'section',
-        { class: 'map-card' },
-        area,
+        'div',
+        { class: 'map-head', 'data-key': 'map-head' },
+        h('h2', { class: 'map-name', title: repo }, repo),
         h(
           'div',
-          { class: 'card-foot' },
-          h('p', { class: 'result-line' }, s.busy ? c.map.previous : c.map.result(n.files, n.stations, n.lines)),
-          h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'growth-open', onclick: () => on.openGrowth() }, c.growth.open),
-          !controlsOf(s).panelOpen &&
-            h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'controls-open', onclick: () => on.togglePanel(true) }, c.controls.title),
-          h('button', { type: 'button', class: 'btn btn-primary', 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
+          { class: 'map-actions' },
+          h(
+            'button',
+            { type: 'button', class: ctl.panelOpen ? 'btn btn-secondary settings-open panel-shown' : 'btn btn-secondary settings-open', 'data-key': 'controls-open', onclick: () => on.togglePanel(true) },
+            c.controls.title,
+          ),
+          h('button', { type: 'button', class: 'btn btn-secondary', disabled: isLocked(s, 'growth'), 'data-key': 'growth-open', onclick: () => on.openGrowth() }, c.growth.open),
+          h('button', { type: 'button', class: 'btn btn-primary', disabled: isLocked(s, 'download'), 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
         ),
       ),
+      h('section', { class: 'map-card' }, area),
       identitySection(view, c),
     ),
     controlsPanel(s, c, on),
-  );
-}
-
-function tokenSheet(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
-  return h(
-    'div',
-    { class: 'token-sheet', id: 'token-sheet' },
-    tokenField(s, c, on, 'top-token-field'),
-    h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'token-close', onclick: () => on.toggleToken(false) }, c.close),
   );
 }
 
@@ -523,8 +611,9 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
   const guideOpener = root.querySelector<HTMLElement>('.guide-overlay')?.dataset.opener ?? null;
 
   document.documentElement.lang = s.locale;
+  tipLocale = s.locale;
   const parts: Child[] = [topBar(s, c, on)];
-  if (s.screen === 'map' && s.tokenOpen) parts.push(tokenSheet(s, c, on));
+  if (s.screen === 'map' && s.tokenOpen) parts.push(loadScrim(on));
   parts.push(s.screen === 'map' && s.view ? mapScreen(s, c, on) : firstScreen(s, c, on));
   if (s.dialog && s.view) parts.push(dialog(s, c, on, env));
   // S25: while SC6 is open everything under it is inert, so keyboard focus stays in the overlay.
@@ -533,6 +622,7 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
     parts.push(guideOverlay(s, c, on));
   }
   root.replaceChildren(...(parts.filter(Boolean) as Node[]));
+  syncTopbar(root);
 
   const guideTarget = s.guide && !guideOpener ? 'guide-close' : !s.guide && guideOpener ? guideOpener : null;
   const target = guideTarget ?? (s.dialog && !hadDialog ? 'dialog-close' : !s.dialog && hadDialog ? 'download' : key);
@@ -541,6 +631,20 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
     el.focus({ preventScroll: true });
     // Only text-like inputs have a caret; a range or checkbox reports null and refuses setSelectionRange.
     if (caret && caret[0] !== null && el instanceof HTMLInputElement && el.type !== 'checkbox' && target === key) el.setSelectionRange(caret[0], caret[1]);
+  }
+}
+
+/**
+ * S27: the top bar's height as `--topbar-h`, where the sticky header row stops and the scrim starts (the bar takes
+ * two rows under 1024px). Measured after each draw and on resize.
+ */
+let topbarResize = false;
+function syncTopbar(root: HTMLElement): void {
+  const bar = root.querySelector<HTMLElement>('.topbar');
+  if (bar) document.documentElement.style.setProperty('--topbar-h', `${bar.getBoundingClientRect().height}px`);
+  if (!topbarResize && typeof window !== 'undefined') {
+    topbarResize = true;
+    window.addEventListener('resize', () => syncTopbar(root));
   }
 }
 
@@ -711,11 +815,15 @@ function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement 
 
 function controlsPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement | null {
   const ctl = controlsOf(s);
-  if (!ctl.panelOpen) return null;
+  if (!ctl.panelOpen && !ctl.sheetOpen) return null;
   const k = ctl.counts;
+  // S27: the same panel is the right panel from 1024px (`panel-open`) and the bottom sheet under it (`sheet-open`,
+  // PRD R11, Figma 노선도 설정 시트 360 참고 189:488); the stylesheet shows the one the width calls for.
+  const cls = ['panel', s.busy && 'busy', ctl.panelOpen && 'panel-open', ctl.sheetOpen && 'sheet-open'].filter(Boolean).join(' ');
   return h(
     'aside',
-    { class: s.busy ? 'panel busy' : 'panel', 'aria-labelledby': 'controls-title', inert: s.busy },
+    { class: cls, 'aria-labelledby': 'controls-title', inert: s.busy },
+    h('div', { class: 'sheet-handle', 'aria-hidden': 'true' }),
     h('div', { class: 'panel-head' }, h('h2', { id: 'controls-title' }, c.controls.title), h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'controls-close', onclick: () => on.togglePanel(false) }, c.close)),
     h(
       'div',

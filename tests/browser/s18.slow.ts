@@ -7,7 +7,7 @@
  * Opens the real app page (index.html) with a fake GitHub built from the CC2 fixtures (s18-fake.ts) and a driver
  * (s18-driver.ts), at 360x800 and 1280x800, and once more at 360 in dark mode. Checks:
  *  - AC7-1: at 360px no horizontal scroll; map, Identity card, download button and top bar controls inside the width;
- *    the token field and the download dialog too.
+ *    the load panel (v3 S27, repository and token fields) and the download dialog too.
  *  - AC7-4 (automatic part): first screen guide, placeholder https://github.com/user/metrository (v3 AC1-1), building
  *    vitejs/vite gives a map, console errors 0. The example maps' rotation (v2 AC7-4) was replaced by v3 S26 (AC1-4):
  *    tests/browser/s26.slow.ts.
@@ -15,7 +15,8 @@
  *    the map SVG string is unchanged.
  *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
  *  - SC4 growth view (S16): nothing outside the width at 360px.
- *  - SC2 controls panel and SC3 advanced settings (S15): panel, 고급 설정, file tree inside the width.
+ *  - SC2 controls panel and SC3 advanced settings (S15): panel, 고급 설정, file tree inside the width (under 1024px the
+ *    v3 S27 bottom sheet, opened from the header row).
  *  - R31: in dark mode the page uses the dark tokens (canvas #0D0E16, card radius 6px); the map stays paper (D22).
  */
 import { spawn } from 'node:child_process';

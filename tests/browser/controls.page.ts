@@ -31,9 +31,10 @@ async function main() {
     click(`preset-${id}`);
     await until(() => $(`[data-key="preset-${id}"]`)?.getAttribute('aria-pressed') === 'true', `${id} pressed`);
     check(`${id}: sliders ${lines}/${stations}`, value('lines') === String(lines) && value('stations') === String(stations), `${value('lines')}/${value('stations')}`);
-    const line = $('.result-line')!.textContent ?? '';
-    const [st, ln] = (line.match(/\d+/g) ?? []).slice(1).map(Number);
-    check(`${id}: result within the sliders`, st <= stations && ln <= lines, line);
+    // v3 S27 deleted the result line under the map (PRD R8): count the drawn stations and legend rows instead.
+    const st = document.querySelectorAll('.map-area svg circle.st, .map-area svg circle.st-x').length;
+    const ln = document.querySelectorAll('.map-area svg g.lg').length;
+    check(`${id}: result within the sliders`, st > 0 && st <= stations && ln > 0 && ln <= lines, `${st} stations, ${ln} lines`);
     check(`${id}: svg drawn`, svgText().length > 0, before.length);
   }
   check('presets made no GitHub request', github().length === fetched, github().slice(fetched).join(' '));
@@ -107,8 +108,8 @@ async function main() {
   if (shot === 'refused') return;
 
   click('controls-close');
-  await until(() => !$('.panel') && !!$('[data-key="controls-open"]'), 'panel closed');
-  check('closing the panel puts 노선도 설정 in the card foot', !!$('.card-foot [data-key="controls-open"]'));
+  await until(() => !$('.panel') && !!$('[data-key="controls-open"]')?.offsetWidth, 'panel closed');
+  check('closing the panel puts 노선도 설정 in the header row (v3 S27)', !!$('.map-head [data-key="controls-open"]')?.offsetWidth);
   click('controls-open');
   await until(() => !!$('.panel'), 'panel back');
   check('panel opens again', !!$('.panel'));

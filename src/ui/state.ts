@@ -64,7 +64,7 @@ export interface AppState extends GrowthSlice {
   repoInput: string;
   /** Private-repository token, memory only (R4, AC1-2). */
   token: string;
-  /** The token field under the SC2 top bar is open. */
+  /** S27: the load panel under the top bar's 「다른 저장소 불러오기」 is open (PRD R9). The v2 name stays to keep the diff small. */
   tokenOpen: boolean;
   busy: boolean;
   progress: Progress | null;
