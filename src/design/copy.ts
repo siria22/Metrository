@@ -10,6 +10,17 @@ const num = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g
 /** English count with the noun: 1 file, 2 files. */
 const plural = (n: number, noun: string) => `${num(n)} ${Math.round(n) === 1 ? noun : `${noun}s`}`;
 
+/** A change with its sign: +12, -3, and 0 without a sign (COPY §4, `_writing.md` §7). The one maker of signed counts. */
+export const signed = (n: number): string => {
+  const r = Math.round(n);
+  return r > 0 ? `+${num(r)}` : r < 0 ? `-${num(-r)}` : '0';
+};
+
+/** What stopped a growth series: the GitHub limit or the network (SYSTEM §1 GrowthSeries `stoppedBy`). */
+type GrowthStopCode = 'rate-limit' | 'network';
+/** How the snapshots were picked (SYSTEM §4-7); null never reaches the screen with snapshots. */
+type GrowthBasis = 'releases' | 'tags' | 'monthly';
+
 /** Korean explanations of the English type names shown on the artwork. */
 const ARCHETYPE_KO: Record<string, string> = {
   'Hub City': '허브 하나에 연결이 몰린 구조',
@@ -162,6 +173,46 @@ const ko = {
     high: '100',
   },
 
+  /** SC4: the growth view and its snapshot slider (S16, ia.json SC4). `open` is the SC2.5 button. */
+  growth: {
+    open: '성장 보기',
+    title: '성장 보기',
+    back: '노선도로 돌아가기',
+    slider: '시점',
+    position: (index: number, total: number) => `시점 ${num(total)}개 중 ${num(index)}번째`,
+    prev: '이전 시점',
+    next: '다음 시점',
+    /** Change from the snapshot before, signed (COPY §4). */
+    change: (files: number, stations: number) => `파일 ${signed(files)}, 역 ${signed(stations)}`,
+    /** The first snapshot has nothing before it: its own counts. */
+    counts: (files: number, stations: number) => `파일 ${num(files)}개, 역 ${num(stations)}개`,
+    map: (label: string) => `${label} 시점 노선도`,
+    basis: (mode: GrowthBasis, points: number, cap: number) =>
+      mode === 'monthly'
+        ? `릴리스 태그가 없어 달마다 마지막 커밋으로 시점을 나눴습니다. 달이 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`
+        : `릴리스 태그 ${num(points)}개로 시점을 나눴습니다. 태그가 ${num(cap)}개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`,
+    skipped: (labels: string[]) => `분석할 소스 파일이 없는 시점 ${num(labels.length)}개(${labels.join(', ')})는 건너뛰었습니다.`,
+    starting: '시점 노선도를 만드는 중',
+    building: (done: number, total: number) => `시점 노선도를 만드는 중 (${num(done)}/${num(total)})`,
+    /** A stopped series keeps what it made; `clock` is when the limit resets (HH:MM), null when GitHub did not say. */
+    stopped: (code: GrowthStopCode, made: number, rest: number, clock: string | null) => {
+      if (made === 0)
+        return code === 'network'
+          ? 'GitHub에서 파일을 받지 못해 시점 노선도를 만들지 못했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.'
+          : `GitHub 호출 한도에 걸려 시점 노선도를 만들지 못했습니다. ${clock ?? '한 시간쯤'} 뒤에 다시 시도해 주세요.`;
+      return code === 'network'
+        ? `GitHub에서 파일을 받지 못해 시점 ${num(made)}개까지만 만들었습니다. 네트워크 연결을 확인하고 다시 시도하면 남은 ${num(rest)}개를 이어서 만듭니다.`
+        : `GitHub 호출 한도에 걸려 시점 ${num(made)}개까지만 만들었습니다. ${clock ?? '한 시간쯤'} 뒤에 다시 시도하면 남은 ${num(rest)}개를 이어서 만듭니다.`;
+    },
+    retry: '다시 시도',
+    emptyTitle: '시점을 나눌 수 없는 저장소',
+    /** No tags and every commit in one month (ia.json SC4 빈 상태). */
+    emptyMonthly: '이 저장소는 릴리스 태그가 없고 커밋도 한 달 안에만 있어 시점이 하나뿐입니다. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.',
+    /** At most one snapshot had source files to draw. */
+    emptyDrawable: (drawable: number) =>
+      `이 저장소는 그릴 소스 파일이 있는 시점이 ${drawable === 0 ? '없습니다' : '하나뿐입니다'}. 노선도로 돌아가면 지금 구조를 볼 수 있습니다.`,
+  },
+
   /** SC5: the download dialog. */
   dialog: {
     title: '내려받기',
@@ -291,6 +342,40 @@ const en: ScreenCopy = {
     complexityValue: (score) => `${Math.round(score)}/100`,
     low: '0',
     high: '100',
+  },
+
+  growth: {
+    open: 'View growth',
+    title: 'Growth view',
+    back: 'Back to map',
+    slider: 'Snapshot',
+    position: (index, total) => `Snapshot ${num(index)} of ${num(total)}`,
+    prev: 'Previous snapshot',
+    next: 'Next snapshot',
+    change: (files, stations) => `Files ${signed(files)}, stations ${signed(stations)}`,
+    counts: (files, stations) => `${plural(files, 'file')}, ${plural(stations, 'station')}`,
+    map: (label) => `Map at ${label}`,
+    basis: (mode, points, cap) =>
+      mode === 'monthly'
+        ? `The repository has no release tags, so snapshots follow the last commit of each month. With more than ${num(cap)} months, the first and last are kept and the rest are picked evenly.`
+        : `Snapshots follow ${plural(points, 'release tag')}. With more than ${num(cap)} tags, the first and last are kept and the rest are picked evenly.`,
+    skipped: (labels) => `Left out ${plural(labels.length, 'snapshot')} with no source files to analyze: ${labels.join(', ')}.`,
+    starting: 'Building snapshot maps',
+    building: (done, total) => `Building snapshot maps (${num(done)}/${num(total)})`,
+    stopped: (code, made, rest, clock) => {
+      if (made === 0)
+        return code === 'network'
+          ? 'Could not fetch files from GitHub, so no snapshot map was built. Check your network connection and try again.'
+          : `The GitHub API rate limit stopped the snapshot maps before any was built. Try again ${clock ? `after ${clock}` : 'in about an hour'}.`;
+      return code === 'network'
+        ? `Could not fetch files from GitHub, so the build stopped after ${plural(made, 'snapshot')}. Check your network connection and try again to build the remaining ${num(rest)}.`
+        : `The GitHub API rate limit stopped the build after ${plural(made, 'snapshot')}. Try again ${clock ? `after ${clock}` : 'in about an hour'} to build the remaining ${num(rest)}.`;
+    },
+    retry: 'Try again',
+    emptyTitle: 'No snapshots to compare',
+    emptyMonthly: 'This repository has no release tags and all its commits fall within one month, so it has only one snapshot. Go back to the map to see its current structure.',
+    emptyDrawable: (drawable) =>
+      `${drawable === 0 ? 'No snapshot' : 'Only one snapshot'} of this repository has source files to draw. Go back to the map to see its current structure.`,
   },
 
   dialog: {
