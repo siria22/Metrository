@@ -1,7 +1,7 @@
 // 화면 문구와 이미지 문구는 모두 이 파일에 둔다. 화면 코드와 렌더러는 이 파일의 키만 부른다.
 // screenCopy: 화면 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다(PRD R27, AC7-3).
 // imageCopy: 이미지 안 문구, 화면 언어와 상관없이 영어다(PRD R24).
-// copy: v1 모양 그대로 둔 한국어 묶음. S5와 S3이 screenCopy[locale]와 imageCopy로 옮길 때까지 main.ts와 render.ts가 읽는다.
+// copy: v1 모양 그대로 둔 한국어 묶음. S5가 screenCopy[locale]로 옮길 때까지 main.ts가 읽는다. 렌더러는 imageCopy만 읽는다(S3).
 
 import type { PresetId } from './presets';
 
@@ -260,20 +260,13 @@ export const imageCopy = {
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
   unclassified: 'Unclassified',
   complexityValue: (score: number) => `${Math.round(score)}/100`,
+  /** Ends of the Complexity bar in its picture. */
+  complexityScale: { low: '0', high: '100' },
   drawnWith: 'Drawn with Metrository',
   scanHint: 'Scan to open the live map.',
 };
 
-/** v1 shape: Korean screen copy plus v1's artwork text. render.ts reads `artwork` until S3 moves it to imageCopy. */
-export const copy = {
-  ...ko,
-  artwork: {
-    legend: '노선',
-    lineName: (name: string, extra: number) => (extra > 0 ? `${name} 외 ${extra}` : name),
-    stats: (files: number, stations: number, lines: number) => `파일 ${num(files)}개, 역 ${num(stations)}개, 노선 ${num(lines)}개`,
-    /** Type names stay in English on the artwork (Sirius 2026-12-21); the report panel explains them in Korean. */
-    identity: (combined: string, urban: string, scale: string) => `${combined}, ${urban}, ${scale}`,
-  },
-};
+/** v1 shape: the Korean screen copy. main.ts reads it until S5 moves the screens to screenCopy[locale]. */
+export const copy = { ...ko };
 
 export { num as formatNumber };
