@@ -19,14 +19,14 @@ export const signed = (n: number): string => {
 /** What stopped a growth series: the GitHub limit or the network (SYSTEM §1 GrowthSeries `stoppedBy`). */
 type GrowthStopCode = 'rate-limit' | 'network';
 
-/** Korean explanations of the English type names shown on the artwork. */
+/** Korean explanations of the English type names shown on the artwork, one 해요체 sentence each (COPY §3 카드 설명, OPEN YT-24). */
 const ARCHETYPE_KO: Record<string, string> = {
-  'Hub City': '허브 하나에 연결이 몰린 구조',
-  'Linear Town': '한 줄로 길게 이어진 구조',
-  'Loop Network': '되돌아오는 순환 경로가 많은 구조',
-  'Grid City': '연결이 고르게 퍼진 구조',
-  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조',
-  'Branching City': '위에서 아래로 갈라지는 계층 구조',
+  'Hub City': '허브 하나에 연결이 몰린 구조예요',
+  'Linear Town': '한 줄로 길게 이어진 구조예요',
+  'Loop Network': '되돌아오는 순환 경로가 많은 구조예요',
+  'Grid City': '연결이 고르게 퍼진 구조예요',
+  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조예요',
+  'Branching City': '위에서 아래로 갈라지는 계층 구조예요',
 };
 /** One sentence per city layout and scale value (PRD R15, OPEN D5). No counts: the card reads like a personality test (R13). */
 const URBAN_KO: Record<string, string> = {
@@ -42,13 +42,14 @@ const SCALE_KO: Record<string, string> = {
   Metropolis: '끝에서 끝까지 한참 걸리는 거대 도시예요',
 };
 
+/** Capitalized like the city layout and scale sentences below, which share the card (S29). */
 const ARCHETYPE_EN: Record<string, string> = {
-  'Hub City': 'connections gather at one hub',
-  'Linear Town': 'one long chain',
-  'Loop Network': 'many paths loop back',
-  'Grid City': 'connections spread evenly',
-  'Modular Metropolis': 'split into several close-knit groups',
-  'Branching City': 'branches out from top to bottom',
+  'Hub City': 'Connections gather at one hub',
+  'Linear Town': 'One long chain',
+  'Loop Network': 'Many paths loop back',
+  'Grid City': 'Connections spread evenly',
+  'Modular Metropolis': 'Split into several close-knit groups',
+  'Branching City': 'Branches out from top to bottom',
 };
 /** The English of the same sentences, also used on the poster (PRD R30, OPEN D5). */
 const URBAN_EN: Record<string, string> = {
@@ -290,7 +291,7 @@ const ko = {
     unclassified: '미분류',
     nearest: (name: string, similarity: number) => `가장 가까운 유형 ${name}, 유사도 ${Math.round(similarity)}%`,
     weak: (second: string) => `약한 일치예요. ${second}에도 가까워요.`,
-    typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조` : (ARCHETYPE_KO[primary] ?? '')),
+    typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? '')),
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
     complexityValue: (score: number) => `${Math.round(score)}/100`,

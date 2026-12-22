@@ -4,8 +4,9 @@
 import { localeNames, screenCopy, type Locale, type ScreenCopy } from '../design/copy';
 import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
-import { identityCard, type CardSlot } from './card';
-import { complexitySvg, pictureSvg } from './picture';
+import { identityCard, stripBefore, type CardItem, type CardSlot } from './card';
+import { pictureSvg } from './picture';
+import { stripArt } from '../design/strip';
 import { exampleSlot } from './examples';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom } from './zoom';
@@ -479,21 +480,54 @@ function mapNode(view: MapView): SVGSVGElement {
   return svg;
 }
 
-const PICTURES: Record<CardSlot, (view: MapView, c: ScreenCopy) => string> = {
+const PICTURES: Record<Exclude<CardSlot, 'complexity'>, (view: MapView) => string> = {
   type: (v) => pictureSvg(pictureFor('type', v.identity.archetype.primary)),
   urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
-  complexity: (v, c) => complexitySvg(v.identity.ncs, c.identity.low, c.identity.high),
 };
 
-function identitySection(view: MapView, c: ScreenCopy): HTMLElement {
+/**
+ * S29 complexity item (Figma 복잡도 항목 153:1876, PRD R16, R19, R20): name, the comparison sentence, the strip of
+ * five made-up maps in the map's theme with this repository's mark between two cards, the caption, and the source
+ * line of the comparison table (RISKS K3, decision ledger RC7). No bar.
+ */
+function complexityItem(item: CardItem, view: MapView, repo: string, theme: MapTheme, c: ScreenCopy): HTMLElement {
+  const cards = stripArt(theme);
+  const before = stripBefore(view.identity.complexity.g, cards.map((card) => card.g));
+  const strip = h('div', { class: 'strip', 'aria-hidden': 'true' });
+  cards.forEach((card, i) => {
+    if (i === before) strip.append(stripMark(repo));
+    const slot = h('div', { class: 'strip-card' });
+    slot.append(svgElement(card.svg));
+    strip.append(slot);
+  });
+  if (before === cards.length) strip.append(stripMark(repo));
+  return h(
+    'div',
+    { class: 'id-item id-complexity', 'data-slot': item.slot },
+    h('p', { class: 'id-name' }, item.name),
+    h('p', { class: 'id-value' }, item.value),
+    strip,
+    h('p', { class: 'strip-caption' }, c.identity.stripCaption),
+    h('p', { class: 'strip-source' }, c.identity.metroSource),
+  );
+}
+
+/** This repository's place on the strip: a bar and the repository name under it (Figma 이 저장소 자리 153:2130). */
+function stripMark(repo: string): HTMLElement {
+  return h('div', { class: 'strip-mark' }, h('div', { class: 'strip-bar' }), h('p', { class: 'strip-repo', title: repo }, repo));
+}
+
+function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLElement {
+  const repo = `${view.owner}/${view.name}`;
   return h(
     'section',
     { class: 'identity', 'aria-labelledby': 'identity-title' },
     h('h2', { id: 'identity-title' }, c.identity.title),
-    ...identityCard(view.identity, c).map((item) => {
+    ...identityCard(view.identity, c, repo).map((item) => {
+      if (item.slot === 'complexity') return complexityItem(item, view, repo, theme, c);
       const pic = h('div', { class: 'pic' });
-      pic.append(svgElement(PICTURES[item.slot](view, c)));
+      pic.append(svgElement(PICTURES[item.slot](view)));
       return h(
         'div',
         { class: 'id-item', 'data-slot': item.slot },
@@ -546,7 +580,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
         ),
       ),
       h('section', { class: 'map-card' }, area),
-      identitySection(view, c),
+      identitySection(view, c, ctl.theme),
     ),
     controlsPanel(s, c, on),
   );
