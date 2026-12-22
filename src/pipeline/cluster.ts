@@ -5,6 +5,7 @@ import { buildModuleGraph } from './aggregate';
 import { findCities, type CityPlan } from './cities';
 import { louvain } from './louvain';
 import { allocate } from './select';
+import { followCities, type WarmCity } from './warm';
 
 const TRANSPARENT = new Set(['src', 'lib', 'source']);
 
@@ -183,8 +184,10 @@ export function clusterModules(mg: ModuleGraph, cfg: ClusteringConfig): Clustere
  * (square-root share of maxLines, at least one) and clusters inside it. Lines are numbered
  * globally by size. With one city this is exactly clusterModules.
  */
-export function clusterCities(mg: ModuleGraph, clean: CleanGraph, cfg: ClusteringConfig): ClusteredGraph {
-  const plans = findCities(mg, clean, Math.min(cfg.maxCities, cfg.maxLines));
+export function clusterCities(mg: ModuleGraph, clean: CleanGraph, cfg: ClusteringConfig, follow?: readonly WarmCity[]): ClusteredGraph {
+  const maxCities = Math.min(cfg.maxCities, cfg.maxLines);
+  // A growth snapshot keeps the latest snapshot's cities (SYSTEM §4-7).
+  const plans = follow?.length ? followCities(findCities(mg, clean, maxCities), mg, follow, maxCities) : findCities(mg, clean, maxCities);
   if (plans.length <= 1) {
     const one = clusterModules(mg, cfg);
     one.cities[0].name = plans[0]?.name ?? clean.meta.name;

@@ -61,7 +61,7 @@ export function stationNeed(clustered: ClusteredGraph, pinned: Set<FileId>, excl
 }
 
 /** Stage E: hierarchical station budget (city > line > file) and representative selection. */
-export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, scored: ScoredGraph, cfg: SelectionConfig): SelectedGraph {
+export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, scored: ScoredGraph, cfg: SelectionConfig, prefer?: ReadonlySet<FileId>): SelectedGraph {
   const pinned = clean(cfg.pinned);
   const excluded = clean(cfg.excluded);
   const both = pinned.filter((f) => excluded.includes(f));
@@ -74,7 +74,9 @@ export function selectStations(graph: CleanGraph, clustered: ClusteredGraph, sco
   const ex = new Set(excluded);
   const pin = new Set(pinned);
   const score = (f: FileId) => scored.scores[f]?.station ?? 0;
-  const byScore = (a: FileId, b: FileId) => score(b) - score(a) || cmp(a, b);
+  // Growth (SYSTEM §4-7): on an equal score the neighbouring snapshot's stations go first.
+  const preferred = (f: FileId) => (prefer?.has(f) ? 1 : 0);
+  const byScore = (a: FileId, b: FileId) => score(b) - score(a) || preferred(b) - preferred(a) || cmp(a, b);
 
   const lines = clustered.lines;
   const { eligible, pinnedIn, minimum, need, total: needSum } = stationNeed(clustered, pin, ex, cfg.minStationsPerLine);
