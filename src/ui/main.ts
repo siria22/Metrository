@@ -9,6 +9,7 @@ import { fetchRepository } from './collect';
 import type { MetroResult } from '../pipeline/generate';
 import { SelectionError } from '../pipeline/select';
 import { synthetic } from '../synthetic/graphs';
+import { downloadPng as exportPng, downloadSvg as exportSvg } from '../export';
 
 type Attrs = Record<string, string | number | boolean | EventListener>;
 
@@ -270,39 +271,14 @@ function fileBase(): string {
   return m ? `${m.owner}-${m.name}-metro`.replace(/[^\w.-]+/g, '-') : 'metro';
 }
 
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function downloadSvg() {
   if (!result) return;
-  save(new Blob([result.svg], { type: 'image/svg+xml' }), `${fileBase()}.svg`);
+  exportSvg(result.svg, fileBase());
 }
 
 async function downloadPng() {
   if (!result) return;
-  const svg = result.svg;
-  const w = Number(/width="(\d+)"/.exec(svg)?.[1] ?? 1200);
-  const hgt = Number(/height="(\d+)"/.exec(svg)?.[1] ?? 800);
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error('image'));
-    img.src = url;
-  });
-  const scale = 2;
-  const canvas = h('canvas', { width: w * scale, height: hgt * scale });
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(scale, scale);
-  ctx.drawImage(img, 0, 0);
-  URL.revokeObjectURL(url);
-  canvas.toBlob((blob) => blob && save(blob, `${fileBase()}.png`), 'image/png');
+  await exportPng(result.svg, { poster: false }, fileBase());
 }
 
 // Shareable links: ?repo=owner/name draws that repository on load, ?sample draws the example.
