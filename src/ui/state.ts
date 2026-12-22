@@ -332,7 +332,7 @@ export interface GrowthModel {
   notice: GrowthNotice | null;
   /** The empty state (ia.json SC4 빈 상태): at most one snapshot to show and nothing stopped. */
   empty: { monthly: boolean; drawable: number } | null;
-  /** How the snapshots were picked, for the caption (SC4.7). */
+  /** How the snapshots were picked, for the caption (SC4.7). `points` is the snapshots picked (at most the cap), not the tags there were (OPEN YT-14). */
   basis: { mode: GrowthMode; points: number; cap: number } | null;
   /** Picked snapshots left out because they had nothing to draw (S14 `skipped`, OPEN FB18). */
   skipped: string[];
@@ -376,7 +376,7 @@ export function growthModel(g: GrowthState): GrowthModel {
     dots,
     notice,
     empty,
-    basis: series?.mode ? { mode: series.mode, points: series.available, cap: SNAPSHOT_CAP } : null,
+    basis: series?.mode ? { mode: series.mode, points: pickedOf(g, series), cap: SNAPSHOT_CAP } : null,
     skipped: series?.skipped ?? [],
     dim: g.busy,
   };

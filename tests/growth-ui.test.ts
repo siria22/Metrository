@@ -95,9 +95,9 @@ describe('SC4 slider stops (PRD AC5-1, SYSTEM §4-7)', () => {
       expect([seen[0], seen[seen.length - 1]]).toEqual([tags[0], tags[tags.length - 1]]);
       // Past the last stop the slider stays on it.
       expect(growthModel(setGrowthIndex(s, expected.length + 3).growth!).index).toBe(expected.length - 1);
-      // The caption says how the stops were picked (SC4.7).
+      // The caption says how the stops were picked (SC4.7): n is the snapshots picked, at most 12 (OPEN YT-14).
       expect(ko.growth.basis(m.basis!.mode, m.basis!.points, m.basis!.cap)).toBe(
-        `릴리스 태그 ${tags.length}개로 시점을 나눴습니다. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`,
+        `릴리스 태그 ${expected.length}개로 시점을 나눴습니다. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.`,
       );
     });
   }
@@ -213,6 +213,14 @@ describe('SC4 states (ia.json SC4 기본, 빈 상태, 불러오는 중, 오류)'
       expect(m.skipped).toEqual(['v0.0.9', 'v0.0.10']);
       expect(ko.growth.skipped(m.skipped)).toBe('분석할 소스 파일이 없는 시점 2개(v0.0.9, v0.0.10)는 건너뛰었습니다.');
       expect(screenCopy.en.growth.skipped(['v0.0.9'])).toBe('Left out 1 snapshot with no source files to analyze: v0.0.9.');
+    });
+
+    it('more than 12 tags: the basis counts the 12 snapshots picked, not the tags there were (SC4.7, CASES H-1a)', () => {
+      const m = shown({ ...full, available: 30 });
+      expect(m.basis).toEqual({ mode: 'releases', points: SNAPSHOT_CAP, cap: SNAPSHOT_CAP });
+      expect(ko.growth.basis(m.basis!.mode, m.basis!.points, m.basis!.cap)).toBe(
+        '릴리스 태그 12개로 시점을 나눴습니다. 태그가 12개보다 많으면 처음과 마지막을 넣어 고르게 뽑습니다.',
+      );
     });
 
     it('one month and no tags: the empty state of the frame', () => {
