@@ -2,7 +2,8 @@
 // Values come from the Figma work file kcUKCKPjQv54mJ7sJase58, variable collection "Metrository 토큰",
 // modes Light and Dark (ia.json figma.ds). Names follow the Figma variable names: `space/4` is `--space-4`.
 // Colours are #RRGGBB strings, radius and space are px numbers.
-// The map palette (line colours and the paper and night map themes) is v1's, unchanged; OPEN D2 (S12) redesigns it.
+// The map palette (line colours and the paper and night map themes) follows OPEN D2 (S12): v1's twelve hues in
+// v1's order, one set per map theme, each colour at least 3:1 against its theme background.
 // Wiring the dark set to `prefers-color-scheme: dark` belongs to S18.
 
 const light = {
@@ -130,8 +131,10 @@ export interface IdentityPictureColors {
 }
 
 export interface Palette {
-  /** Line colours in line-index order; the renderer wraps around past the last one. */
+  /** Line colours on the paper theme, in line-index order; the renderer wraps around past the last one. */
   readonly lines: readonly string[];
+  /** The same twelve hues for the night theme, brighter where the paper tone is too dark for the night background. */
+  readonly nightLines: readonly string[];
   readonly map: { readonly [K in MapThemeName]: MapTheme };
   /** Share-link QR on the poster: dark modules on a light box in both map themes, so phones can read it. */
   readonly qr: { readonly dark: string; readonly light: string };
@@ -139,7 +142,24 @@ export interface Palette {
 }
 
 const palette: Palette = {
+  // OPEN D2 (S12). Hues stay v1's in v1's order. Paper deepens green, orange, teal, ochre and lime to reach 3:1 on
+  // the paper background; night keeps v1's bright tones and lightens the navy. v1's grey (slot 10) read as an
+  // intercity rail, so both sets use an azure there.
   lines: [
+    '#E3242B',
+    '#0067B1',
+    '#00873F',
+    '#CF7704',
+    '#8E44AD',
+    '#0E9BAA',
+    '#AB8903',
+    '#9B5523',
+    '#E6007E',
+    '#0295DA',
+    '#679B05',
+    '#1B2F8F',
+  ],
+  nightLines: [
     '#E3242B',
     '#0067B1',
     '#00A84D',
@@ -149,9 +169,9 @@ const palette: Palette = {
     '#C9A100',
     '#9B5523',
     '#E6007E',
-    '#6D7B8D',
+    '#0295DA',
     '#7BB31A',
-    '#1B2F8F',
+    '#6A6CD6',
   ],
   map: {
     paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#ECE7DC', rail: '#8A8A90' },

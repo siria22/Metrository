@@ -310,7 +310,10 @@ export const imageCopy = {
   /** Type names stay in English on the artwork (Sirius 2026-12-21). */
   identity: (combined: string, urban: string, scale: string) => `${combined}, ${urban}, ${scale}`,
   legend: 'Lines',
-  lineName: (name: string, extra: number) => (extra > 0 ? `${name} +${extra}` : name),
+  /** Line name as drawn; `nth` (2, 3, ...) tells apart lines that would otherwise share a name (PRD R13). */
+  lineName: (name: string, extra: number, nth = 1) => `${name}${nth > 1 ? ` ${nth}` : ''}${extra > 0 ? ` +${extra}` : ''}`,
+  /** Notation rows of the legend under the line rows (PRD R12; OPEN D1, D4). */
+  keys: { interchange: 'Interchange', passage: 'Transfer passage', intercity: 'Intercity rail' },
   stats: (files: number, stations: number, lines: number) => `${plural(files, 'file')}, ${plural(stations, 'station')}, ${plural(lines, 'line')}`,
   lastCommit: (date: string) => `Last commit ${date}`,
   /** Names of the four Identity slots on the poster. */
