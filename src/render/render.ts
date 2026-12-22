@@ -1,28 +1,14 @@
 import { copy } from '../design/copy';
+import { tokens } from '../design/tokens';
 import type { RenderConfig } from '../ir/config';
 import type { RepositoryIdentity } from '../identity';
 import type { MetroLayout, Point, ReductionReport } from '../ir/types';
 import { LABEL_FONT, textWidth } from '../pipeline/layout';
 
-export const LINE_COLORS = [
-  '#E3242B',
-  '#0067B1',
-  '#00A84D',
-  '#F28C00',
-  '#8E44AD',
-  '#00A0B0',
-  '#C9A100',
-  '#9B5523',
-  '#E6007E',
-  '#6D7B8D',
-  '#7BB31A',
-  '#1B2F8F',
-];
+// Colours come only from the token file (PRD AC7-2).
+export const LINE_COLORS = tokens.palette.lines;
 
-const THEMES = {
-  paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#ECE7DC', rail: '#8A8A90' },
-  night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090' },
-};
+const THEMES = tokens.palette.map;
 
 const FONT = "'Pretendard', 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
 
