@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "render": "vite-node scripts/render.ts"
+    "render": "vite-node scripts/render.ts",
+    "preview-image": "vite-node scripts/preview-image.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
