@@ -175,7 +175,8 @@ const en: ScreenCopy = {
 
   errors: {
     'bad-input': 'Could not read the repository address. Enter it as owner/repo.',
-    'not-found': 'Repository not found. Check the address and make sure the repository is public.',
+    'not-found-or-private': 'Repository not found. Check the address, or add a token if the repository is private.',
+    'bad-token': 'The token could not open the repository. Check that the token is correct and has not expired. An organization repository opens only if the organization allows fine-grained tokens.',
     'rate-limit': 'The GitHub API rate limit was reached. Try again in about an hour.',
     empty: 'The repository is empty. Enter the address of a repository with commits.',
     'no-source': 'No JavaScript or TypeScript files were found. Enter a different repository address.',
