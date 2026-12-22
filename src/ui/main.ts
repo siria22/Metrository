@@ -26,6 +26,10 @@ import {
   type MapView,
 } from './state';
 import { render, type Handlers, type ViewEnv } from './view';
+import { buildGrowthSeries } from '../growth';
+import { openGrowth } from './actions';
+import { closeGrowth, growthOpen, setGrowthIndex } from './state';
+import type { GrowthHandlers } from './view';
 
 // Colours, radii and spacing reach the stylesheet as custom properties made from the token file (AC7-2).
 // The dark set and `prefers-color-scheme` come with S18.
@@ -78,6 +82,7 @@ function report(error: unknown): void {
 }
 
 const on: Handlers = {
+  ...growthOn(),
   build: () => void build(store, { collect: fetchRepository, engine, frame: nextFrame }).then(report),
   home: () => store.set(goFirst(state)),
   locale: (l) => store.set(setLocale(state, l)),
@@ -114,3 +119,38 @@ draw();
 
 // A shared link (`?repo=owner/repo`) fills the field and starts building at once (R30, IA rule 「공유 링크로 열 때」).
 if (sharedRepo(location.search)) on.build();
+
+// ---- SC4 growth view (S16) ----
+
+/** Moves keyboard focus after SC4 opens or closes: to 노선도로 돌아가기, or back to 성장 보기. */
+function focusKey(key: string): void {
+  root.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
+function growthOn(): GrowthHandlers {
+  const deps = { series: buildGrowthSeries };
+  const open = (retry: boolean) => {
+    const done = openGrowth(store, deps, retry);
+    focusKey('growth-close');
+    // Collection errors are shown on screen; only an unexpected one goes to the console.
+    void done.then((e) => e && state.growth?.failure?.code === 'unknown' && console.error(e));
+  };
+  return {
+    openGrowth: () => open(false),
+    retryGrowth: () => open(true),
+    closeGrowth: () => {
+      store.set(closeGrowth(state));
+      focusKey('growth-open');
+    },
+    growthIndex: (index) => store.set(setGrowthIndex(state, index)),
+  };
+}
+
+// Capture phase, so it sees the token sheet before the Escape handler above closes it: one Escape closes one thing.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key === 'Escape' && growthOpen(state) && !state.dialog && !state.tokenOpen) on.closeGrowth();
+  },
+  true,
+);
