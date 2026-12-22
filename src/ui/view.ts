@@ -574,9 +574,8 @@ function treeRow(r: TreeRow, c: ScreenCopy, on: Handlers): HTMLElement {
     { class: 'tree-row', style: `padding-left: ${4 + r.depth * 18}px`, 'data-path': r.path },
     name,
     r.stations !== null && h('span', { class: 'tree-count' }, c.advanced.stations(r.stations)),
-    check(c.advanced.includePath(r.path), `tree-in-${r.path}`, r.include, () => on.treeCheck(r.path, 'include')),
-    h('span', { class: 'tree-gap' }),
-    check(c.advanced.excludePath(r.path), `tree-ex-${r.path}`, r.exclude, () => on.treeCheck(r.path, 'exclude')),
+    h('span', { class: 'tree-cell' }, check(c.advanced.includePath(r.path), `tree-in-${r.path}`, r.include, () => on.treeCheck(r.path, 'include'))),
+    h('span', { class: 'tree-cell' }, check(c.advanced.excludePath(r.path), `tree-ex-${r.path}`, r.exclude, () => on.treeCheck(r.path, 'exclude'))),
   );
 }
 
@@ -612,7 +611,7 @@ function advancedSection(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement 
     h('label', { class: 'search' }, icon('search'), search),
     h('p', { class: 'muted' }, c.advanced.remaining(Math.max(0, view.draw.tree.remaining))),
     treeError,
-    h('div', { class: 'tree-head', 'aria-hidden': 'true' }, h('span', {}, c.advanced.name), h('span', {}, c.advanced.include), h('span', {}, c.advanced.exclude)),
+    h('div', { class: 'tree-head', 'aria-hidden': 'true' }, h('span', { class: 'tree-head-name' }, c.advanced.name), h('span', { class: 'tree-cell' }, c.advanced.include), h('span', { class: 'tree-cell' }, c.advanced.exclude)),
     rows.length
       ? h('ul', { class: busy ? 'tree busy' : 'tree', inert: busy }, ...rows.map((r) => treeRow(r, c, on)))
       : h('p', { class: 'tree-empty' }, c.advanced.noMatch(ctl.treeQuery.trim())),

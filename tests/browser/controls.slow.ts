@@ -4,7 +4,7 @@
  * the page (tests/browser/controls.html); no request leaves the machine.
  *
  * Run: npx vite-node tests/browser/controls.slow.ts
- * Screenshots: SHOTS=<folder> npx vite-node tests/browser/controls.slow.ts  (sc2, sc3 and empty states, 1440 wide)
+ * Screenshots: SHOTS=<folder> npx vite-node tests/browser/controls.slow.ts  (sc2, sc3, empty and refused states, 1440 wide)
  * Browser: CHROME_PATH, else Chrome or Edge at the usual location.
  */
 import { spawn } from 'node:child_process';
@@ -78,7 +78,7 @@ async function main(): Promise<number> {
     const page = `http://127.0.0.1:${addr.port}/tests/browser/controls.html?repo=o/fixture`;
     const shots = process.env.SHOTS;
     if (shots) {
-      for (const s of ['sc2', 'sc3', 'empty']) await screenshot(browser, `${page}&shot=${s}`, resolve(shots, `controls-${s}.png`));
+      for (const s of ['sc2', 'sc3', 'empty', 'refused']) await screenshot(browser, `${page}&shot=${s}`, resolve(shots, `controls-${s}.png`));
       console.log(`controls.slow: screenshots in ${resolve(shots)}`);
       return 0;
     }

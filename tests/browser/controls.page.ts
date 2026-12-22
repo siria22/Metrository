@@ -81,6 +81,31 @@ async function main() {
   search.dispatchEvent(new Event('input', { bubbles: true }));
   await until(() => !!$('[data-path="examples"]'), 'tree back');
 
+  // SC3 오류: the fewest lines and stations, then include files without a station until one is refused.
+  const set = async (key: string, v: number) => {
+    const r = $<HTMLInputElement>(`[data-key="${key}"]`)!;
+    r.value = String(v);
+    r.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => value(key) === String(v) || Number(value(key)) > v, `${key} ${v}`);
+  };
+  await set('lines', 2);
+  await set('stations', 10);
+  click('tree-open-src');
+  await until(() => !!$('[data-path="src/m0.ts"]'), 'src open');
+  const refusedBefore = github().length;
+  for (let i = 0; i < 12 && !$('.advanced .alert-error'); i++) {
+    const box = $<HTMLInputElement>(`[data-key="tree-in-src/m${i}.ts"]`);
+    if (box && !box.checked) {
+      box.click();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  const alert = $('.advanced .alert-error');
+  check('a check over the cap is refused above the tree', !!alert && /더 포함할 수 있는 역 \d+개를 넘습니다\./.test(alert.textContent ?? ''), alert?.textContent);
+  check('the refusal sits right above the tree header', alert?.nextElementSibling?.classList.contains('tree-head') === true);
+  check('tree checks made no GitHub request', github().length === refusedBefore);
+  if (shot === 'refused') return;
+
   click('controls-close');
   await until(() => !$('.panel') && !!$('[data-key="controls-open"]'), 'panel closed');
   check('closing the panel puts 노선도 조절 in the card foot', !!$('.card-foot [data-key="controls-open"]'));
