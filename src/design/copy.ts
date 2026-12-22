@@ -136,6 +136,25 @@ type AspectKey = 'auto' | 'landscape' | 'square';
 const aspectNamesKo: Record<AspectKey, string> = { auto: '자동', landscape: '가로', square: '정사각' };
 const aspectNamesEn: Record<AspectKey, string> = { auto: 'Auto', landscape: 'Landscape', square: 'Square' };
 
+// S31 (v3): the 호출 한도 패널 on SC1 and SC4 (PRD R26, AC6-1; ia.json SC1 오류, SC4 오류; Figma 152:855).
+
+/** GitHub's primary REST limits per hour: without a token per IP address, with a token per account (PRD R26, RISKS K6). */
+const LIMIT_ANONYMOUS = 60;
+const LIMIT_TOKEN = 5000;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Local time of an epoch-ms instant as 「오후 3:42」 (ia.json SC1 오류, CASES H-1e). */
+const clockKo = (ms: number): string => {
+  const d = new Date(ms);
+  const h = d.getHours();
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad2(d.getMinutes())}`;
+};
+/** The same instant as 「3:42 PM」. */
+const clockEn = (ms: number): string => {
+  const d = new Date(ms);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
 const presetNamesKo: Record<PresetId, string> = { simple: '간단히', normal: '보통', detailed: '자세히' };
 const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Standard', detailed: 'Detailed' };
 
@@ -392,6 +411,21 @@ const ko = {
     docs: 'GitHub 공식 문서',
     docsUrl: TOKEN_DOCS_KO,
   },
+
+  /** S31: the 호출 한도 패널 under SC1 노선도 만들기 and in the SC4 notice slot (PRD R26, Figma 152:855). */
+  rateLimit: {
+    alert: '현재 환경에서의 호출 한도를 모두 소모했어요.',
+    title: 'GitHub 호출 한도',
+    anonymous: `토큰 없이 부르면 IP 주소마다 시간당 ${num(LIMIT_ANONYMOUS)}회예요. 같은 IP를 쓰는 사람끼리 나눠 써요.`,
+    token: `토큰을 넣으면 그 계정마다 시간당 ${num(LIMIT_TOKEN)}회로 늘어나요.`,
+    /** When the limit refills, local time; GitHub gives no time for a secondary limit (SYSTEM §4-9 v3, RISKS K6). */
+    refill: (at: number | null): string =>
+      at === null ? '한도가 다시 차는 시각은 GitHub가 알려 주지 않았어요. 적어도 1분 기다린 뒤 다시 시도해 주세요.' : `한도는 ${clockKo(at)}에 다시 차요.`,
+    addToken: '토큰 넣기',
+    /** The token field the panel opens on SC4 (Figma 180:4388, 토큰 넣기 참고 189:650). */
+    tokenLabel: '토큰',
+    tokenHelp: '토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.',
+  },
 };
 
 export type ScreenCopy = typeof ko;
@@ -613,6 +647,17 @@ const en: ScreenCopy = {
     createUrl: TOKEN_CREATE_URL,
     docs: 'GitHub documentation',
     docsUrl: TOKEN_DOCS_EN,
+  },
+
+  rateLimit: {
+    alert: 'The GitHub API rate limit for your current setup is used up.',
+    title: 'GitHub rate limit',
+    anonymous: `Without a token, each IP address gets ${num(LIMIT_ANONYMOUS)} requests an hour. People on the same IP address share them.`,
+    token: `With a token, each account gets ${num(LIMIT_TOKEN)} requests an hour.`,
+    refill: (at) => (at === null ? 'GitHub did not say when the limit refills. Wait at least a minute and try again.' : `The limit refills at ${clockEn(at)}.`),
+    addToken: 'Add a token',
+    tokenLabel: 'Token',
+    tokenHelp: 'The token is used only in this tab and is never collected.',
   },
 };
 

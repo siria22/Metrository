@@ -1335,7 +1335,7 @@ input {
   flex: none;
 }
 
-/* A stop: the rate-limit slot (S31 puts the 호출 한도 패널 here, 520px), the made count, 다시 시도. */
+/* A stop: the rate-limit slot (the 호출 한도 패널, 520px), the made count, 다시 시도. */
 .growth-stop {
   display: flex;
   flex-direction: column;
@@ -1679,4 +1679,46 @@ figure.example {
   .segment-control {
     max-width: 100%;
   }
+}
+
+/* ---- S31: 호출 한도 패널 (Figma 152:855): under SC1 노선도 만들기 (189:374) and in the SC4 notice slot (189:606) ---- */
+
+.limit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.limit-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-subtle);
+}
+
+.limit-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.limit-line {
+  color: var(--color-text-secondary);
+}
+
+.limit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+
+/* The token field 「토큰 넣기」 opens inside the panel on SC4 (토큰 넣기 참고 189:650). */
+.limit-body .field {
+  align-self: stretch;
 }

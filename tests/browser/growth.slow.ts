@@ -12,6 +12,9 @@
  * info line and no 「역 0」 or 「0 stations」; the compression caption; 「더 보기」 stacks the next page; the picker stands
  * right of the card at 1280px; closing and reopening fetches nothing; English SC4 has no Hangul; a rate limit keeps
  * the newest snapshot with a hollow placeholder, the rate-limit slot, the made count and 다시 시도.
+ * S31 (PRD R26, AC6-1): that slot holds the 호출 한도 패널 (alert, title, 60 and 5,000 lines, refill time, two links,
+ * 520px); the guide link opens SC6 and gives focus back; 토큰 넣기 opens a focused token field inside the panel; 다시
+ * 시도 with the (fake) token finishes the same picks, and the token goes only to api.github.com, never into an address.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';

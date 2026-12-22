@@ -31,6 +31,7 @@ import { buildGrowthSeries } from '../growth';
 import { buildGrowth, moreCommits, openGrowth } from './actions';
 import { fetchCommitPage } from '../source/github';
 import { closeGrowth, growthOpen, setGrowthIndex, togglePick } from './state';
+import { openLimitToken } from './state';
 import { closeGuide, openGuide } from './state';
 import type { GrowthHandlers } from './view';
 
@@ -173,6 +174,11 @@ function growthOn(): GrowthHandlers {
       focusKey('growth-open');
     },
     growthIndex: (index) => store.set(setGrowthIndex(state, index)),
+    // S31: the token field inside the SC4 호출 한도 패널; focus goes into it.
+    growthToken: () => {
+      store.set(openLimitToken(state));
+      focusKey('limit-token');
+    },
   };
 }
 

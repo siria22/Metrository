@@ -279,7 +279,7 @@ describe('SC4 build from the picked commits (PRD AC5-1; CASES G-4)', () => {
     const store = recordingStore(onMap(view));
     const err = await openGrowth(store, depsWith(growthGitHub({ history: HISTORY, limitAfter: 0 }).fetch));
     expect(err).toBeInstanceOf(CollectError);
-    expect(growthModel(g(store)).notice).toEqual({ kind: 'list', failure: { code: 'rate-limit', repo: GROWTH_REPO } });
+    expect(growthModel(g(store)).notice).toEqual({ kind: 'list', failure: { code: 'rate-limit', repo: GROWTH_REPO, resetAt: FAKE_RESET * 1000 } });
     expect(commitRows(g(store))).toEqual([]);
     expect(await moreCommits(store, depsWith(growthGitHub({ history: HISTORY }).fetch))).toBeNull();
     expect(commitRows(g(store))).toHaveLength(100);
