@@ -2,11 +2,11 @@
 // Layout follows the Figma frame SC5 내려받기 기본 (73:9458), poster preview 105:5276 (384x576), scaled 3.125x to 1200x1800.
 // Text comes from `imageCopy` (English whatever the screen language), colours from the token palette only.
 import { imageCopy } from '../design/copy';
+import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
 import { tokens, type MapTheme } from '../design/tokens';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
-import { textWidth } from '../pipeline/layout';
 import { placeQr, qrMatrix, qrPathData } from './qr';
 import { FONT, LEGEND_COL, THEMES, esc, f, legendHeight, pushLegend, pushMapBody, renderSvg, type MapAspect } from './render';
 
@@ -84,9 +84,9 @@ const MAP_MIN_W = 2 * LEGEND_COL + 2 * MAP_MARGIN;
 /** Baseline of one line of text whose line box starts at `top`. */
 const baseline = (top: number, style: { size: number; line: number }) => top + style.line / 2 + style.size * 0.35;
 
-/** Font size that keeps `text` within `width`, never above `size`. Bold text runs about 10% wider than `textWidth`. */
+/** Font size that keeps `text` within `width`, never above `size` (widths measured for the map font, OPEN YT-10). */
 function fitSize(text: string, size: number, width: number, bold: boolean): number {
-  const w = textWidth(text, 1) * (bold ? 1.1 : 1);
+  const w = textAdvance(text, 1, bold);
   return w > 0 ? Math.min(size, width / w) : size;
 }
 
@@ -152,7 +152,7 @@ function pushPosterMap(out: string[], layout: MetroLayout, t: MapTheme, cfg: Pic
   const mapH = Math.max(0, bounds.maxY - bounds.minY);
   const blockW = Math.max(mapW + 2 * MAP_MARGIN, MAP_MIN_W);
   const cols = Math.max(1, Math.floor((blockW - 2 * MAP_MARGIN) / LEGEND_COL));
-  const legendH = cfg.showLegend ? legendHeight(net.lines.length, cols) : 0;
+  const legendH = cfg.showLegend ? legendHeight(net, cols) : 0;
   const blockH = mapH + 2 * MAP_MARGIN + legendH;
   const s = Math.min(CONTENT_W / blockW, MAP_H / blockH, MAP_MAX_SCALE);
   const x = PAD + (CONTENT_W - blockW * s) / 2;
