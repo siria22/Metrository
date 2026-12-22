@@ -14,6 +14,7 @@ import { excludedFiles, mapNotices, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
 import type { MapAspect } from '../render/render';
 import { clockOf, growthModel, growthOpen, snapshotCounts, snapshotDay, type GrowthModel, type GrowthState } from './state';
+import { isLocked } from './state';
 
 export interface Handlers extends GrowthHandlers, ControlHandlers {
   build(): void;
@@ -29,6 +30,9 @@ export interface Handlers extends GrowthHandlers, ControlHandlers {
   downloadPng(): void;
   /** 「링크 복사」 in the dialog (S17). */
   copyLink(): void;
+  /** S25: opens the SC6 token guide; `opener` is the `data-key` of the link pressed, focused again on close. */
+  openGuide(opener: string): void;
+  closeGuide(): void;
 }
 
 export interface ViewEnv {
@@ -111,12 +115,13 @@ function stepText(c: ScreenCopy, p: Progress): string {
   return c.status.drawing;
 }
 
-/** The token field (SC1.6); typed text goes to AppState only, Enter builds. */
+/** The token field (SC1.6); typed text goes to AppState only, Enter builds. Locked while a map loads (R4). */
 function tokenField(s: AppState, c: ScreenCopy, on: Handlers, id: string): HTMLElement {
   const input = h('input', {
     type: 'password',
     class: 'input',
     value: s.token,
+    disabled: isLocked(s, 'token'),
     placeholder: c.form.tokenPlaceholder,
     autocomplete: 'off',
     spellcheck: 'false',
@@ -126,7 +131,9 @@ function tokenField(s: AppState, c: ScreenCopy, on: Handlers, id: string): HTMLE
       if ((e as KeyboardEvent).key === 'Enter') on.build();
     },
   });
-  return field(id, c.form.tokenLabel, input, c.form.tokenHelp);
+  const el = field(id, c.form.tokenLabel, input, c.form.tokenHelp);
+  if (isLocked(s, 'token')) el.classList.add('locked');
+  return el;
 }
 
 function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
@@ -164,7 +171,14 @@ function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   return h('header', { class: 'topbar' }, brand, form, h('div', { class: 'spacer' }), lang);
 }
 
+/**
+ * SC1 (Figma 189:3, 불러오는 중 189:335, 오류 189:360, 토큰 오류 참고 189:379, 폭 360 참고 189:697): title, three intro
+ * paragraphs, repository field, supported-language line, the token field always shown, the guide link, then
+ * 노선도 만들기 last. Progress and errors appear under the button, so the button never moves (R2). While a map
+ * loads the fields, the link and the button are locked and dimmed (R4).
+ */
 function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const locked = isLocked(s, 'repo');
   const repo = h('input', {
     type: 'text',
     class: 'input',
@@ -172,26 +186,13 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
     placeholder: c.form.repoPlaceholder,
     autocomplete: 'off',
     spellcheck: 'false',
+    disabled: locked,
     'data-key': 'repo',
     oninput: (e: Event) => on.repoInput((e.target as HTMLInputElement).value),
   });
-  let notice: HTMLElement;
-  if (s.busy && s.progress) {
-    const p = s.progress;
-    const labels = [c.steps.repo, c.steps.tree, p.step === 3 ? c.status.files(p.done, p.total) : c.steps.files, c.steps.draw];
-    notice = h(
-      'div',
-      { class: 'notice-first', role: 'status' },
-      h(
-        'ol',
-        { class: 'steps' },
-        ...labels.map((label, i) => h('li', { class: i + 1 === p.step ? 'current' : '', 'aria-current': i + 1 === p.step ? 'step' : null }, h('span', { class: 'step-num' }, String(i + 1)), label)),
-      ),
-      bar(p),
-    );
-  } else if (s.failure) {
-    notice = h('div', { class: 'notice-first' }, errorAlert(failureText(s, c, false)));
-  } else notice = h('div', { class: 'notice-first notice-empty', role: 'status' });
+  const repoField = field('repo', c.form.repoLabel, repo, c.form.repoHelp);
+  repo.setAttribute('aria-describedby', 'repo-help repo-langs');
+  if (locked) repoField.classList.add('locked');
 
   return h(
     'main',
@@ -200,18 +201,87 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       'div',
       { class: 'first-col' },
       h('h1', { class: 'headline' }, c.headline),
-      h('p', { class: 'intro' }, c.intro),
+      h('div', { class: 'intro' }, ...c.intro.map((p) => h('p', {}, p))),
       h(
         'form',
         { class: 'first-form', novalidate: true, onsubmit: (e: Event) => (e.preventDefault(), on.build()) },
-        field('repo', c.form.repoLabel, repo, c.form.repoHelp),
-        notice,
-        h('div', {}, h('button', { type: 'submit', class: 'btn btn-primary', disabled: s.busy, 'data-key': 'build' }, s.busy ? c.form.generating : c.form.generate)),
+        repoField,
+        h('p', { class: 'help supported', id: 'repo-langs' }, c.form.supported),
+        tokenField(s, c, on, 'token'),
+        guideLink(c, on, 'guide-open', locked),
+        h('button', { type: 'submit', class: 'btn btn-primary btn-build', disabled: isLocked(s, 'build'), 'data-key': 'build' }, s.busy ? c.form.generating : c.form.generate),
+        firstNotice(s, c, on),
       ),
-      tokenField(s, c, on, 'token'),
     ),
     // Three hand-written example maps, the next every six seconds (PRD R5-R7, SYSTEM §4-12, src/ui/examples.ts).
     h('div', { class: 'first-side' }, exampleNode(c)),
+  );
+}
+
+/** 「토큰은 어떻게 발급받나요?」: a text button that opens SC6 and gets focus back when it closes (R3). */
+function guideLink(c: ScreenCopy, on: Handlers, key: string, disabled = false): HTMLElement {
+  return h('button', { type: 'button', class: 'link-btn', disabled, 'aria-haspopup': 'dialog', 'data-key': key, onclick: () => on.openGuide(key) }, c.form.guideLink);
+}
+
+/**
+ * The slot under 노선도 만들기 (R2): the four steps with the bar while loading, else the error. A token error
+ * carries the guide link (Figma 189:393, AC1-2). The rate-limit panel (R26) takes this slot in S31.
+ */
+function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  if (s.busy && s.progress) {
+    const p = s.progress;
+    const labels = [c.steps.repo, c.steps.tree, p.step === 3 ? c.status.files(p.done, p.total) : c.steps.files, c.steps.draw];
+    return h(
+      'div',
+      { class: 'notice-first', role: 'status', 'data-key': 'first-notice' },
+      h(
+        'ol',
+        { class: 'steps' },
+        ...labels.map((label, i) => h('li', { class: i + 1 === p.step ? 'current' : '', 'aria-current': i + 1 === p.step ? 'step' : null }, h('span', { class: 'step-num' }, String(i + 1)), label)),
+      ),
+      bar(p),
+    );
+  }
+  if (s.failure)
+    return h(
+      'div',
+      { class: 'notice-first', 'data-key': 'first-notice' },
+      errorAlert(failureText(s, c, false)),
+      s.failure.code === 'bad-token' && guideLink(c, on, 'guide-open-error'),
+    );
+  return h('div', { class: 'notice-first notice-empty', role: 'status', 'data-key': 'first-notice' });
+}
+
+/**
+ * SC6 token guide (Figma 189:400): a 600px window in the middle of the screen over a backdrop, the steps in the
+ * screen language with GitHub's menu names in English, and links to GitHub. Esc, 닫기 or the backdrop closes it
+ * and focus goes back to the link that opened it (render). The links open GitHub in a new tab.
+ */
+function guideOverlay(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const g = c.tokenGuide;
+  const out = (href: string, text: string, key: string) => h('a', { class: 'guide-link', href, target: '_blank', rel: 'noopener noreferrer', 'data-key': key }, text);
+  return h(
+    'div',
+    {
+      class: 'guide-overlay',
+      'data-opener': s.guide!.opener,
+      onclick: (e: Event) => {
+        if (e.target === e.currentTarget) on.closeGuide();
+      },
+    },
+    h(
+      'div',
+      { class: 'guide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'guide-title' },
+      h('div', { class: 'panel-head' }, h('h2', { id: 'guide-title' }, g.title), h('button', { type: 'button', class: 'btn btn-text', 'data-key': 'guide-close', onclick: () => on.closeGuide() }, c.close)),
+      h(
+        'div',
+        { class: 'guide-body' },
+        h('p', {}, g.intro),
+        h('ol', { class: 'guide-steps' }, ...g.steps.map((t) => h('li', {}, t))),
+        h('div', { class: 'guide-notes' }, ...g.notes.map((t) => h('p', {}, t))),
+        h('div', { class: 'guide-links' }, out(g.createUrl, g.create, 'guide-create'), out(g.docsUrl, g.docs, 'guide-docs')),
+      ),
+    ),
   );
 }
 
@@ -449,15 +519,23 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
   const key = active?.dataset.key;
   const caret = active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
   const hadDialog = root.querySelector('.dialog') !== null;
+  // S25: the SC6 overlay drawn last time, and the link that opened it, where focus goes back when it closes.
+  const guideOpener = root.querySelector<HTMLElement>('.guide-overlay')?.dataset.opener ?? null;
 
   document.documentElement.lang = s.locale;
   const parts: Child[] = [topBar(s, c, on)];
   if (s.screen === 'map' && s.tokenOpen) parts.push(tokenSheet(s, c, on));
   parts.push(s.screen === 'map' && s.view ? mapScreen(s, c, on) : firstScreen(s, c, on));
   if (s.dialog && s.view) parts.push(dialog(s, c, on, env));
+  // S25: while SC6 is open everything under it is inert, so keyboard focus stays in the overlay.
+  if (s.guide) {
+    for (const p of parts) if (p instanceof HTMLElement) p.inert = true;
+    parts.push(guideOverlay(s, c, on));
+  }
   root.replaceChildren(...(parts.filter(Boolean) as Node[]));
 
-  const target = s.dialog && !hadDialog ? 'dialog-close' : !s.dialog && hadDialog ? 'download' : key;
+  const guideTarget = s.guide && !guideOpener ? 'guide-close' : !s.guide && guideOpener ? guideOpener : null;
+  const target = guideTarget ?? (s.dialog && !hadDialog ? 'dialog-close' : !s.dialog && hadDialog ? 'download' : key);
   const el = target ? root.querySelector<HTMLElement>(`[data-key="${target}"]`) : null;
   if (el && !(el as HTMLButtonElement).disabled) {
     el.focus({ preventScroll: true });

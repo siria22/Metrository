@@ -74,6 +74,8 @@ export interface AppState extends GrowthSlice {
   dialog: DialogState | null;
   /** S15: SC2 map controls and SC3 advanced settings; absent means the initial ones (`controlsOf`). */
   controls?: ControlsState;
+  /** S25: the SC6 token guide over any screen; absent or null when closed. */
+  guide?: GuideState | null;
 }
 
 /** First screen language: the browser's, Korean for any `ko*` and English otherwise (SYSTEM §4-9, OPEN YT-7). */
@@ -110,8 +112,9 @@ export function mapConfig(): MetroConfig {
 // ---- transitions ----
 
 export const setLocale = (s: AppState, locale: Locale): AppState => ({ ...s, locale });
-export const setRepoInput = (s: AppState, repoInput: string): AppState => ({ ...s, repoInput });
-export const setToken = (s: AppState, token: string): AppState => ({ ...s, token });
+/** The repository and token fields are locked while a map is loading (R4): typing then changes nothing. */
+export const setRepoInput = (s: AppState, repoInput: string): AppState => (isLocked(s) ? s : { ...s, repoInput });
+export const setToken = (s: AppState, token: string): AppState => (isLocked(s) ? s : { ...s, token });
 export const toggleToken = (s: AppState, open = !s.tokenOpen): AppState => ({ ...s, tokenOpen: open });
 
 /** Brand click: back to SC1; the map stays in memory for the next build to replace. */
@@ -415,3 +418,25 @@ export function chosenArt(s: AppState): ArtChoice {
 }
 
 export const setCopy = (s: AppState, copy: CopyState): AppState => withDialog(s, { copy });
+
+// ---- S25: loading lock (PRD R4, SYSTEM §4-9 v3) and the SC6 token guide (PRD R3) ----
+
+/**
+ * What a load locks, on SC1 and SC2 alike: the repository field, the token field, 노선도 만들기, 성장 보기 and
+ * 내려받기 (PRD R4). The view disables and dims each of them while `isLocked` holds; S27 binds the last two on SC2.
+ */
+export const LOCKED_WHILE_LOADING = ['repo', 'token', 'build', 'growth', 'download'] as const;
+export type LockedPart = (typeof LOCKED_WHILE_LOADING)[number];
+
+/** A map is loading: the parts above stay locked until it lands or fails (`mapReady`, `buildFailed` clear `busy`). */
+export function isLocked(s: AppState, _part?: LockedPart): boolean {
+  return s.busy;
+}
+
+/** The SC6 overlay and the `data-key` of the link that opened it, where keyboard focus goes back on close. */
+export interface GuideState {
+  opener: string;
+}
+
+export const openGuide = (s: AppState, opener: string): AppState => ({ ...s, guide: { opener } });
+export const closeGuide = (s: AppState): AppState => (s.guide ? { ...s, guide: null } : s);

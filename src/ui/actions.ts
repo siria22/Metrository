@@ -37,6 +37,7 @@ import {
   type TreeCheck,
 } from './controls';
 import { growthFailed, growthNeedsBuild, growthProgressed, growthReady, reopenGrowth, startGrowth } from './state';
+import { isLocked } from './state';
 
 export interface Store {
   get(): AppState;
@@ -80,7 +81,8 @@ export async function build(store: Store, deps: BuildDeps): Promise<unknown> {
 /** Opens the download dialog and asks M1 for the last commit date once (SYSTEM §4-9, RC15). */
 export async function openDownload(store: Store, readLastCommit: (ref: RepoRef, token?: string) => Promise<LastCommit>): Promise<void> {
   const view = store.get().view;
-  if (!view) return;
+  // 내려받기 is locked while a map loads (PRD R4); S27 disables the button, this keeps the action shut too.
+  if (!view || isLocked(store.get(), 'download')) return;
   store.set(openDialog(store.get()));
   let lastCommit: LastCommit = null;
   try {

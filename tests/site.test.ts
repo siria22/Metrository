@@ -73,8 +73,8 @@ describe('metaTags', () => {
       const m = tagMap(site);
       expect(m.get('og:site_name')).toBe(screenCopy.en.brand);
       expect(m.get('og:title')).toBe(screenCopy.en.headline);
-      expect(m.get('og:description')).toBe(screenCopy.en.intro);
-      expect(m.get('description')).toBe(screenCopy.en.intro);
+      expect(m.get('og:description')).toBe(screenCopy.en.intro.join(' '));
+      expect(m.get('description')).toBe(screenCopy.en.intro.join(' '));
       expect(m.get('og:type')).toBe('website');
       for (const v of m.values()) expect(v).not.toMatch(HANGUL);
     }

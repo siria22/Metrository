@@ -188,10 +188,10 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     expect(localeNames).toEqual({ ko: '한국어', en: 'English' });
   });
 
-  it('lists the six analyzed languages in the repository help (OPEN W4, IA SC1.4)', () => {
+  it('lists the six analyzed languages on the supported-language line (OPEN W4, v3 IA SC1.5)', () => {
     for (const lang of ['TypeScript', 'JavaScript', 'Kotlin', 'Java', 'Python', 'Rust']) {
-      expect(screenCopy.ko.form.repoHelp).toContain(lang);
-      expect(screenCopy.en.form.repoHelp).toContain(lang);
+      expect(screenCopy.ko.form.supported).toContain(lang);
+      expect(screenCopy.en.form.supported).toContain(lang);
     }
   });
 

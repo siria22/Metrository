@@ -119,6 +119,20 @@ const metroEn: Record<CityId, string> = {
 /** The data source, its license and its year (RISKS K3 recommendation 2, decision ledger RC7: non-commercial with a source line). */
 const CITY_SOURCE = 'Gallotti, Porter & Barthelemy (2016), Science Advances 2:e1500445, Table S1, CC BY-NC 4.0';
 
+// S25 (v3): SC1 first-screen guide and form, SC6 token guide (PRD R1, R2, R3; ia.json SC1, SC6; OPEN D8, YT-23).
+
+/** Placeholder of the repository field in both languages (PRD R1, ia.json SC1.4). */
+const REPO_PLACEHOLDER = 'https://github.com/user/metrository';
+/** Placeholder of the token field in both languages (ia.json SC1.6). */
+const TOKEN_PLACEHOLDER = 'github_pat_*******';
+/** The six languages the analysis reads (PRD AC1-1), listed on the line under the repository field. */
+const SUPPORTED = 'TypeScript, JavaScript, Kotlin, Java, Python, Rust';
+/** GitHub's page that makes a new fine-grained token (OPEN D8, checked 2026-12-23). */
+const TOKEN_CREATE_URL = 'https://github.com/settings/personal-access-tokens/new';
+/** GitHub Docs on personal access tokens, by screen language (OPEN D8, checked 2026-12-23). */
+const TOKEN_DOCS_KO = 'https://docs.github.com/ko/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens';
+const TOKEN_DOCS_EN = 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token';
+
 /** Map-only aspects of the download dialog (S17), the names of the map controls' 비율 segment (IA SC2.13). */
 type AspectKey = 'auto' | 'landscape' | 'square';
 const aspectNamesKo: Record<AspectKey, string> = { auto: '자동', landscape: '가로', square: '정사각' };
@@ -129,8 +143,13 @@ const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Sta
 
 const ko = {
   brand: 'Metrository',
-  headline: '저장소마다 고유한 노선도',
-  intro: 'GitHub 저장소의 파일 의존 관계를 지하철 노선도로 그려요. 노선도는 README에 올릴 SVG와 PNG로 내려받아요.',
+  headline: '내 저장소는 어떤 모습일까요?',
+  /** SC1.3: three paragraphs (ia.json SC1, PRD R1). */
+  intro: [
+    '모든 저장소에는 저마다의 세계가 있어요.',
+    '도시가 역과 노선으로 이어져 하나의 교통망을 이루듯, 수많은 코드와 모듈들도 서로 연결되어 하나의 프로젝트를 이뤄요.',
+    'Metrository는 당신의 프로젝트를 세상에 단 하나뿐인 지하철 노선도로 표현해요.',
+  ] as string[],
   close: '닫기',
 
   top: {
@@ -140,12 +159,16 @@ const ko = {
 
   form: {
     repoLabel: 'GitHub 저장소',
-    repoHelp: 'owner/repo 형식이나 저장소 주소를 넣어요. TypeScript, JavaScript, Kotlin, Java, Python, Rust 파일을 분석해요.',
-    repoPlaceholder: 'vitejs/vite',
+    repoHelp: 'owner/repo 형식이나 GitHub 저장소 주소를 입력해 보세요.',
+    repoPlaceholder: REPO_PLACEHOLDER,
+    /** SC1.5: the supported-language line under the repository field. */
+    supported: `지원 언어: ${SUPPORTED}`,
     generate: '노선도 만들기',
     generating: '노선도 만드는 중',
     tokenLabel: '비공개 저장소 토큰',
-    tokenPlaceholder: 'github_pat_로 시작하는 토큰',
+    tokenPlaceholder: TOKEN_PLACEHOLDER,
+    /** SC1.7 and the token error alert: opens SC6 (PRD R3). */
+    guideLink: '토큰은 어떻게 발급받나요?',
     tokenHelp: '비공개(Private) 저장소의 경우, Contents 읽기 권한을 가진 fine-grained 토큰이 필요해요. 토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.',
   },
 
@@ -347,14 +370,41 @@ const ko = {
   example: {
     title: '예시 노선도',
   },
+
+  /** SC6 token guide overlay (ia.json SC6, PRD R3). GitHub menu names stay in English (AC1-2). */
+  tokenGuide: {
+    title: '토큰 발급 안내',
+    intro: '비공개 저장소를 열려면 GitHub의 fine-grained personal access token이 필요해요. 이 화면에서는 줄여서 토큰이라고 불러요.',
+    steps: [
+      '1. GitHub 오른쪽 위 프로필을 눌러 Settings로 가요.',
+      '2. 맨 아래 Developer settings에서 Personal access tokens, Fine-grained tokens를 고르고 Generate new token을 눌러요.',
+      '3. 만료 기간(Expiration)은 짧게 정해요.',
+      '4. Repository access에서 Only select repositories를 고르고 열 저장소만 골라요.',
+      '5. Permissions에서 Contents를 Read-only로 정해요.',
+      '6. Generate token을 누른 뒤 토큰을 복사해 토큰 칸에 붙여 넣어요. 이 토큰은 GitHub에서 다시 볼 수 없어요.',
+    ] as string[],
+    notes: [
+      '조직 저장소는 조직이 fine-grained 토큰을 허용해야 열려요.',
+      '다 쓴 토큰은 GitHub에서 지워 주세요.',
+      '토큰은 이 탭에만 있고 api.github.com으로만 가요.',
+    ] as string[],
+    create: 'GitHub에서 토큰 만들기',
+    createUrl: TOKEN_CREATE_URL,
+    docs: 'GitHub 공식 문서',
+    docsUrl: TOKEN_DOCS_KO,
+  },
 };
 
 export type ScreenCopy = typeof ko;
 
 const en: ScreenCopy = {
   brand: 'Metrository',
-  headline: 'A metro map for every repository',
-  intro: 'Draws the file dependencies of a GitHub repository as a subway map. You can download the map as SVG and PNG for your README.',
+  headline: 'What does my repository look like?',
+  intro: [
+    'Every repository has its own world.',
+    'Just as stations and lines join a city into one transit network, countless pieces of code and modules connect into one project.',
+    'Metrository draws your project as a subway map unlike any other in the world.',
+  ],
   close: 'Close',
 
   top: {
@@ -364,12 +414,14 @@ const en: ScreenCopy = {
 
   form: {
     repoLabel: 'GitHub repository',
-    repoHelp: 'Enter owner/repo or a repository address. TypeScript, JavaScript, Kotlin, Java, Python, and Rust files are analyzed.',
-    repoPlaceholder: 'vitejs/vite',
+    repoHelp: 'Enter owner/repo or a GitHub repository address.',
+    repoPlaceholder: REPO_PLACEHOLDER,
+    supported: `Supported languages: ${SUPPORTED}`,
     generate: 'Build map',
     generating: 'Building map',
     tokenLabel: 'Private repository token',
-    tokenPlaceholder: 'Token starting with github_pat_',
+    tokenPlaceholder: TOKEN_PLACEHOLDER,
+    guideLink: 'How do I get a token?',
     tokenHelp: 'A private repository needs a fine-grained token with Contents read access. The token is used only in this tab and is never collected.',
   },
 
@@ -542,6 +594,28 @@ const en: ScreenCopy = {
 
   example: {
     title: 'Example maps',
+  },
+
+  tokenGuide: {
+    title: 'Getting a token',
+    intro: 'To open a private repository, you need a GitHub fine-grained personal access token. This screen calls it a token for short.',
+    steps: [
+      '1. Click your profile picture at the top right of GitHub and go to Settings.',
+      '2. At the bottom, open Developer settings, choose Personal access tokens, then Fine-grained tokens, and click Generate new token.',
+      '3. Keep the Expiration short.',
+      '4. Under Repository access, choose Only select repositories and pick only the repositories to open.',
+      '5. Under Permissions, set Contents to Read-only.',
+      '6. Click Generate token, copy the token and paste it into the token field. GitHub does not show this token again.',
+    ],
+    notes: [
+      'An organization repository opens only if the organization allows fine-grained tokens.',
+      'Delete the token on GitHub when you are done with it.',
+      'The token stays in this tab and goes only to api.github.com.',
+    ],
+    create: 'Create a token on GitHub',
+    createUrl: TOKEN_CREATE_URL,
+    docs: 'GitHub documentation',
+    docsUrl: TOKEN_DOCS_EN,
   },
 };
 

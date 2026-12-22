@@ -8,8 +8,9 @@
  * (s18-driver.ts), at 360x800 and 1280x800, and once more at 360 in dark mode. Checks:
  *  - AC7-1: at 360px no horizontal scroll; map, Identity card, download button and top bar controls inside the width;
  *    the token field and the download dialog too.
- *  - AC7-4 (automatic part): first screen guide, placeholder vitejs/vite, building vitejs/vite gives a map, console
- *    errors 0. The example maps' rotation (v2 AC7-4) was replaced by v3 S26 (AC1-4): tests/browser/s26.slow.ts.
+ *  - AC7-4 (automatic part): first screen guide, placeholder https://github.com/user/metrository (v3 AC1-1), building
+ *    vitejs/vite gives a map, console errors 0. The example maps' rotation (v2 AC7-4) was replaced by v3 S26 (AC1-4):
+ *    tests/browser/s26.slow.ts.
  *  - AC7-3: after switching to English the screen text has 0 Hangul (the 한국어 button name aside, OPEN FB15) and
  *    the map SVG string is unchanged.
  *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
@@ -145,7 +146,8 @@ async function main(): Promise<number> {
       for (const [sel, ok] of Object.entries(r.inside ?? {})) check(ok, `${name}: ${sel} inside the width`);
       check(r.errors?.length === 0, `${name}: console errors 0 (${r.errors?.slice(0, 3)})`);
       if (r.mode === 'first') {
-        check(r.placeholder === 'vitejs/vite', `${name}: repository placeholder is vitejs/vite`);
+        // v3 AC1-1 replaces the v2 placeholder (S25, OPEN D7): the frame's example address.
+        check(r.placeholder === 'https://github.com/user/metrository', `${name}: repository placeholder is https://github.com/user/metrository`);
         check(r.exampleLabel === '예시 노선도', `${name}: example slot is named (${r.exampleLabel})`);
         check(r.built?.stations > 0, `${name}: vitejs/vite builds a map (${r.built?.stations} stations)`);
       } else {
