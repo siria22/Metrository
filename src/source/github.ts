@@ -18,7 +18,10 @@ export class CollectError extends Error {
   constructor(
     public code: CollectErrorCode,
     public detail = '',
-    /** For `rate-limit`: when the limit resets (epoch ms, from `x-ratelimit-reset`), null when GitHub did not say. */
+    /**
+     * For `rate-limit`: when the primary limit resets (epoch ms, from api.github.com `x-ratelimit-reset`). Null for a
+     * secondary limit (`retry-after`, or quota left) and whenever GitHub did not say (SYSTEM §4-1 v3, RISKS K6).
+     */
     public resetAt: number | null = null,
   ) {
     super(detail ? `${code}: ${detail}` : code);
@@ -63,7 +66,10 @@ export interface CollectOptions {
   token?: string;
   maxFiles?: number;
   maxFileBytes?: number;
+  /** Bodies in flight at once. Defaults: 4 with a token (api.github.com, RISKS K2), 12 without (raw addresses). */
   concurrency?: number;
+  /** How the token path waits out `retry-after`. Tests pass a fake; the default is a timer. */
+  sleep?: (ms: number) => Promise<void>;
   /** Tests are left out of the download unless asked for; the default preprocessing drops them anyway. */
   includeTests?: boolean;
   /** Tool configuration files (vite.config.ts and the like), left out by default (R9). */
@@ -79,6 +85,10 @@ export interface CollectStats {
   /** Tests, configs and side folders not downloaded. */
   skippedOther: number;
   fetched: number;
+  /**
+   * Chosen source files whose body could not be downloaded, left out of the graph (R21 「파일 n개를 받지 못해 빼고
+   * 그렸어요」). Raw failures and token-path failures other than a limit both count here; a limit throws instead.
+   */
   failed: number;
   skippedLarge: number;
   cappedFiles: number;
@@ -123,8 +133,21 @@ interface TreeEntry {
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 const JSON_TYPE = 'application/vnd.github+json';
-/** contents API media type that returns the file itself instead of base64 JSON. */
+/** Media type that makes `git/blobs/{sha}` return the file itself instead of base64 JSON. */
 const RAW_TYPE = 'application/vnd.github.raw+json';
+
+/** Token-path bodies in flight at once: about 4, to stay under GitHub's secondary limits (SYSTEM §4-1 v3, RISKS K2). */
+export const TOKEN_CONCURRENCY = 4;
+/** Raw-address bodies in flight at once (unchanged from v2). */
+const RAW_CONCURRENCY = 12;
+/** Retries of one token-path body after a `retry-after` answer, before the collection stops with `rate-limit`. */
+export const RETRY_LIMIT = 2;
+/** Longest `retry-after` the token path waits out; a longer one stops the collection with `rate-limit` at once. */
+export const RETRY_AFTER_CAP_SECONDS = 60;
+/** Commits per page of the commit list (GitHub's maximum, R24). */
+export const COMMIT_PAGE_SIZE = 100;
+
+const timer = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/');
@@ -148,16 +171,26 @@ function apiInit(accept: string, token: string | undefined): RequestInit {
   return { headers };
 }
 
-function resetAt(res: Response): number | null {
+/**
+ * The reset time a limit answer may carry: only for the primary limit, that is `x-ratelimit-remaining: 0` and no
+ * `retry-after`. A secondary limit comes with `retry-after` or with quota left, and its `x-ratelimit-reset` belongs
+ * to the primary limit, so showing it would name the wrong time (SYSTEM §4-1 v3, RISKS K6).
+ */
+function limitResetAt(res: Response): number | null {
+  if (res.headers.has('retry-after') || res.headers.get('x-ratelimit-remaining') !== '0') return null;
   const v = Number(res.headers.get('x-ratelimit-reset'));
   return Number.isFinite(v) && v > 0 ? v * 1000 : null;
+}
+
+function rateLimit(res: Response, url: string): CollectError {
+  return new CollectError('rate-limit', url, limitResetAt(res));
 }
 
 /** Maps a failed GitHub response to a collection error (SYSTEM §3-1, §4-1). */
 function failure(res: Response, url: string, token: string | undefined): CollectError {
   const s = res.status;
   if (s === 401) return new CollectError('bad-token', url);
-  if (s === 429) return new CollectError('rate-limit', url, resetAt(res));
+  if (s === 429) return rateLimit(res, url);
   if (s === 403) {
     const limited = res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after');
     // With a token and quota left, 403 means the token may not open this repository
@@ -165,14 +198,15 @@ function failure(res: Response, url: string, token: string | undefined): Collect
     if (!limited && token) return new CollectError('bad-token', url);
     // Without a token a 403 stays rate-limit even with neither header: GitHub's secondary rate limit can answer
     // that way ("otherwise, wait for at least one minute"), and SYSTEM §3-1 maps 403 to rate-limit.
-    return new CollectError('rate-limit', url, resetAt(res));
+    return rateLimit(res, url);
   }
   if (s === 404 || s === 451) return new CollectError('not-found-or-private', url);
   if (s === 409) return new CollectError('empty', url);
   return new CollectError('network', `${s} ${url}`);
 }
 
-async function getJson<T>(f: typeof fetch, url: string, token: string | undefined): Promise<T> {
+/** One API call with the JSON media type; a failed answer becomes a collection error. */
+async function getOk(f: typeof fetch, url: string, token: string | undefined): Promise<Response> {
   let res: Response;
   try {
     res = await f(url, apiInit(JSON_TYPE, token));
@@ -180,7 +214,11 @@ async function getJson<T>(f: typeof fetch, url: string, token: string | undefine
     throw new CollectError('network', String(e));
   }
   if (!res.ok) throw failure(res, url, token);
-  return (await res.json()) as T;
+  return res;
+}
+
+async function getJson<T>(f: typeof fetch, url: string, token: string | undefined): Promise<T> {
+  return (await (await getOk(f, url, token)).json()) as T;
 }
 
 interface Selection {
@@ -220,9 +258,36 @@ function selectSources(blobs: TreeBlob[], opts: CollectOptions): Selection {
 interface Job {
   path: string;
   pkg: boolean;
+  /** Blob sha from the tree: the token path asks `git/blobs/{sha}` by it. */
+  sha?: string;
 }
 
-/** Downloads file bodies: raw.githubusercontent.com without a token, the contents API with one. Failed files are counted, not thrown. */
+/** One body request and the files it answers: one path on the raw path, every path sharing the sha on the token path. */
+interface BodyAsk {
+  url: string;
+  init?: RequestInit;
+  jobs: Job[];
+}
+
+/** `retry-after` in seconds (GitHub sends seconds; an HTTP date is read too), null when absent or unreadable. */
+function retryAfterSeconds(res: Response): number | null {
+  const v = res.headers.get('retry-after');
+  if (v === null) return null;
+  const s = Number(v);
+  if (v.trim() !== '' && Number.isFinite(s) && s >= 0) return s;
+  const at = Date.parse(v);
+  return Number.isFinite(at) ? Math.max(0, (at - Date.now()) / 1000) : null;
+}
+
+/**
+ * Downloads file bodies (SYSTEM §4-1 v3, RISKS K2, K6).
+ * - Without a token: raw.githubusercontent.com per path, 12 at a time, as in v2.
+ * - With a token: `git/blobs/{sha}` once per distinct sha, about 4 at a time. A 403 or 429 with `retry-after`
+ *   pauses every request for that long and asks again (up to RETRY_LIMIT times, RETRY_AFTER_CAP_SECONDS at most);
+ *   any other 403 or 429 stops the download with `rate-limit`. The tree call already used the same token, so a 403
+ *   here is a limit, not a refused token.
+ * Other failures (network, 404, a path with no sha) are counted as failed files by the caller, not thrown.
+ */
 async function download(
   jobs: Job[],
   tree: SourceTree,
@@ -231,36 +296,79 @@ async function download(
   opts: CollectOptions,
 ): Promise<{ sources: Map<string, string>; packages: SourceFile[] }> {
   const { owner, repo } = tree.ref;
-  const fileUrl = (path: string) =>
-    token
-      ? `${repoUrl(tree.ref)}/contents/${encodePath(path)}?ref=${encodeURIComponent(tree.branch)}`
-      : `${RAW}/${owner}/${repo}/${encodePath(tree.branch)}/${encodePath(path)}`;
-  const concurrency = opts.concurrency ?? 12;
+  const asks: BodyAsk[] = [];
+  if (token) {
+    const bySha = new Map<string, Job[]>();
+    for (const job of jobs) {
+      if (!job.sha) continue;
+      const same = bySha.get(job.sha);
+      if (same) same.push(job);
+      else bySha.set(job.sha, [job]);
+    }
+    for (const [sha, same] of bySha) {
+      asks.push({ url: `${repoUrl(tree.ref)}/git/blobs/${encodeURIComponent(sha)}`, init: apiInit(RAW_TYPE, token), jobs: same });
+    }
+  } else {
+    for (const job of jobs) asks.push({ url: `${RAW}/${owner}/${repo}/${encodePath(tree.branch)}/${encodePath(job.path)}`, jobs: [job] });
+  }
+  const concurrency = opts.concurrency ?? (token ? TOKEN_CONCURRENCY : RAW_CONCURRENCY);
+  const sleep = opts.sleep ?? timer;
   const sources = new Map<string, string>();
   const packages: SourceFile[] = [];
-  let done = 0;
-  let cursor = 0;
   const total = jobs.length;
+  // Paths with no sha get no token-path request; they are done (and failed) from the start.
+  let done = total - asks.reduce((n, a) => n + a.jobs.length, 0);
+  let cursor = 0;
+  let gate: Promise<unknown> | null = null;
+  let stop: CollectError | null = null;
   opts.onProgress?.({ phase: 'files', done, total });
 
-  const worker = async () => {
-    while (cursor < jobs.length) {
-      const job = jobs[cursor++];
+  /** Holds every request back for `ms`, on top of any pause already running. */
+  const pause = (ms: number) => {
+    const mine: Promise<unknown> = Promise.all([gate, sleep(ms)]).then(() => {
+      if (gate === mine) gate = null;
+    });
+    gate = mine;
+  };
+
+  const fetchBody = async (ask: BodyAsk): Promise<string | undefined> => {
+    for (let retries = 0; ; retries++) {
+      if (gate) await gate;
+      if (stop) return undefined;
       try {
-        const res = token ? await f(fileUrl(job.path), apiInit(RAW_TYPE, token)) : await f(fileUrl(job.path));
-        if (res.ok) {
-          const content = await res.text();
-          if (job.pkg) packages.push({ path: job.path, content });
-          else sources.set(job.path, content);
+        const res = ask.init ? await f(ask.url, ask.init) : await f(ask.url);
+        if (res.ok) return await res.text();
+        if (token && (res.status === 403 || res.status === 429)) {
+          const wait = retryAfterSeconds(res);
+          if (wait !== null && wait <= RETRY_AFTER_CAP_SECONDS && retries < RETRY_LIMIT) {
+            pause(wait * 1000);
+            continue;
+          }
+          stop ??= rateLimit(res, ask.url);
         }
       } catch {
         // counted as failed by assemble()
       }
-      done++;
+      return undefined;
+    }
+  };
+
+  const worker = async () => {
+    while (cursor < asks.length && !stop) {
+      const ask = asks[cursor++];
+      const content = await fetchBody(ask);
+      if (content !== undefined) {
+        for (const job of ask.jobs) {
+          if (job.pkg) packages.push({ path: job.path, content });
+          else sources.set(job.path, content);
+        }
+      }
+      done += ask.jobs.length;
       opts.onProgress?.({ phase: 'files', done, total });
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(concurrency, asks.length) }, worker));
+  if (stop) throw stop;
   packages.sort((a, b) => cmp(a.path, b.path));
   return { sources, packages };
 }
@@ -337,7 +445,10 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
   const packageFiles = tree.blobs.filter(
     (e) => /(^|\/)(package\.json|Cargo\.toml)$/.test(e.path) && !e.path.split('/').includes('node_modules'),
   );
-  const jobs = [...sel.chosen.map((e) => ({ path: e.path, pkg: false })), ...packageFiles.map((e) => ({ path: e.path, pkg: true }))];
+  const jobs = [
+    ...sel.chosen.map((e) => ({ path: e.path, pkg: false, sha: e.sha })),
+    ...packageFiles.map((e) => ({ path: e.path, pkg: true, sha: e.sha })),
+  ];
   const got = await download(jobs, tree, f, token, opts);
   return assemble(meta, repo, tree, got.packages, sel, got.sources);
 }
@@ -345,15 +456,29 @@ export async function fetchSources(input: string, opts: CollectOptions = {}): Pr
 /**
  * Additional collection after a scope toggle (tests, configs, side folders): picks again from the kept tree and
  * downloads only the paths not downloaded before (SYSTEM §4-1, R9). Turning a toggle off downloads nothing.
+ * With a token a new path whose blob sha is already held is filled from it without a request (RISKS K2).
  * The token, when there is one, comes in again with the options; collection does not keep it.
  */
 export async function fetchMoreSources(prev: CollectedSources, opts: CollectOptions = {}): Promise<CollectedSources> {
   const token = cleanToken(opts.token);
   const f = opts.fetch ?? globalThis.fetch.bind(globalThis);
   const sel = selectSources(prev.tree.blobs, opts);
-  const jobs = sel.chosen.filter((e) => !prev.contents.has(e.path)).map((e) => ({ path: e.path, pkg: false }));
-  const got = await download(jobs, prev.tree, f, token, opts);
   const contents = new Map(prev.contents);
+  const held = new Map<string, string>();
+  if (token) {
+    for (const b of prev.tree.blobs) {
+      const text = b.sha ? prev.contents.get(b.path) : undefined;
+      if (b.sha && text !== undefined) held.set(b.sha, text);
+    }
+  }
+  const jobs: Job[] = [];
+  for (const e of sel.chosen) {
+    if (contents.has(e.path)) continue;
+    const text = e.sha ? held.get(e.sha) : undefined;
+    if (text !== undefined) contents.set(e.path, text);
+    else jobs.push({ path: e.path, pkg: false, sha: e.sha });
+  }
+  const got = await download(jobs, prev.tree, f, token, opts);
   for (const [path, text] of got.sources) contents.set(path, text);
   return assemble(prev.input.meta, prev.repo, prev.tree, prev.input.packageJsons, sel, contents);
 }
@@ -479,6 +604,66 @@ export async function fetchCommitAt(ref: RepoRef, branch: string, until: string 
   return c && typeof c.sha === 'string' && typeof date === 'string' ? { sha: c.sha, date } : null;
 }
 
+/**
+ * One row of the commit list (SYSTEM §1 CommitItem, R24): the first line of the message, the author's name and the
+ * author date. The response also carries e-mail addresses (author, committer, trailers in the message body); none of
+ * them is kept (RISKS K1).
+ */
+export interface CommitItem {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+}
+
+/**
+ * One page of the commit list (SYSTEM §1 CommitPage). `pinned` is the top sha of the first page; every later page is
+ * asked from it, so a commit pushed in between neither repeats nor skips a row (RISKS K1). `more` means 「더 보기」.
+ */
+export interface CommitPage {
+  items: CommitItem[];
+  pinned: string;
+  page: number;
+  more: boolean;
+}
+
+export interface CommitPageOptions extends HistoryOptions {
+  /** The page shown last: 「더 보기」 asks the next page from its pinned sha. Without it, the first page. */
+  after?: CommitPage;
+}
+
+/**
+ * One page of up to 100 commits with one call (SYSTEM §4-1 v3). The first page is `commits?per_page=100`, the
+ * default branch unless the address named a branch; 「더 보기」 is `commits?sha=<pinned>&per_page=100&page=<n>`.
+ * An empty history is `empty`. Limit answers follow the same reset rule as every other call.
+ */
+export async function fetchCommitPage(ref: RepoRef, opts: CommitPageOptions = {}): Promise<CommitPage> {
+  const { f, token } = historyContext(opts);
+  const prev = opts.after;
+  const page = prev ? prev.page + 1 : 1;
+  const sha = prev ? prev.pinned : ref.ref;
+  const q = `${sha ? `sha=${encodeURIComponent(sha)}&` : ''}per_page=${COMMIT_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`;
+  const url = `${repoUrl(ref)}/commits?${q}`;
+  const res = await getOk(f, url, token);
+  const list = (await res.json()) as {
+    sha?: unknown;
+    commit?: { message?: unknown; author?: { name?: unknown; date?: unknown } | null };
+  }[];
+  const items: CommitItem[] = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    if (typeof c.sha !== 'string' || c.sha === '') continue;
+    const message = typeof c.commit?.message === 'string' ? c.commit.message.split(/\r?\n/, 1)[0].trim() : '';
+    const name = c.commit?.author?.name;
+    const date = c.commit?.author?.date;
+    items.push({ sha: c.sha, message, author: typeof name === 'string' ? name : '', date: typeof date === 'string' ? date : '' });
+  }
+  if (!prev && items.length === 0) throw new CollectError('empty', url);
+  // GitHub omits Link when everything fits one page, and names rel="next" while pages remain.
+  const link = res.headers.get('link');
+  const more = link !== null ? /rel="next"/.test(link) : items.length === COMMIT_PAGE_SIZE;
+  return { items, pinned: prev ? prev.pinned : items[0].sha, page, more };
+}
+
 /** Puts the bodies the main collection already downloaded into the cache, so the snapshot that matches it downloads nothing. */
 export function seedBlobCache(cache: BlobCache, collected: CollectedSources): void {
   for (const b of collected.tree.blobs) {
@@ -503,7 +688,7 @@ export interface SnapshotSources {
 
 /**
  * The files of one commit for a growth snapshot: its tree (one call), then only the bodies whose blob sha the
- * cache does not hold yet, by commit sha (raw address without a token, contents API with one). The file choice
+ * cache does not hold yet (raw address at the commit without a token, `git/blobs/{sha}` with one). The file choice
  * is the same as the first collection's, so the toggles mean the same thing at every snapshot.
  */
 export async function fetchSnapshotSources(
@@ -536,7 +721,7 @@ export async function fetchSnapshotSources(
   const wanted = [...sel.chosen.map((e) => ({ blob: e, pkg: false })), ...packageFiles.map((e) => ({ blob: e, pkg: true }))];
   const missing = wanted.filter((w) => !(w.blob.sha && cache.has(w.blob.sha)));
   const got = await download(
-    missing.map((w) => ({ path: w.blob.path, pkg: w.pkg })),
+    missing.map((w) => ({ path: w.blob.path, pkg: w.pkg, sha: w.blob.sha })),
     tree,
     f,
     token,

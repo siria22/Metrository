@@ -76,10 +76,10 @@ function fakeGitHub(o: FakeOptions = {}) {
       tree.push({ path: 'README.md', type: 'blob', size: 10, sha: 'sha-readme' });
       return respond(200, JSON.stringify({ sha: 'tree1', tree, truncated: false }));
     }
-    if (url.startsWith(`${API}/contents/`)) {
-      const [p, q] = url.slice(`${API}/contents/`.length).split('?');
-      const path = decodeURIComponent(p);
-      if (q === 'ref=main' && headers.accept === RAW_TYPE && path in files) return respond(200, files[path]);
+    if (url.startsWith(`${API}/git/blobs/`)) {
+      // The tree names each blob `sha-<path>` (v3 token path, SYSTEM §4-1 v3).
+      const path = decodeURIComponent(url.slice(`${API}/git/blobs/`.length)).replace(/^sha-/, '');
+      if (headers.accept === RAW_TYPE && path in files) return respond(200, files[path]);
       return respond(404, '{"message":"Not Found"}');
     }
     if (url === `${API}/commits?per_page=1`) {
@@ -122,7 +122,7 @@ describe('M1 token path (AC1-2 part, RISKS K2)', () => {
     expect(gh.calls.filter(isRaw)).toHaveLength(0);
     expect(gh.calls.every(isApi)).toBe(true);
     expect(gh.calls.every((c) => c.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
-    const bodies = gh.calls.filter((c) => c.url.includes('/contents/'));
+    const bodies = gh.calls.filter((c) => c.url.includes('/git/blobs/'));
     expect(bodies).toHaveLength(DEFAULT_PATHS.length + 1); // sources and package.json
     expect(bodies.every((c) => c.headers.accept === RAW_TYPE)).toBe(true);
     expect(res.input.sources.map((s) => s.path)).toEqual(DEFAULT_PATHS);
@@ -316,7 +316,7 @@ describe('M1 additional collection (AC2-3 part, R9, RISKS K10)', () => {
     const mark = gh.calls.length;
     await fetchMoreSources(first, { fetch: gh.fn, token: TOKEN, includeTests: true });
     const added = gh.calls.slice(mark);
-    expect(added.map((c) => decodeURIComponent(c.url))).toEqual([`${API}/contents/src/a.test.ts?ref=main`]);
+    expect(added.map((c) => decodeURIComponent(c.url))).toEqual([`${API}/git/blobs/sha-src/a.test.ts`]);
     expect(added.every((c) => c.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
   });
 });

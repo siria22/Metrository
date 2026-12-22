@@ -245,7 +245,7 @@ export const FAKE_RESET = 1798761600;
 
 /**
  * A fake GitHub for the growth fixture: repository info, the default-branch tree, releases, tags, commits
- * (newest, or newest before `until`), trees by commit, raw bodies by commit or branch, and the contents API.
+ * (newest, or newest before `until`), trees by commit, raw bodies by commit or branch, and blobs by sha (the token path).
  * `calls` records every requested URL in order.
  */
 export function growthGitHub(o: GrowthFakeOptions = {}) {
@@ -263,6 +263,8 @@ export function growthGitHub(o: GrowthFakeOptions = {}) {
     return commits.find((c) => c.sha === ref)?.version;
   };
   let apiCalls = 0;
+  const blobs = new Map<string, string>();
+  for (const v of GROWTH_VERSIONS) for (const body of Object.values(v.files)) blobs.set(blobSha(body), body);
 
   const fn = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -335,15 +337,10 @@ export function growthGitHub(o: GrowthFakeOptions = {}) {
       for (const d of dirs) entries.push({ path: d, type: 'tree', sha: fakeSha(`tree:${v}:${d}`), size: 0 });
       return json({ sha: fakeSha(`root:${GROWTH_VERSIONS[v].tag}`), tree: entries, truncated: false });
     }
-    if (path.startsWith('/contents/')) {
-      const p = path
-        .slice('/contents/'.length)
-        .split('/')
-        .map(decodeURIComponent)
-        .join('/');
-      const v = versionOfRef(q.get('ref') ?? 'main');
-      const file = v === undefined ? undefined : GROWTH_VERSIONS[v].files[p];
-      return file === undefined ? json({ message: 'Not Found' }, 404) : text(file);
+    if (path.startsWith('/git/blobs/')) {
+      // Token-path bodies by blob sha (SYSTEM §4-1 v3, RISKS K2), raw media type only.
+      const file = blobs.get(decodeURIComponent(path.slice('/git/blobs/'.length)));
+      return file === undefined || headers.get('accept') !== 'application/vnd.github.raw+json' ? json({ message: 'Not Found' }, 404) : text(file);
     }
     return json({ message: 'Not Found' }, 404);
   };

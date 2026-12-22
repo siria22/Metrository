@@ -58,7 +58,11 @@ async function fakeGitHub(url: URL, auth: string | null): Promise<Response> {
     const g = await graph();
     return json({ sha: 'tree0', truncated: false, tree: g.files.map((f, i) => ({ path: f.id, type: 'blob', sha: `b${i}`, size: f.loc * 30 })) });
   }
-  if (rest[0] === 'contents') return new Response(await body(decodeURIComponent(rest.slice(1).join('/'))));
+  if (rest[0] === 'git' && rest[1] === 'blobs') {
+    // Token-path bodies by blob sha (SYSTEM §4-1 v3): the tree above names file i `b<i>`.
+    const file = (await graph()).files[Number(decodeURIComponent(rest[2] ?? '').slice(1))];
+    return file ? new Response(await body(file.id)) : json({ message: 'Not Found' }, 404);
+  }
   if (rest[0] === 'commits') return json([{ commit: { committer: { date: '2026-12-19T09:00:00Z' } } }]);
   return json({ message: 'Not Found' }, 404);
 }

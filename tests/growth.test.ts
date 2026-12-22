@@ -130,14 +130,24 @@ describe('snapshot collection with the blob cache (SYSTEM §1 BlobCache, RISKS K
     expect(fetched.every((u) => u.startsWith(`${GROWTH_RAW}${old.commit}/`))).toBe(true);
   });
 
-  it('with a token uses only the contents API at the commit and never a raw address', async () => {
+  it('with a token asks only git/blobs by sha (each sha once) and never a raw address (SYSTEM §4-1 v3)', async () => {
     const gh = growthGitHub({ token: TOKEN });
     const v = GROWTH_VERSIONS[2];
     const got = await fetchSnapshotSources(REF, v.commit, new Map(), { fetch: gh.fetch, token: TOKEN });
     expect(got.input.sources.map((s) => s.path)).toEqual(sourcePaths(v));
     expect(raws(gh.calls)).toHaveLength(0);
-    expect(gh.calls.filter((u) => u.includes('/contents/')).every((u) => u.endsWith(`?ref=${v.commit}`))).toBe(true);
+    const bodies = gh.calls.filter((u) => !u.includes('/git/trees/'));
+    expect(bodies.every((u) => u.startsWith(`${GROWTH_API}/git/blobs/`))).toBe(true);
+    expect(new Set(bodies).size).toBe(bodies.length);
+    expect(bodies).toHaveLength(distinctBlobs([v]).size);
     expect(gh.calls.some((u) => u.includes(TOKEN))).toBe(false);
+  });
+
+  it('with a token, a body that hits the limit stops the series with the reset time (RISKS K6)', async () => {
+    const gh = growthGitHub({ token: TOKEN, limitAfter: 6 });
+    const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, token: TOKEN, config });
+    expect(gh.calls[6]).toContain('/git/blobs/'); // the seventh API call, the first one over the limit
+    expect(series.stoppedBy).toEqual({ code: 'rate-limit', resetAt: FAKE_RESET * 1000 });
   });
 });
 
