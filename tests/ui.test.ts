@@ -250,9 +250,9 @@ describe('download dialog state (SC5, R23, R30)', () => {
   });
 });
 
-describe('SC2 Identity card (IA SC2.7, AC4-1 screen part, OPEN W6)', () => {
+describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part, OPEN W6, YT-24)', () => {
   const base = kyView.identity;
-  const unclassified = (similarity: number, weak: boolean): IdentityResult => ({
+  const unclassified = (similarity: number, weak: boolean, degree: IdentityResult['degree'] = 'somewhat'): IdentityResult => ({
     ...base,
     archetype: { primary: null, secondary: null, distances: base.archetype.distances },
     combined: 'Unclassified',
@@ -260,38 +260,40 @@ describe('SC2 Identity card (IA SC2.7, AC4-1 screen part, OPEN W6)', () => {
     second: 'Loop Network',
     similarity,
     weak,
+    degree,
     urban: 'Single City',
     scale: 'Town',
     ncs: 63.4,
+    complexity: { ...base.complexity, nearest: 'osaka', relation: 'like' },
   });
 
   it('shows the frame texts for an unclassified, weak repository', () => {
-    const card = identityCard(unclassified(17, true), screenCopy.ko);
+    const card = identityCard(unclassified(17, true), screenCopy.ko, 'vitejs/vite');
     expect(card.map((i) => [i.name, i.value, ...i.glosses])).toEqual([
-      ['유형', '미분류', '가장 가까운 유형 Modular Metropolis, 유사도 17%', '약한 일치예요. Loop Network에도 가까워요.'],
+      ['유형', '미분류', 'Modular Metropolis에 조금 가까워요', '약한 일치예요. Loop Network에도 가까워요.'],
       ['도시 구성', 'Single City', '모든 길이 한 도심으로 모이는 도시예요'],
       ['규모', 'Town', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요'],
-      ['복잡도', '63/100'],
+      ['복잡도', "vitejs/vite은(는) '오사카 지하철'만큼 복잡해요"],
     ]);
   });
 
   it('leaves the next type out when the match is not weak', () => {
-    const [type] = identityCard(unclassified(42, false), screenCopy.ko);
-    expect(type.glosses).toEqual(['가장 가까운 유형 Modular Metropolis, 유사도 42%']);
+    const [type] = identityCard(unclassified(62, false, 'fairly'), screenCopy.ko, 'a/b');
+    expect(type.glosses).toEqual(['Modular Metropolis에 꽤 가까워요']);
   });
 
-  it('shows a classified type by name with its gloss, no similarity', () => {
-    const id: IdentityResult = { ...base, archetype: { ...base.archetype, primary: 'Hub City', secondary: null }, combined: 'Hub City' };
-    const [type] = identityCard(id, screenCopy.ko);
-    expect([type.value, ...type.glosses]).toEqual(['Hub City', '허브 하나에 연결이 몰린 구조']);
+  it('shows a classified type by name with its gloss sentence and the degree word, no similarity', () => {
+    const id: IdentityResult = { ...base, archetype: { ...base.archetype, primary: 'Hub City', secondary: null }, combined: 'Hub City', nearest: 'Hub City', degree: 'very', weak: false };
+    const [type] = identityCard(id, screenCopy.ko, 'a/b');
+    expect([type.value, ...type.glosses]).toEqual(['Hub City', '허브 하나에 연결이 몰린 구조예요', 'Hub City에 상당히 가까워요']);
   });
 
   it('reads the card from the M4 result of the drawn map', () => {
-    const [type, urban, scale, complexity] = identityCard(kyView.identity, screenCopy.en);
-    const id = kyView.draw.result.identity;
+    const [type, urban, scale, complexity] = identityCard(kyView.identity, screenCopy.en, 'sindresorhus/ky');
+    const id = kyView.identity;
     expect(type.value).toBe(id.archetype.primary ? id.combined : 'Unclassified');
-    if (!id.archetype.primary) expect(type.glosses[0]).toBe(`Nearest type ${id.nearest}, ${id.similarity}% similar`);
+    expect(type.glosses).toContain(screenCopy.en.identity.closeTo(id.nearest, id.degree));
     expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
-    expect(complexity.value).toBe(`${Math.round(kyView.identity.ncs)}/100`);
+    expect(complexity.value).toBe(screenCopy.en.identity.compare('sindresorhus/ky', id.complexity.nearest, id.complexity.relation));
   });
 });

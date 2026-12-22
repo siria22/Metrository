@@ -735,6 +735,65 @@ input {
   font-weight: 700;
 }
 
+/* S29 complexity item (Figma 복잡도 항목 153:1876): a column of name, sentence, strip and caption, 8px apart. */
+.id-complexity {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+/* Five made-up maps, simplest first, with this repository's mark between two of them; bottoms aligned. */
+.strip {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+
+.strip-card {
+  flex: 1 1 0;
+  min-width: 36px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+}
+
+/* The card keeps its 132:72 drawing; it narrows with the row instead of being cropped. */
+.strip-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.strip-mark {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: min(160px, 25%);
+}
+
+.strip-bar {
+  width: 4px;
+  height: 56px;
+  background: var(--color-bg-primary-default);
+}
+
+.strip-repo {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-caption,
+.strip-source {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
 /* ---- SC5 download dialog ---- */
 
 .overlay {
