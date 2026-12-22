@@ -1,43 +1,46 @@
-// M6 growth (SYSTEM §2 M6, §4-7): picks the snapshots, collects and analyses each, and lays them out from the
-// latest snapshot back to the oldest, each starting from its newer neighbour (OPEN YT-1, YT-5).
-// Imports M1 and M2 (only M6 and M8 may join them) and M3; never M7, M8 or M10 (SYSTEM §3-2).
+// M6 growth (SYSTEM §2 M6, §4-7 v3): the commits the user picked (PickedCommits, 2 to 12) are the snapshots, in
+// commit date order. Each is collected and analysed, drawn with automatic compression of its own (the M3 `drawMap`
+// rule), and laid out from the latest snapshot back to the oldest, each starting from its newer neighbour (OPEN YT-5).
+// No tags, releases or monthly commits are read. Imports M1 and M2 (only M6 and M8 may join them) and M3; never M7,
+// M8 or M10 (SYSTEM §3-2).
 import type { MetroConfig } from '../ir/config';
 import type { MetroLayout, RawGraph } from '../ir/types';
-import { cmp, normalizePath } from '../ir/util';
+import { normalizePath } from '../ir/util';
 import { buildRawGraph } from '../lang/build';
-import { createEngine } from '../pipeline/engine';
+import { createEngine, type Engine } from '../pipeline/engine';
 import type { MetroResult } from '../pipeline/generate';
+import { representationMetrics } from '../pipeline/metrics';
+import { applyPreset, compressPreset, presetOf } from '../pipeline/preset';
 import { SelectionError } from '../pipeline/select';
 import { warmStartFrom } from '../pipeline/warm';
 import {
   CollectError,
-  fetchCommitAt,
-  fetchReleases,
-  fetchRepoInfo,
   fetchSnapshotSources,
-  fetchTags,
   parseRepoInput,
   seedBlobCache,
   type BlobCache,
   type CollectedSources,
   type CollectOptions,
-  type HistoryOptions,
-  type ReleaseInfo,
+  type CommitItem,
   type RepoRef,
-  type TagInfo,
 } from '../source/github';
 
-/** Most snapshots a series holds `[추정]` (OPEN YT-1, D7). */
+/** Most commits a series takes (PRD R25; OPEN YT-1, D7). */
 export const SNAPSHOT_CAP = 12;
+/** Fewest commits a series takes: below it 「시점 노선도 만들기」 is locked (PRD R25, AC5-1). */
+export const SNAPSHOT_MIN = 2;
 
-/** Release tags by release date, tags by version order, or the last commit of each month. */
-export type GrowthMode = 'releases' | 'tags' | 'monthly';
+/** One picked commit: a row of the commit list (SYSTEM §1 PickedCommits, CommitItem). */
+export type PickedCommit = Pick<CommitItem, 'sha' | 'date' | 'message'>;
 
 export interface SnapshotPoint {
-  /** Tag name, or `YYYY-MM` for a monthly snapshot. */
+  /** Snapshot name: commit date `YYYY-MM-DD` and the 7-character short sha (OPEN YT-22, COPY §4). */
   label: string;
   commit: string;
-  date?: string;
+  /** Commit date as GitHub gave it (ISO time). */
+  date: string;
+  /** First line of the commit message: the first line of the snapshot info (ia.json SC4.3). */
+  message: string;
 }
 
 export interface Snapshot extends SnapshotPoint {
@@ -54,132 +57,41 @@ export interface GrowthStop {
 }
 
 export interface GrowthSeries {
-  /** Null only when the series stopped before the snapshots were picked. */
-  mode: GrowthMode | null;
   /** Oldest first. The slider has one cell per snapshot. */
   snapshots: Snapshot[];
-  /** Points there were before the cap thinned them (tags or releases, or calendar months). */
-  available: number;
-  /** Picked points left out because that commit had nothing to draw (no source file, or no station). */
+  /** Commits picked (repeats counted once): what the series has with nothing skipped and nothing stopped. */
+  picked: number;
+  /** Labels of picked commits left out because that commit had nothing to draw (no source file, or no station). */
   skipped: string[];
   /** Set when a limit or network error stopped the series; `snapshots` holds what was made before it. */
   stoppedBy?: GrowthStop;
 }
 
-// ---- picking the snapshots ----
+// ---- the picked commits ----
 
-const VERSION = /(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+/** `2024-03-02 a1b2c3d`: commit date and short sha (OPEN YT-22). */
+export const snapshotLabel = (date: string, sha: string): string => `${date.slice(0, 10)} ${sha.slice(0, 7)}`;
 
-function compareIdentifiers(a: string, b: string): number {
-  const x = a.split('.');
-  const y = b.split('.');
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const nx = /^\d+$/.test(x[i]);
-    const ny = /^\d+$/.test(y[i]);
-    const d = nx && ny ? Number(x[i]) - Number(y[i]) : nx ? -1 : ny ? 1 : cmp(x[i], y[i]);
-    if (d !== 0) return d;
-  }
-  return x.length - y.length;
-}
+const timeOf = (date: string): number => {
+  const t = Date.parse(date);
+  return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t;
+};
 
 /**
- * Orders tag names as versions (semver where they are semver): the version at the end of the name compares
- * number by number, a pre-release (`-beta.1`) comes before its release, and names without a version come last.
- * Ties fall back to the name, so the order is total.
+ * The snapshots of the picked commits, oldest first by commit date (SYSTEM §1 PickedCommits). A commit picked twice
+ * counts once; commits with the same date keep the order given, so pass them oldest first. Throws RangeError for
+ * fewer than 2 or more than 12 commits: the screen never asks for those.
  */
-export function compareVersions(a: string, b: string): number {
-  const ma = VERSION.exec(a);
-  const mb = VERSION.exec(b);
-  if (!ma || !mb) return (ma ? -1 : mb ? 1 : 0) || cmp(a, b);
-  const core = compareIdentifiers(ma[1], mb[1]);
-  if (core !== 0) return core;
-  if (ma[2] === undefined || mb[2] === undefined) return (ma[2] === undefined ? 1 : 0) - (mb[2] === undefined ? 1 : 0) || cmp(a, b);
-  return compareIdentifiers(ma[2], mb[2]) || cmp(a, b);
-}
-
-/** At most `cap` items spread evenly, first and last always in (SYSTEM §4-7). */
-export function samplePoints<T>(items: readonly T[], cap = SNAPSHOT_CAP): T[] {
-  if (items.length <= cap) return [...items];
-  if (cap <= 1) return items.length ? [items[items.length - 1]] : [];
-  return Array.from({ length: cap }, (_, i) => items[Math.round((i * (items.length - 1)) / (cap - 1))]);
-}
-
-/**
- * Snapshot points from releases and tags, oldest first. Releases (not drafts) whose tag is in the tag list
- * order by release date; the tag list gives their commit. Without such a release, tags order as versions.
- * Null when there is no tag.
- */
-export function tagPoints(releases: readonly ReleaseInfo[], tags: readonly TagInfo[]): { mode: GrowthMode; points: SnapshotPoint[] } | null {
-  const commitOf = new Map(tags.map((t) => [t.name, t.commit]));
-  const dated = releases.filter((r) => !r.draft && r.date && commitOf.has(r.tag));
-  if (dated.length) {
-    const points = [...dated]
-      .sort((a, b) => cmp(a.date!, b.date!) || compareVersions(a.tag, b.tag))
-      .map((r) => ({ label: r.tag, commit: commitOf.get(r.tag)!, date: r.date! }));
-    return { mode: 'releases', points };
-  }
-  if (tags.length === 0) return null;
-  return { mode: 'tags', points: [...tags].sort((a, b) => compareVersions(a.name, b.name)).map((t) => ({ label: t.name, commit: t.commit })) };
-}
-
-/** Calendar months from `from` to `to` (ISO times), as `YYYY-MM`, oldest first. */
-export function monthsBetween(from: string, to: string): string[] {
-  const start = new Date(from);
-  const end = new Date(to);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
-  const out: string[] = [];
-  let y = start.getUTCFullYear();
-  let m = start.getUTCMonth();
-  while (y < end.getUTCFullYear() || (y === end.getUTCFullYear() && m <= end.getUTCMonth())) {
-    out.push(`${y}-${String(m + 1).padStart(2, '0')}`);
-    m++;
-    if (m === 12) {
-      m = 0;
-      y++;
-    }
-  }
-  return out;
-}
-
-/** First instant of the month after `YYYY-MM`, as an ISO time (the exclusive end of that month). */
-function monthEnd(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 0 : m, 1)).toISOString().replace('.000Z', 'Z');
-}
-
-export interface PickedPoints {
-  mode: GrowthMode;
-  points: SnapshotPoint[];
-  available: number;
-}
-
-/**
- * Picks the snapshots: releases and tags first (two calls), else the last commit of each month (one call for the
- * repository, one per picked month). More points than the cap are thinned evenly, first and last kept.
- */
-export async function pickSnapshots(ref: RepoRef, opts: HistoryOptions & { cap?: number; branch?: string } = {}): Promise<PickedPoints> {
-  const cap = opts.cap ?? SNAPSHOT_CAP;
-  const releases = await fetchReleases(ref, opts);
-  const tags = await fetchTags(ref, opts);
-  const fromTags = tagPoints(releases, tags);
-  if (fromTags) return { mode: fromTags.mode, points: samplePoints(fromTags.points, cap), available: fromTags.points.length };
-
-  const info = await fetchRepoInfo(ref, opts);
-  const branch = opts.branch ?? ref.ref ?? info.defaultBranch;
-  const newest = await fetchCommitAt(ref, branch, undefined, opts);
-  if (!newest) return { mode: 'monthly', points: [], available: 0 };
-  const months = monthsBetween(info.createdAt && info.createdAt < newest.date ? info.createdAt : newest.date, newest.date);
-  const picked = samplePoints(months, cap);
-  const points: SnapshotPoint[] = [];
+export function snapshotPoints(picked: readonly PickedCommit[]): SnapshotPoint[] {
   const seen = new Set<string>();
-  for (const month of picked) {
-    const c = month === months[months.length - 1] ? newest : await fetchCommitAt(ref, branch, monthEnd(month), opts);
-    // A month without a commit resolves to an earlier one; each commit is one snapshot.
-    if (!c || seen.has(c.sha)) continue;
-    seen.add(c.sha);
-    points.push({ label: c.date.slice(0, 7), commit: c.sha, date: c.date });
+  const unique = picked.filter((c) => !seen.has(c.sha) && (seen.add(c.sha), true));
+  if (unique.length < SNAPSHOT_MIN || unique.length > SNAPSHOT_CAP) {
+    throw new RangeError(`a growth series takes ${SNAPSHOT_MIN} to ${SNAPSHOT_CAP} commits, got ${unique.length}`);
   }
-  return { mode: 'monthly', points, available: months.length };
+  return unique
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => timeOf(a.c.date) - timeOf(b.c.date) || a.i - b.i)
+    .map(({ c }) => ({ label: snapshotLabel(c.date, c.sha), commit: c.sha, date: c.date, message: c.message }));
 }
 
 // ---- laying the snapshots out ----
@@ -191,13 +103,45 @@ function configFor(config: MetroConfig, graph: RawGraph): MetroConfig {
   return { ...config, selection: { ...config.selection, pinned: keep(config.selection.pinned), excluded: keep(config.selection.excluded) } };
 }
 
+const withoutChecks = (cfg: MetroConfig): MetroConfig => ({ ...cfg, selection: { ...cfg.selection, pinned: [], excluded: [] } });
+
+/** Stations of the network `cfg` plans for `graph`, or null when its tree checks do not fit the station cap. */
+function plannedStations(engine: Engine, graph: RawGraph, cfg: MetroConfig): { stations: number; ncs: number } | null {
+  try {
+    const net = engine.plan(graph, cfg).network;
+    return { stations: net.stations.length, ncs: net.stations.length ? representationMetrics(net).ncs : 0 };
+  } catch (e) {
+    if (e instanceof SelectionError) return null;
+    throw e;
+  }
+}
+
 /**
- * Lays snapshots out newest first: the latest exactly like the main map drawn with `config`, each earlier one
- * warm-started from its newer neighbour, with the latest snapshot's cities (SYSTEM §4-7). Call it with the graphs
- * from newest to oldest; it returns null for a graph with nothing to draw. With `warm` off every snapshot is
- * drawn on its own (the measurement's 「따로」 side).
+ * The `drawMap` compression rule for one snapshot (SYSTEM §4-4, §4-7 v3): the snapshot is planned with the asked
+ * values, and when its NCS is above the threshold all three values are cut to the ratio. A cut that leaves no station,
+ * or tree checks that no longer fit, keeps the asked values. Tree checks that do not fit at all are dropped first.
  */
-export function createSeriesLayout(config: MetroConfig, warm = true): (graph: RawGraph) => MetroResult | null {
+function compressedFor(engine: Engine, graph: RawGraph, config: MetroConfig): MetroConfig {
+  let asked = applyPreset(config, presetOf(config));
+  let plan = plannedStations(engine, graph, asked);
+  if (!plan) {
+    asked = withoutChecks(asked);
+    plan = plannedStations(engine, graph, asked);
+  }
+  if (!plan || plan.stations === 0 || plan.ncs <= config.compression.threshold) return asked;
+  const cut = applyPreset(asked, compressPreset(presetOf(asked), config.compression.ratio));
+  const after = plannedStations(engine, graph, cut);
+  return after && after.stations > 0 ? cut : asked;
+}
+
+/**
+ * Lays snapshots out newest first: the latest drawn on its own, each earlier one warm-started from its newer
+ * neighbour, with the latest snapshot's cities (SYSTEM §4-7). Call it with the graphs from newest to oldest; it
+ * returns null for a graph with nothing to draw. With `warm` off every snapshot is drawn on its own (the
+ * measurement's 「따로」 side). With `compress` on each snapshot is compressed by the `drawMap` rule on its own
+ * (v3); off, every snapshot keeps the values of `config` (v2 and the AC5-2 measurement).
+ */
+export function createSeriesLayout(config: MetroConfig, warm = true, compress = false): (graph: RawGraph) => MetroResult | null {
   const engine = createEngine();
   let latest: MetroResult | null = null;
   let neighbour: MetroResult | null = null;
@@ -205,13 +149,14 @@ export function createSeriesLayout(config: MetroConfig, warm = true): (graph: Ra
     if (graph.files.length === 0) return null;
     const start = warm && latest && neighbour ? warmStartFrom(neighbour, latest) : undefined;
     let cfg = configFor(config, graph);
+    if (compress) cfg = compressedFor(engine, graph, cfg);
     let res: MetroResult;
     try {
       res = engine.run(graph, cfg, start);
     } catch (e) {
       // A tree check that does not fit this snapshot is dropped rather than losing the snapshot.
       if (!(e instanceof SelectionError)) throw e;
-      cfg = { ...cfg, selection: { ...cfg.selection, pinned: [], excluded: [] } };
+      cfg = withoutChecks(cfg);
       res = engine.run(graph, cfg, start);
     }
     if (res.network.stations.length === 0) return null;
@@ -235,15 +180,21 @@ export function layoutSeries(items: readonly (SnapshotPoint & { graph: RawGraph 
 // ---- the whole series ----
 
 export interface GrowthOptions extends CollectOptions {
+  /** The commits picked in SC4 (2 to 12). Commits with the same date keep this order, so pass them oldest first. */
+  picked: readonly PickedCommit[];
   /**
-   * The config the main map was drawn with (presets, compression already applied, tree checks). Snapshots are
-   * drawn with it and are not compressed again, so the latest snapshot draws like the main map.
+   * The config the main map asked for: preset values before automatic compression, tree checks. Each snapshot is
+   * compressed from it on its own, so the latest snapshot of the main map's commit draws like the main map.
    */
   config: MetroConfig;
-  cap?: number;
-  /** The main collection: its bodies seed the blob cache and its branch is the one the monthly snapshots follow. */
+  /** The main collection: its bodies seed the blob cache. */
   main?: CollectedSources;
-  /** Called after each snapshot is laid out (newest first): how many are done of how many picked. */
+  /**
+   * Bodies by blob sha. The screen keeps one per map and passes it again on 다시 시도, so a retry downloads only the
+   * bodies it has not seen (SYSTEM §4-7 v3). Without it the series starts an empty one.
+   */
+  cache?: BlobCache;
+  /** Called after each snapshot is laid out or skipped (newest first): how many are done of how many picked. */
   onSnapshot?: (done: number, total: number) => void;
 }
 
@@ -253,30 +204,22 @@ function stopOf(e: unknown): GrowthStop | null {
 }
 
 /**
- * Builds the growth series for one repository. Bodies are fetched only for blob shas not seen before. A limit or
- * network error stops the series and keeps the snapshots made so far (the newest ones), with `stoppedBy`.
+ * Builds the growth series of the picked commits: one tree call per snapshot, and bodies only for blob shas the cache
+ * does not hold. A limit or network error stops the series and keeps the snapshots made so far (the newest ones),
+ * with `stoppedBy`.
  */
 export async function buildGrowthSeries(input: string | RepoRef, opts: GrowthOptions): Promise<GrowthSeries> {
   const ref = typeof input === 'string' ? parseRepoInput(input) : input;
   if (!ref) throw new CollectError('bad-input', String(input));
-  const cache: BlobCache = new Map();
+  const points = snapshotPoints(opts.picked);
+  const cache: BlobCache = opts.cache ?? new Map();
   if (opts.main) seedBlobCache(cache, opts.main);
 
-  let picked: PickedPoints;
-  try {
-    picked = await pickSnapshots(ref, { fetch: opts.fetch, token: opts.token, cap: opts.cap, branch: opts.main?.tree.branch });
-  } catch (e) {
-    const stop = stopOf(e);
-    if (stop) return { mode: null, snapshots: [], available: 0, skipped: [], stoppedBy: stop };
-    throw e;
-  }
-
-  const config: MetroConfig = { ...opts.config, compression: { ...opts.config.compression, auto: false } };
-  const step = createSeriesLayout(config);
+  const step = createSeriesLayout(opts.config, true, true);
   const made: Snapshot[] = [];
   const skipped: string[] = [];
   let stoppedBy: GrowthStop | undefined;
-  const newestFirst = [...picked.points].reverse();
+  const newestFirst = [...points].reverse();
   for (const point of newestFirst) {
     let graph: RawGraph;
     try {
@@ -287,18 +230,17 @@ export async function buildGrowthSeries(input: string | RepoRef, opts: GrowthOpt
         stoppedBy = stop;
         break;
       }
-      if (e instanceof CollectError && (e.code === 'no-source' || e.code === 'empty')) {
-        skipped.push(point.label);
-        continue;
-      }
-      throw e;
+      if (!(e instanceof CollectError && (e.code === 'no-source' || e.code === 'empty'))) throw e;
+      skipped.push(point.label);
+      opts.onSnapshot?.(made.length + skipped.length, newestFirst.length);
+      continue;
     }
     const res = step(graph);
     if (res) made.push({ ...point, graph, layout: res.layout, svg: res.svg });
     else skipped.push(point.label);
     opts.onSnapshot?.(made.length + skipped.length, newestFirst.length);
   }
-  const series: GrowthSeries = { mode: picked.mode, snapshots: made.reverse(), available: picked.available, skipped: skipped.reverse() };
+  const series: GrowthSeries = { snapshots: made.reverse(), picked: points.length, skipped: skipped.reverse() };
   if (stoppedBy) series.stoppedBy = stoppedBy;
   return series;
 }

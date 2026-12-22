@@ -1134,11 +1134,20 @@ input {
 
 /* ---- SC4 growth view (S16): Figma 73:8752, 73:8965, 73:9019, 73:9236 at desktop width ---- */
 
+/* S30 (Figma 189:169): the left column holds the notice slot and the growth card, the commit picker stands right. */
 .growth-page {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-6);
   padding: var(--space-6);
+}
+
+.growth-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
 }
 
 .growth-alert-row {
@@ -1308,6 +1317,110 @@ input {
   .growth-slider {
     transition: none;
   }
+}
+
+/* ---- SC4 commit picker and notice slot (S30): Figma 189:169, 189:513, 189:558, 189:603, 커밋 줄 188:5070 ---- */
+
+.growth-card.dim {
+  opacity: 0.5;
+}
+
+.growth-info .growth-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.growth-info .muted {
+  flex: none;
+}
+
+/* A stop: the rate-limit slot (S31 puts the 호출 한도 패널 here, 520px), the made count, 다시 시도. */
+.growth-stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.growth-limit {
+  width: 100%;
+  max-width: 520px;
+}
+
+.growth-picker {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 400px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.growth-picker-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.growth-picked {
+  font-weight: 700;
+}
+
+/* 100 rows a page: the list scrolls inside the panel so 더 보기 and 시점 노선도 만들기 stay near (eight rows high). */
+.growth-commits {
+  align-self: stretch;
+  max-height: 464px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.growth-commits.dim {
+  opacity: 0.5;
+}
+
+.growth-commit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border-default);
+  cursor: pointer;
+}
+
+.growth-commits:not(.dim) .check:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.growth-commit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.growth-commit-message,
+.growth-commit-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.growth-commit-meta {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.growth-build {
+  align-self: stretch;
 }
 
 /* ---- S18: example maps, map zoom, dark screen, narrow widths (new blocks only; rules above are unchanged) ---- */
@@ -1496,6 +1609,30 @@ figure.example {
   .growth-page {
     gap: var(--space-4);
     padding: var(--space-4);
+  }
+
+  /* S30 (IA rule 「폭」): the commit picker goes under the growth card, as wide as the body. */
+  .growth-page {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .growth-main {
+    gap: var(--space-4);
+  }
+
+  .growth-picker {
+    width: auto;
+  }
+
+  .growth-picker-body {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+
+  .growth-info {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
   }
 
   .growth-body {

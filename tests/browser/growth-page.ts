@@ -1,16 +1,17 @@
 // Page script of tests/browser/growth.html: the real SC4 DOM over the growth fixture's fake GitHub (no real GitHub).
 // `?shot=<case>` only draws that case (for a screenshot); without it every case runs and the rows are POSTed to
-// /__growth_result for tests/browser/growth.slow.ts.
+// /__growth_result for tests/browser/growth.slow.ts. The cases follow CASES G-1 to G-4 (PRD AC5-1) on the fake.
 import { cssDeclarations, tokens } from '../../src/design/tokens';
 import '../../src/ui/style.css';
 import { buildGrowthSeries, type GrowthSeries } from '../../src/growth';
 import { drawMap } from '../../src/pipeline/draw';
 import { createEngine } from '../../src/pipeline/engine';
-import { openGrowth, type GrowthDeps, type Store } from '../../src/ui/actions';
+import { fetchCommitPage } from '../../src/source/github';
+import { buildGrowth, moreCommits, openGrowth, type GrowthDeps, type Store } from '../../src/ui/actions';
 import { fetchRepository } from '../../src/ui/collect';
-import { closeGrowth, initialState, mapConfig, setGrowthIndex, setLocale, viewOf, type AppState, type MapView } from '../../src/ui/state';
+import { closeGrowth, initialState, mapConfig, setGrowthIndex, setLocale, togglePick, viewOf, type AppState, type MapView } from '../../src/ui/state';
 import { render, type GrowthHandlers, type Handlers, type ViewEnv } from '../../src/ui/view';
-import { GROWTH_REPO, growthGitHub } from '../fixtures/growth';
+import { GROWTH_API, GROWTH_REPO, growthGitHub } from '../fixtures/growth';
 
 const style = document.createElement('style');
 style.textContent = `:root {\n${cssDeclarations(tokens.light)}\n}`;
@@ -19,6 +20,7 @@ document.head.append(style);
 const root = document.getElementById('app')!;
 const engine = createEngine();
 const env: ViewEnv = { link: () => null, art: () => '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' };
+const HISTORY = 130;
 
 interface Row {
   name: string;
@@ -37,15 +39,17 @@ function mount(view: MapView, deps: GrowthDeps) {
   const store: Store = { get: () => state, set: (next) => ((state = next), draw()) };
   const growth: GrowthHandlers = {
     openGrowth: () => void openGrowth(store, deps),
-    retryGrowth: () => void openGrowth(store, deps, true),
     closeGrowth: () => store.set(closeGrowth(state)),
+    buildGrowth: () => void buildGrowth(store, deps),
     growthIndex: (i) => store.set(setGrowthIndex(state, i)),
+    pickCommit: (sha) => store.set(togglePick(state, sha)),
+    moreCommits: () => void moreCommits(store, deps),
   };
   // Handlers other steps add are no-ops here.
   const on = new Proxy(growth, { get: (t, k) => (t as unknown as Record<string | symbol, unknown>)[k] ?? (() => {}) }) as unknown as Handlers;
   const draw = () => render(root, state, on, env);
   draw();
-  return { store, open: () => openGrowth(store, deps), retry: () => openGrowth(store, deps, true), locale: (l: 'ko' | 'en') => store.set(setLocale(state, l)) };
+  return { store, locale: (l: 'ko' | 'en') => store.set(setLocale(state, l)) };
 }
 
 async function mainView(fetch: typeof globalThis.fetch): Promise<MapView> {
@@ -53,97 +57,145 @@ async function mainView(fetch: typeof globalThis.fetch): Promise<MapView> {
   return viewOf(collection, drawMap(engine, collection.raw, mapConfig()));
 }
 
-const depsWith = (fetch: typeof globalThis.fetch): GrowthDeps => ({ series: (ref, opts) => buildGrowthSeries(ref, { ...opts, fetch }) });
+const depsWith = (fetch: typeof globalThis.fetch): GrowthDeps => ({
+  commits: (ref, opts) => fetchCommitPage(ref, { ...opts, fetch }),
+  series: (ref, opts) => buildGrowthSeries(ref, { ...opts, fetch }),
+});
 const q = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T & Element>(sel) as T | null;
 const qa = (sel: string) => [...root.querySelectorAll<HTMLElement>(sel)];
-const dots = () => qa('.growth-dot').map((d) => d.dataset.state);
-const stopDots = () => dots().filter((d) => d !== 'missing').length;
-const label = () => q('.growth-label')?.textContent ?? '';
-const mapSvg = () => q('.growth-map svg');
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(fn: () => unknown, ms = 30000): Promise<void> {
+  const t0 = Date.now();
+  while (!fn()) {
+    if (Date.now() - t0 > ms) throw new Error(`timed out: ${fn}`);
+    await wait(20);
+  }
+}
 const click = (key: string) => q<HTMLButtonElement>(`[data-key="${key}"]`)!.click();
+const commitRows = () => qa('.growth-commit');
+const box = (i: number) => commitRows()[i].querySelector<HTMLInputElement>('input.check')!;
+const picked = () => q('.growth-picked')?.textContent ?? '';
+const buildButton = () => q<HTMLButtonElement>('[data-key="growth-build"]')!;
+const apiCalls = (calls: string[]) => calls.filter((u) => u.startsWith('https://api.github.com/'));
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
+/** 「역 0」 and 「0 stations」 as words: a zero count or change, not 「역 10」 or 「10 stations」 (CASES G-4d). */
+const ZERO = /역 0(?![\d,])|(^|[^\d,])0 stations/;
 
-/** AC5-1 on screen: stop dots and range positions equal the tag count (cap 12); sliding to the end shows each stop. */
-async function sliderCase(extra: number, expected: string[]): Promise<void> {
-  const gh = growthGitHub({ extraReleases: extra });
+/** CASES G-1 to G-4 over the fake history of 130 commits. */
+async function pickerCase(): Promise<void> {
+  const gh = growthGitHub({ history: HISTORY });
   const view = await mainView(gh.fetch);
   const ui = mount(view, depsWith(gh.fetch));
-  // 성장 보기 on SC2 starts the build; wait until the series lands.
+  const mark = gh.calls.length;
   click('growth-open');
-  while (ui.store.get().growth?.busy !== false) await new Promise((r) => setTimeout(r, 20));
-  const name = `slider-${expected.length}`;
-  const range = q<HTMLInputElement>('.growth-range');
-  check(`${name}: stop dots`, stopDots() === expected.length, { dots: dots() });
-  check(`${name}: range positions`, !!range && Number(range.max) + 1 === expected.length, { max: range?.max });
-  check(`${name}: starts on the newest snapshot`, label() === expected[expected.length - 1], { label: label() });
-  // To the first stop with 이전 시점, one map per press.
-  const seen = [label()];
-  let svg = mapSvg();
-  let changed = 0;
-  while (!q<HTMLButtonElement>('[data-key="growth-prev"]')!.disabled) {
-    click('growth-prev');
-    seen.unshift(label());
-    if (mapSvg() !== svg) changed++;
-    svg = mapSvg();
+  await until(() => commitRows().length > 0);
+
+  // G-1: the latest 100 with one call, rows of message and 「author, date」, 「더 보기」 at the end, the build locked.
+  check('G-1a: 100 commit rows', commitRows().length === 100, { rows: commitRows().length });
+  check('G-1b: one api.github.com request', apiCalls(gh.calls.slice(mark)).length === 1 && gh.calls[mark] === `${GROWTH_API}/commits?per_page=100`, { calls: gh.calls.slice(mark) });
+  const list = q('.growth-commits')!;
+  const more = q('[data-key="growth-more"]');
+  check('G-1c: 「더 보기」 after the list', !!more && more.textContent === '더 보기' && !!(list.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const texts = commitRows().map((r) => [...r.querySelectorAll<HTMLElement>('.growth-commit-text > span')]);
+  check('G-1d: a message line and an 「author, YYYY-MM-DD」 line per row', texts.every((t) => t[0]?.textContent && /^.+, \d{4}-\d{2}-\d{2}$/.test(t[1]?.textContent ?? '')), { first: texts[0]?.map((t) => t.textContent) });
+  const oneLine = (el: HTMLElement) => el.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(el).lineHeight || '20');
+  check('G-1e: two text lines per row', texts.every((t) => t.length === 2 && t.every(oneLine)));
+  check('G-1f: no e-mail address in the list', !EMAIL.test(q('.growth-picker')!.textContent ?? ''));
+  check('G-1g: 「시점 노선도 만들기」 locked', buildButton().disabled && buildButton().textContent === '시점 노선도 만들기');
+  check('empty card asks for picks', q('.growth-card .growth-body p')?.textContent === '커밋 목록에서 시점으로 삼을 커밋을 2개 이상 골라 주세요.');
+
+  // G-2: one pick, still locked.
+  box(0).click();
+  check('G-2a: 고른 커밋 1개', picked() === '고른 커밋 1개', { picked: picked() });
+  check('G-2b: still locked', buildButton().disabled);
+
+  // G-3: twelve picks; the 13th is refused. The list keeps its scroll place across the redraws.
+  q('.growth-commits')!.scrollTop = 200;
+  for (let i = 1; i < 12; i++) box(i).click();
+  check('the list keeps its scroll place', q('.growth-commits')!.scrollTop === 200, { top: q('.growth-commits')!.scrollTop });
+  box(12).click();
+  check('G-3a: 고른 커밋 12개', picked() === '고른 커밋 12개', { picked: picked() });
+  check('G-3b: the 13th is not picked', !box(12).checked && box(12).disabled);
+
+  // G-4: rows 1, 50 and 100 only, then build.
+  for (let i = 0; i < 12; i++) box(i).click();
+  check('all picks taken back', picked() === '고른 커밋 0개');
+  const chosen = [0, 49, 99];
+  const messages = chosen.map((i) => commitRows()[i].querySelector('.growth-commit-message')!.textContent!);
+  for (const i of chosen) box(i).click();
+  check('3 picks unlock the build', !buildButton().disabled);
+  click('growth-build');
+  check('the button says 만드는 중 while building', buildButton().textContent === '만드는 중' && buildButton().disabled);
+  await until(() => ui.store.get().growth?.busy === false);
+  check('G-4a: 시점 3개 중', (q('.growth-slider-head .muted')?.textContent ?? '').startsWith('시점 3개 중'), { text: q('.growth-slider-head .muted')?.textContent });
+  const range = q<HTMLInputElement>('.growth-range')!;
+  const seen: string[] = [];
+  for (let i = 0; i <= Number(range.max); i++) {
+    const r = q<HTMLInputElement>('.growth-range')!;
+    r.value = String(i);
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+    const svg = q('.growth-map svg');
+    const stations = svg?.querySelectorAll('circle.st, circle.st-x').length ?? 0;
+    check(`G-4b: stop ${i + 1} has stations`, stations > 0, { stations });
+    seen.push(q('.growth-info p')?.textContent ?? '');
+    const info = q('.growth-info')?.textContent ?? '';
+    const head = [...(svg?.querySelectorAll('text') ?? [])].map((t) => t.textContent).join(' | ');
+    check(`G-4d: stop ${i + 1} has no 「역 0」 or 「0 stations」`, !ZERO.test(info) && !ZERO.test(head), { info });
   }
-  check(`${name}: 이전 시점 walks every stop`, JSON.stringify(seen) === JSON.stringify(expected), { seen });
-  check(`${name}: each stop shows its own map`, changed === expected.length - 1, { changed });
-  // The slider itself, to the end.
-  const r = q<HTMLInputElement>('.growth-range')!;
-  r.focus();
-  r.value = r.max;
-  r.dispatchEvent(new Event('input', { bubbles: true }));
-  check(`${name}: slider to the end`, label() === expected[expected.length - 1] && dots()[dots().length - 1] === 'current', { label: label() });
-  check(`${name}: the slider keeps focus after the redraw`, document.activeElement === q('.growth-range'));
-  check(`${name}: position text`, q('.growth-slider-head .muted')?.textContent === `시점 ${expected.length}개 중 ${expected.length}번째`, { text: q('.growth-slider-head .muted')?.textContent });
-  // Close and open again: no new request.
+  check('G-4c: info first lines are the picked messages', JSON.stringify([...seen].sort()) === JSON.stringify([...messages].sort()), { seen, messages });
+  check('G-4e: the compression caption', (q('.growth-caption')?.textContent ?? '').includes('시점마다 자동 압축으로 역 수를 정해요.'));
+
+  // 더 보기: the second page of 30 stacks under the first and the button goes.
+  click('growth-more');
+  await until(() => commitRows().length > 100);
+  check('더 보기 stacks the second page', commitRows().length === HISTORY && !q('[data-key="growth-more"]'), { rows: commitRows().length });
+
+  // At desktop width the picker stands right of the growth card.
+  const card = q('.growth-main')!.getBoundingClientRect();
+  const panel = q('.growth-picker')!.getBoundingClientRect();
+  check('the picker is right of the card at 1280px', panel.left >= card.right && Math.round(panel.width) === 400, { card: card.right, panel: [panel.left, panel.width] });
+
+  // Close and open again: no new request, picks kept.
   const calls = gh.calls.length;
   click('growth-close');
-  check(`${name}: 노선도로 돌아가기 shows SC2`, !q('.growth-page') && !!q('[data-key="growth-open"]'));
+  check('노선도로 돌아가기 shows SC2', !q('.growth-page') && !!q('[data-key="growth-open"]'));
   click('growth-open');
-  await new Promise((r2) => setTimeout(r2, 0));
-  check(`${name}: reopening fetches nothing`, !!q('.growth-page') && gh.calls.length === calls, { calls: gh.calls.length - calls });
+  await wait(0);
+  check('reopening fetches nothing and keeps the picks', !!q('.growth-page') && gh.calls.length === calls && picked() === '고른 커밋 3개', { calls: gh.calls.length - calls });
   ui.locale('en');
   const hangul = /[\u3131-\u318E\uAC00-\uD7A3]/;
-  check(`${name}: English SC4 has no Hangul`, !hangul.test(q('.growth-page')!.textContent ?? ''), { text: q('.growth-page')?.textContent?.slice(0, 200) });
+  check('English SC4 has no Hangul', !hangul.test(q('.growth-page')!.textContent ?? ''), { text: q('.growth-page')?.textContent?.slice(0, 200) });
 }
 
 async function limitCase(): Promise<void> {
-  const view = await mainView(growthGitHub().fetch);
-  const ui = mount(view, depsWith(growthGitHub({ limitAfter: 4 }).fetch));
-  await ui.open();
-  const alert = q('.growth-alert-row .alert p')?.textContent ?? '';
-  check('limit: alert says made and left', alert.includes('시점 2개까지만') && alert.includes('남은 3개'), { alert });
-  check('limit: unmade snapshots are hollow placeholders, made ones are stops', JSON.stringify(dots()) === JSON.stringify(['missing', 'missing', 'missing', 'done', 'current']), { dots: dots() });
+  const view = await mainView(growthGitHub({ history: HISTORY }).fetch);
+  // The first page and the newest pick's tree; the next API call is refused.
+  const ui = mount(view, depsWith(growthGitHub({ history: HISTORY, limitAfter: 2 }).fetch));
+  click('growth-open');
+  await until(() => commitRows().length > 0);
+  box(0).click();
+  box(99).click();
+  click('growth-build');
+  await until(() => ui.store.get().growth?.busy === false);
+  const made = q('.growth-stop > p.muted')?.textContent ?? '';
+  check('limit: the rate-limit alert stands in the panel slot', !!q('.growth-stop .growth-limit[data-slot="rate-limit-panel"] .alert'));
+  check('limit: made of picked', made === '호출 한도에 막혀 고른 커밋 2개 가운데 1개까지만 만들었어요.', { made });
+  check('limit: the unmade snapshot is a hollow placeholder', JSON.stringify(qa('.growth-dot').map((d) => d.dataset.state)) === JSON.stringify(['missing', 'current']));
   check('limit: 다시 시도 is there', !!q('[data-key="growth-retry"]'));
-}
-
-async function emptyCase(): Promise<void> {
-  const gh = growthGitHub();
-  const view = await mainView(gh.fetch);
-  const full = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: view.draw.config, main: view.collection.sources });
-  const one: GrowthSeries = { mode: 'monthly', snapshots: full.snapshots.slice(-1), available: 1, skipped: [] };
-  const ui = mount(view, { series: async () => one });
-  await ui.open();
-  check('empty: title of the empty frame', q('.growth-empty-title')?.textContent === '시점을 나눌 수 없는 저장소', { text: q('.growth-empty-title')?.textContent });
-  check('empty: no slider', !q('.growth-range'));
+  check('limit: the notice slot sits above the card in the left column', !!q('.growth-main > .growth-stop + .growth-card'));
 }
 
 /** Draws one case and stops, for a screenshot. */
 async function shot(name: string): Promise<void> {
-  const gh = growthGitHub({ extraReleases: name === 'default' ? 7 : 0 });
-  const view = await mainView(gh.fetch);
-  if (name === 'loading') {
-    const ui = mount(view, { series: (ref, opts) => new Promise<GrowthSeries>(() => (opts.onSnapshot?.(3, 5), void ref)) });
-    void ui.open();
-  } else if (name === 'error') {
-    await mount(view, depsWith(growthGitHub({ limitAfter: 4, extraReleases: 7 }).fetch)).open();
-  } else if (name === 'empty') {
-    const full = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: view.draw.config, main: view.collection.sources });
-    await mount(view, { series: async () => ({ mode: 'monthly', snapshots: full.snapshots.slice(-1), available: 1, skipped: [] }) }).open();
-  } else {
-    const ui = mount(view, depsWith(gh.fetch));
-    await ui.open();
-    ui.store.set(setGrowthIndex(ui.store.get(), 8));
+  const gh = growthGitHub({ history: HISTORY, limitAfter: name === 'error' ? 3 : undefined });
+  const view = await mainView(growthGitHub({ history: HISTORY }).fetch);
+  const deps = depsWith(gh.fetch);
+  const ui = mount(view, name === 'loading' ? { ...deps, series: (ref, opts) => new Promise<GrowthSeries>(() => (opts.onSnapshot?.(2, 3), void ref)) } : deps);
+  await openGrowth(ui.store, deps);
+  if (name !== 'empty') {
+    for (const i of [0, 40, 99]) ui.store.set(togglePick(ui.store.get(), ui.store.get().growth!.pages[0].items[i].sha));
+    if (name === 'loading') void buildGrowth(ui.store, { ...deps, series: (ref, opts) => new Promise<GrowthSeries>(() => (opts.onSnapshot?.(2, 3), void ref)) });
+    else await buildGrowth(ui.store, deps);
   }
   document.title = 'ready';
 }
@@ -151,13 +203,8 @@ async function shot(name: string): Promise<void> {
 async function main(): Promise<void> {
   const shotCase = new URLSearchParams(location.search).get('shot');
   if (shotCase) return shot(shotCase);
-  const tags = ['v0.1.0', 'v0.2.0', 'v0.3.0', 'v0.4.0', 'v1.0.0'];
-  await sliderCase(0, tags);
-  const fifteen = [...tags, ...Array.from({ length: 10 }, (_, k) => `v1.0.${k + 1}`)];
-  // samplePoints(15 tags, 12): indexes round(i * 14 / 11).
-  await sliderCase(10, Array.from({ length: 12 }, (_, i) => fifteen[Math.round((i * 14) / 11)]));
+  await pickerCase();
   await limitCase();
-  await emptyCase();
   check('no error thrown on the page', pageErrors.length === 0, { pageErrors });
   await fetch('/__growth_result', { method: 'POST', body: JSON.stringify(rows) });
 }

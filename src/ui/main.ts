@@ -28,8 +28,9 @@ import {
 } from './state';
 import { render, type ControlHandlers, type Handlers, type ViewEnv } from './view';
 import { buildGrowthSeries } from '../growth';
-import { openGrowth } from './actions';
-import { closeGrowth, growthOpen, setGrowthIndex } from './state';
+import { buildGrowth, moreCommits, openGrowth } from './actions';
+import { fetchCommitPage } from '../source/github';
+import { closeGrowth, growthOpen, setGrowthIndex, togglePick } from './state';
 import { closeGuide, openGuide } from './state';
 import type { GrowthHandlers } from './view';
 
@@ -155,16 +156,18 @@ function focusKey(key: string): void {
 }
 
 function growthOn(): GrowthHandlers {
-  const deps = { series: buildGrowthSeries };
-  const open = (retry: boolean) => {
-    const done = openGrowth(store, deps, retry);
-    focusKey('growth-close');
-    // Collection errors are shown on screen; only an unexpected one goes to the console.
-    void done.then((e) => e && state.growth?.failure?.code === 'unknown' && console.error(e));
-  };
+  const deps = { commits: fetchCommitPage, series: buildGrowthSeries };
+  // Collection errors are shown on screen; only an unexpected one goes to the console.
+  const report = (done: Promise<unknown>) => void done.then((e) => e && (state.growth?.failure ?? state.growth?.listFailure)?.code === 'unknown' && console.error(e));
   return {
-    openGrowth: () => open(false),
-    retryGrowth: () => open(true),
+    openGrowth: () => {
+      const done = openGrowth(store, deps);
+      focusKey('growth-close');
+      report(done);
+    },
+    buildGrowth: () => report(buildGrowth(store, deps)),
+    moreCommits: () => report(moreCommits(store, deps)),
+    pickCommit: (sha) => store.set(togglePick(state, sha)),
     closeGrowth: () => {
       store.set(closeGrowth(state));
       focusKey('growth-open');

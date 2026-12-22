@@ -109,7 +109,7 @@ export interface PairRow {
  * earlier snapshot from its newer neighbour) against every snapshot drawn on its own.
  */
 export function measureContinuation(versions: GrowthVersion[] = GROWTH_VERSIONS, config: MetroConfig = withConfig({})): { rows: PairRow[]; warm: Snapshot[]; independent: Snapshot[] } {
-  const items = versions.map((v) => ({ label: v.tag, commit: v.commit, date: v.date, graph: versionGraph(v) }));
+  const items = versions.map((v) => ({ label: v.tag, commit: v.commit, date: v.date, message: `Release ${v.tag}`, graph: versionGraph(v) }));
   const warm = layoutSeries(items, config, true);
   const independent = layoutSeries(items, config, false);
   const rows: PairRow[] = [];

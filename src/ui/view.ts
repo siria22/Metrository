@@ -13,7 +13,8 @@ import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type Contr
 import { excludedFiles, mapNotices, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
 import type { MapAspect } from '../render/render';
-import { clockOf, growthModel, growthOpen, snapshotCounts, snapshotDay, type GrowthModel, type GrowthState } from './state';
+import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, snapshotLine, type GrowthModel, type GrowthState } from './state';
+import { SNAPSHOT_CAP } from '../growth';
 import { isLocked } from './state';
 
 export interface Handlers extends GrowthHandlers, ControlHandlers {
@@ -521,6 +522,8 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
   const hadDialog = root.querySelector('.dialog') !== null;
   // S25: the SC6 overlay drawn last time, and the link that opened it, where focus goes back when it closes.
   const guideOpener = root.querySelector<HTMLElement>('.guide-overlay')?.dataset.opener ?? null;
+  // Lists that scroll inside the page (SC4 commit list, S30) keep their place across the redraw.
+  const scrolled = [...root.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop] as const);
 
   document.documentElement.lang = s.locale;
   const parts: Child[] = [topBar(s, c, on)];
@@ -533,6 +536,10 @@ export function render(root: HTMLElement, s: AppState, on: Handlers, env: ViewEn
     parts.push(guideOverlay(s, c, on));
   }
   root.replaceChildren(...(parts.filter(Boolean) as Node[]));
+  for (const [name, top] of scrolled) {
+    const el = root.querySelector<HTMLElement>(`[data-scroll="${name}"]`);
+    if (el) el.scrollTop = top;
+  }
 
   const guideTarget = s.guide && !guideOpener ? 'guide-close' : !s.guide && guideOpener ? guideOpener : null;
   const target = guideTarget ?? (s.dialog && !hadDialog ? 'dialog-close' : !s.dialog && hadDialog ? 'download' : key);
@@ -744,13 +751,18 @@ function controlsPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement | 
   );
 }
 
-// ---- SC4 growth view (S16): Figma SC4 성장 보기 73:8752, 빈 상태 73:8965, 불러오는 중 73:9019, 오류 73:9236 ----
+// ---- SC4 growth view (S16, S30): Figma SC4 성장 보기 189:169, 빈 상태 189:513, 불러오는 중 189:558, 오류 189:603 ----
 
 export interface GrowthHandlers {
   openGrowth(): void;
   closeGrowth(): void;
-  retryGrowth(): void;
+  /** 시점 노선도 만들기, and 다시 시도 after a stop or failure: the same picked commits. */
+  buildGrowth(): void;
   growthIndex(index: number): void;
+  /** A commit row pressed in the picker. */
+  pickCommit(sha: string): void;
+  /** 「더 보기」, and 다시 시도 after the commit list failed. */
+  moreCommits(): void;
 }
 
 /** Snapshot maps, parsed once each and moved between redraws like the main map. */
@@ -765,26 +777,43 @@ function snapshotNode(snapshot: { svg: string }): SVGSVGElement {
   return svg;
 }
 
-/** The notice above the growth card: progress, or an error with 다시 시도 (Figma 73:9022, 73:9239). */
+const retryButton = (key: string, label: string, onclick: () => void) => h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': key, onclick }, label);
+
+/**
+ * The notice slot above the growth card (Figma 알림 칸 189:561, 189:606): progress, a stop with what was made, or an
+ * error, each with 다시 시도. A limit stop shows the rate-limit alert in `.growth-limit`, the slot S31's 호출 한도 패널 takes.
+ */
 function growthNotice(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement | null {
   const n = m.notice;
   if (!n) return null;
   if (n.kind === 'progress') {
-    const text = n.total > 0 ? c.growth.building(n.done, n.total) : c.growth.starting;
     const share = n.total > 0 ? Math.min(1, n.done / n.total) : 0;
     return h(
       'div',
       { class: 'growth-notice', role: 'status' },
-      h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, text), h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: `width: ${Math.round(share * 1000) / 10}%` }))),
+      h(
+        'div',
+        { class: 'progress' },
+        h('p', { class: 'progress-text' }, c.growth.building(n.done, n.total)),
+        h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: `width: ${Math.round(share * 1000) / 10}%` })),
+      ),
     );
   }
-  const text =
-    n.kind === 'stopped' ? c.growth.stopped(n.code, n.made, n.rest, n.resetAt === null ? null : clockOf(n.resetAt)) : c.errors[n.failure.code];
+  if (n.kind === 'stopped') {
+    return h(
+      'div',
+      { class: 'growth-notice growth-stop' },
+      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, errorAlert(c.errors[n.code])),
+      h('p', { class: 'muted' }, c.growth.stopped(n.code, n.picked, n.made)),
+      retryButton('growth-retry', c.growth.retry, () => on.buildGrowth()),
+    );
+  }
+  const list = n.kind === 'list';
   return h(
     'div',
     { class: 'growth-notice growth-alert-row' },
-    errorAlert(text),
-    h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'growth-retry', onclick: () => on.retryGrowth() }, c.growth.retry),
+    errorAlert(c.errors[n.failure.code]),
+    retryButton(list ? 'growth-list-retry' : 'growth-retry', c.growth.retry, () => (list ? on.moreCommits() : on.buildGrowth())),
   );
 }
 
@@ -820,11 +849,12 @@ function growthSlider(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement 
       }),
     );
   }
-  const first = m.missing === 0 ? m.stops[0]?.label : undefined;
-  const last = m.stops[m.stops.length - 1]?.label;
+  // The ends name the first and last commit dates (Figma 끝 이름 189:581).
+  const first = m.missing === 0 ? m.stops[0]?.date.slice(0, 10) : undefined;
+  const last = m.stops[m.stops.length - 1]?.date.slice(0, 10);
   return h(
     'div',
-    { class: m.dim ? 'growth-slider dim' : 'growth-slider' },
+    { class: 'growth-slider' },
     h(
       'div',
       { class: 'growth-slider-head' },
@@ -836,32 +866,22 @@ function growthSlider(m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement 
   );
 }
 
-/** Label, date and change from the snapshot before (SC4.3). */
+/** Commit message, snapshot name and the change from the snapshot before (SC4.3, Figma 시점 정보 189:567). */
 function growthInfo(m: GrowthModel, c: ScreenCopy): HTMLElement | null {
   const stop = m.stops[m.index];
-  if (!stop) return null;
-  const now = snapshotCounts(stop);
-  const before = m.index > 0 ? snapshotCounts(m.stops[m.index - 1]) : null;
-  const day = snapshotDay(stop);
+  const line = snapshotLine(m.stops, m.index);
+  if (!stop || !line) return null;
   return h(
     'div',
     { class: 'growth-info' },
-    h('p', { class: 'growth-label' }, stop.label),
-    day && h('p', { class: 'muted' }, day),
-    h('p', { class: 'muted' }, before ? c.growth.change(now.files - before.files, now.stations - before.stations) : c.growth.counts(now.files, now.stations)),
+    h('p', { class: 'growth-label', title: stop.message }, stop.message),
+    h('p', { class: 'muted' }, stop.label),
+    h('p', { class: 'muted' }, line.kind === 'change' ? c.growth.change(line.files, line.stations) : c.growth.counts(line.files, line.stations)),
   );
 }
 
-function growthCaption(m: GrowthModel, c: ScreenCopy): string {
-  const parts: string[] = [];
-  if (m.basis) parts.push(c.growth.basis(m.basis.mode, m.basis.points, m.basis.cap));
-  if (m.skipped.length) parts.push(c.growth.skipped(m.skipped));
-  return parts.join(' ');
-}
-
-function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
-  const g = s.growth as GrowthState;
-  const m = growthModel(g);
+/** The growth card (Figma 성장 카드 189:564): the empty text, or the map of the selected snapshot with its slider. */
+function growthCard(g: GrowthState, m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement {
   const head = h(
     'div',
     { class: 'panel-head' },
@@ -870,21 +890,16 @@ function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   );
   let body: HTMLElement;
   if (m.empty) {
-    body = h(
-      'div',
-      { class: 'growth-body' },
-      h('h3', { class: 'growth-empty-title' }, c.growth.emptyTitle),
-      h('p', { class: 'muted' }, m.empty.monthly ? c.growth.emptyMonthly : c.growth.emptyDrawable(m.empty.drawable)),
-    );
+    body = h('div', { class: 'growth-body' }, h('p', { class: 'muted' }, m.empty === 'pick' ? c.growth.emptyPick : c.growth.emptyDrawable(0)));
   } else if (!m.stops.length && !g.busy) {
     // Stopped before any snapshot, or failed: the notice above says what happened.
     body = h('div', { class: 'growth-body growth-body-none' });
   } else {
     const stop = m.stops[m.index];
-    const area = h('div', { class: m.dim ? 'map-area growth-map dim' : 'map-area growth-map', role: 'img', 'aria-label': c.growth.map(stop?.label ?? `${g.view.owner}/${g.view.name}`) });
-    // While the first series is being built the newest snapshot is the main map (SYSTEM §4-7), so it stands in.
-    area.append(stop ? snapshotNode(stop) : mapNode(g.view));
-    const caption = growthCaption(m, c);
+    const area = h('div', { class: 'map-area growth-map', role: 'img', 'aria-label': stop ? c.growth.map(stop.label) : c.growth.title });
+    // The first build has no snapshot to show yet: the box keeps its place until the series lands.
+    if (stop) area.append(snapshotNode(stop));
+    const caption = [c.growth.auto, m.skipped.length ? c.growth.skipped(m.skipped) : ''].filter(Boolean).join(' ');
     body = h(
       'div',
       { class: 'growth-body' },
@@ -904,14 +919,79 @@ function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
             c.growth.next,
           ),
         ),
-        caption && h('p', { class: 'growth-caption muted' }, caption),
+        h('p', { class: 'growth-caption muted' }, caption),
       ),
     );
   }
+  return h('section', { class: m.dim ? 'growth-card dim' : 'growth-card', 'aria-labelledby': 'growth-title' }, head, body);
+}
+
+/**
+ * The commit picker (Figma 커밋 고르기 189:589, 커밋 줄 188:5070): it never closes. Rows are the stacked commit pages;
+ * at 12 picked the other rows lock, and below 2 「시점 노선도 만들기」 is locked (PRD R24, R25, AC5-1).
+ */
+function commitPicker(g: GrowthState, m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement {
+  const rows = commitRows(g);
+  const chosen = new Set(g.picked);
+  const full = g.picked.length >= SNAPSHOT_CAP;
+  const list = h(
+    'ul',
+    { class: m.dim ? 'growth-commits dim' : 'growth-commits', 'data-scroll': 'growth-commits' },
+    ...rows.map((row) => {
+      const picked = chosen.has(row.sha);
+      return h(
+        'li',
+        {},
+        h(
+          'label',
+          { class: 'growth-commit' },
+          h('input', {
+            type: 'checkbox',
+            class: 'check',
+            checked: picked,
+            disabled: g.busy || (full && !picked),
+            'data-key': `growth-pick-${row.sha}`,
+            onchange: () => on.pickCommit(row.sha),
+          }),
+          h(
+            'span',
+            { class: 'growth-commit-text' },
+            h('span', { class: 'growth-commit-message', title: row.message }, row.message),
+            h('span', { class: 'growth-commit-meta' }, c.growth.commitMeta(row.author, row.date.slice(0, 10))),
+          ),
+        ),
+      );
+    }),
+  );
+  return h(
+    'aside',
+    { class: 'growth-picker', 'aria-labelledby': 'growth-picker-title' },
+    h('div', { class: 'panel-head' }, h('h2', { id: 'growth-picker-title' }, c.growth.pickerTitle)),
+    h(
+      'div',
+      { class: 'growth-picker-body' },
+      h('p', { class: 'help' }, c.growth.pickerHelp),
+      h('p', { class: 'growth-picked', 'aria-live': 'polite' }, c.growth.picked(g.picked.length)),
+      rows.length ? list : null,
+      g.listBusy && h('p', { class: 'muted', role: 'status' }, c.growth.listLoading),
+      growthHasMore(g) &&
+        h('button', { type: 'button', class: 'btn btn-text growth-more', disabled: g.listBusy || g.busy, 'data-key': 'growth-more', onclick: () => on.moreCommits() }, c.growth.more),
+      h(
+        'button',
+        { type: 'button', class: 'btn btn-primary growth-build', disabled: !canBuildGrowth(g), 'data-key': 'growth-build', onclick: () => on.buildGrowth() },
+        g.busy ? c.growth.buildBusy : c.growth.build,
+      ),
+    ),
+  );
+}
+
+function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
+  const g = s.growth as GrowthState;
+  const m = growthModel(g);
   return h(
     'main',
     { class: 'growth-page' },
-    growthNotice(m, c, on),
-    h('section', { class: 'growth-card', 'aria-labelledby': 'growth-title' }, head, body),
+    h('div', { class: 'growth-main' }, growthNotice(m, c, on), growthCard(g, m, c, on)),
+    commitPicker(g, m, c, on),
   );
 }
