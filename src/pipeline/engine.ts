@@ -44,8 +44,17 @@ export const STAGES: StageName[] = [
   'render',
 ];
 
+/** Stages up to scoring: everything station selection reads. */
+export type EngineScope = Pick<MetroResult, 'clean' | 'centrality' | 'structure' | 'modules' | 'clustered' | 'scored'>;
+/** Stages up to the metro network: enough to count stations and measure NCS, without layout. */
+export type EnginePlan = EngineScope & Pick<MetroResult, 'selected' | 'reduced' | 'network'>;
+
 export interface Engine {
   run(raw: RawGraph, config: MetroConfig): MetroResult;
+  /** Runs preprocess through score with the same stage cache. Never throws a selection error. */
+  scope(raw: RawGraph, config: MetroConfig): EngineScope;
+  /** Runs preprocess through network with the same stage cache. */
+  plan(raw: RawGraph, config: MetroConfig): EnginePlan;
   /** How many times each stage actually ran (cache hits do not count). */
   readonly counts: Record<StageName, number>;
 }
@@ -74,9 +83,10 @@ export function createEngine(): Engine {
     return value;
   };
 
-  const run = (raw: RawGraph, config: MetroConfig): MetroResult => {
+  const j = JSON.stringify;
+
+  const front = (raw: RawGraph, config: MetroConfig) => {
     if (!rawIds.has(raw)) rawIds.set(raw, nextRaw++);
-    const j = JSON.stringify;
     const k0 = `${rawIds.get(raw)}|${j(config.preprocess)}`;
     const base = stage('preprocess', 'preprocess', k0, () => preprocess(raw, config.preprocess));
     // A pinned file in a dropped small group brings its group back; other pins never touch this stage.
@@ -96,12 +106,35 @@ export function createEngine(): Engine {
     const clustered = stage('cluster', 'cluster', kCluster, () => clusterCities(modules, clean, config.clustering));
     const kScore = `${kCluster}|${kCentral}|${j(sc)}`;
     const scored = stage('score', 'score', kScore, () => scoreFiles(clean, clustered, sc, centrality));
-    const kSelect = `${kScore}|${j(config.selection)}`;
+    return { kStructure, kCluster, kScore, clean, centrality, structure, modules, clustered, scored };
+  };
+
+  const middle = (f: ReturnType<typeof front>, config: MetroConfig) => {
+    const { clean, modules, clustered, scored } = f;
+    const kSelect = `${f.kScore}|${j(config.selection)}`;
     const selected = stage('select', 'select', kSelect, () => selectStations(clean, clustered, scored, config.selection));
     const kReduce = `${kSelect}|${j(config.reduction)}`;
     const reduced = stage('reduce', 'reduce', kReduce, () => reduceDependencies(clean, modules, clustered, selected, config.reduction));
     const kNet = `${kReduce}|${j(config.network)}`;
     const network = stage('network', 'network', kNet, () => buildNetwork(clean, clustered, scored, selected, reduced, config.network));
+    return { kNet, selected, reduced, network };
+  };
+
+  const scope = (raw: RawGraph, config: MetroConfig): EngineScope => {
+    const { clean, centrality, structure, modules, clustered, scored } = front(raw, config);
+    return { clean, centrality, structure: structure.metrics, modules, clustered, scored };
+  };
+
+  const plan = (raw: RawGraph, config: MetroConfig): EnginePlan => {
+    const f = front(raw, config);
+    const { selected, reduced, network } = middle(f, config);
+    return { ...scope(raw, config), selected, reduced, network };
+  };
+
+  const run = (raw: RawGraph, config: MetroConfig): MetroResult => {
+    const f = front(raw, config);
+    const { kStructure, kCluster, clean, centrality, structure, modules, clustered, scored } = f;
+    const { kNet, selected, reduced, network } = middle(f, config);
     const kIdentity = `${kStructure}|${kCluster}|${j(config.identity)}`;
     const identity = stage('identity', 'identity', kIdentity, () => identify(clean, structure, clustered, config.identity));
     // 'auto' takes the archetype's placement; the resolved choice is part of the key.
@@ -127,5 +160,5 @@ export function createEngine(): Engine {
     };
   };
 
-  return { run, counts };
+  return { run, scope, plan, counts };
 }
