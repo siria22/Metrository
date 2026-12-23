@@ -6,8 +6,11 @@
  *
  * Opens the real app page (index.html) with the S18 fake GitHub (s26-fake.ts) and a driver (s26-driver.ts):
  *  - AC1-4 at 1280px: three examples, the next every 6 s (5.5 to 6.5 s apart), the fourth is the first again; a
- *    station both examples have keeps its circle and name nodes, at least one moves, its name moves with it; no
- *    title, legend or identity words; the first screen asks GitHub for nothing.
+ *    station both examples have keeps its circle and name nodes, at least one moves, its name moves with it; the map
+ *    slot has station names only; the first screen asks GitHub for nothing.
+ *  - Diff DF17 at 1280px: above the map the map image head (sample repository, 노선 legend, Metrository, the English
+ *    slogan), under it four cards 유형, 도시 구성, 규모, 복잡도 with a picture each; the head names the next sample when
+ *    the station names change; the block ends where the text column ends.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
  *  - AC1-5: hovering a line thickens it, draws it last, fades the other lines and the stations off it to 0.14 over
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
@@ -132,7 +135,7 @@ async function main(): Promise<number> {
     console.log('move', JSON.stringify(m));
     check(!m.failure, `move: driver finished (${m.failure})`);
     check(m.label === '예시 노선도' && m.role === 'img', `slot is an image named 예시 노선도 (${m.role}, ${m.label})`);
-    const sets: { at: number; names: string }[] = m.sets ?? [];
+    const sets: { at: number; names: string; repo: string }[] = m.sets ?? [];
     check(sets.length === 4, `A-2: four example name sets in 19.8 s (got ${sets.length}: ${sets.map((s) => s.at)})`);
     const gaps = sets.slice(2).map((s, i) => s.at - sets[i + 1].at);
     check(gaps.length === 2 && gaps.every((g) => g >= 5500 && g <= 6500), `A-2a: changes 5500-6500 ms apart (${gaps})`);
@@ -144,7 +147,15 @@ async function main(): Promise<number> {
     check(m.moved?.length >= 1, `A-2f: a shared station moved more than 1px (${m.moved})`);
     check(m.namesFollow === true, 'A-2h: each moved station took its name with it');
     const text = String(m.allText ?? '');
-    check(!/Lines|Metrository|files|유형|도시 구성|규모|복잡도/.test(text), `A-2i to A-2k: no title, legend or identity words (${text.slice(0, 80)})`);
+    check(!/Lines|노선|Metrository|files|유형|도시 구성|규모|복잡도/.test(text), `DF17: the map slot itself has station names only (${text.slice(0, 80)})`);
+    const sh = m.sheet ?? {};
+    const head: string[] = sh.head ?? [];
+    check(head.some((x) => /^user\//.test(x)) && head.includes('main') && head.includes('노선') && head.includes('Metrository') && head.includes('Every repository has its own world.'), `DF17: the head has the sample repository, branch, 노선, brand and English slogan (${head.slice(0, 8)})`);
+    check(sh.headHidden === 'true' && sh.cardsHidden === 'true', 'DF17: head and cards are hidden from screen readers (the slot name speaks for the block)');
+    check(JSON.stringify(sh.cardSlots) === JSON.stringify(['유형', '도시 구성', '규모', '복잡도']) && sh.cardPictures === 4, `DF17: four cards with a picture each (${sh.cardSlots}, ${sh.cardPictures})`);
+    check(sh.cardValues?.[3]?.startsWith('<'), `DF17: the complexity card signs the example simpler than every city (${sh.cardValues})`);
+    check(new Set(sets.slice(0, 3).map((s) => s.repo)).size === 3 && sets[3]?.repo === sets[0]?.repo, `DF17: the head names each example's sample as its names come in (${sets.map((s) => s.repo)})`);
+    check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);
     check(m.githubOnFirst?.length === 0, `the first screen asks GitHub for nothing (${m.githubOnFirst})`);
 
     const ex = m.exampleHover ?? {};

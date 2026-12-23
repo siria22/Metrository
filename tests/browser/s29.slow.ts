@@ -7,13 +7,17 @@
  *
  * Builds the three unclassified fixtures (ky, hono, vite) and express from `?repo=` with the fake GitHub of
  * s18-fake.ts, at 1280 and 360 wide, and reads the card (Figma 아이덴티티 카드 173:4505, 복잡도 항목 153:1876):
- *  - AC3-1: title 「아이덴티티 카드」, four items in order, type named by the nearest type (DF6) over the unique-shape
- *    line (DF7) and the closeness line with one degree word (조금, 꽤, 상당히), city and scale with their D5 sentence,
- *    no `%` and no digit in those three, one picture each.
- *  - AC3-2 (screen) with ledger diff DF4: the heading 「이 저장소는 …」 the engine's G gives for that repository and the
- *    line 「복잡도: G」, no bar picture and no strip, a row of five pictures: the four comparison cities nearest the G
- *    in G order with this repository's map (no text in it, ▲ under it, spoken 「이 저장소」) between the simpler and
- *    the more complex ones, each city named under its drawing, and the comparison data source line.
+ *  - AC3-1: title 「아이덴티티 카드」, five cards in order (diff DF22), type named by the nearest type (DF6) over the
+ *    unique-shape line (DF7) and the closeness line with one degree word (조금, 꽤, 상당히), city and scale with their
+ *    D5 sentence, no `%` and no digit in those three, one picture each.
+ *  - DF22: the complexity card 「복잡도」 with the G as its value, the sign line 「= 오사카 지하철」 and the nearest city's
+ *    drawing; type, city, scale and complexity two by two at 1280 with equal heights per row, one column at 360, the
+ *    comparison card under them at full width.
+ *  - AC3-2 (screen) with ledger diff DF4: the comparison card's heading 「이 저장소는 …」 the engine's G gives for that
+ *    repository, no name and no G line (DF22), no bar picture and no strip, a row of five pictures: the four
+ *    comparison cities nearest the G in G order with this repository's map (no text in it, ▲ under it, spoken
+ *    「이 저장소」) between the simpler and the more complex ones, each city named under its drawing, and the
+ *    comparison data source line.
  *  - Sizes: pictures equal and 132:72; at 360 the row stays inside its item.
  *  - English screen: 「Somewhat close to …」 and 「This repository is as complex as the …」 forms, no Hangul in the card.
  */
@@ -178,7 +182,18 @@ async function main(): Promise<number> {
       const k = r.ko ?? {};
       const items: Record<string, any> = Object.fromEntries((k.items ?? []).map((i: any) => [i.slot, i]));
       check(k.title === '아이덴티티 카드', `${name}: title 아이덴티티 카드 (${k.title})`);
-      check(JSON.stringify(k.slots) === JSON.stringify(['type', 'urban', 'scale', 'complexity']), `${name}: four items in order (${k.slots})`);
+      check(JSON.stringify(k.slots) === JSON.stringify(['type', 'urban', 'scale', 'complexity', 'comparison']), `${name}: five cards in order (${k.slots})`);
+      // DF22: two by two from 1024px with equal heights per row, one column under it; the comparison card at full width.
+      const bx = (slot: string) => items[slot]?.box ?? {};
+      const [ty, ur, sc, cp, cm] = ['type', 'urban', 'scale', 'complexity', 'comparison'].map(bx);
+      if (width >= 1024) {
+        check(k.gridColumns === 2, `${name}: grid of two columns (${k.gridColumns})`);
+        check(ty.top === ur.top && ty.bottom === ur.bottom && sc.top === cp.top && sc.bottom === cp.bottom && ur.left > ty.left && sc.top > ty.top, `${name}: 유형 | 도시 구성 over 규모 | 복잡도, equal heights per row (${JSON.stringify([ty, ur, sc, cp])})`);
+        check(cm.left === ty.left && cm.right === ur.right && cm.top > sc.bottom, `${name}: comparison card under the grid at full width (${JSON.stringify(cm)})`);
+      } else {
+        check(k.gridColumns === 1, `${name}: one column (${k.gridColumns})`);
+        check([ur, sc, cp, cm].every((b, i) => b.left === ty.left && b.top > [ty, ur, sc, cp][i].top), `${name}: 유형, 도시 구성, 규모, 복잡도, comparison in one column`);
+      }
       // AC3-1 (unclassified fixtures; express is classified the same way but is not in AC3-1's denominator).
       const unclassifiedFixture = repo !== 'expressjs/express';
       if (unclassifiedFixture) {
@@ -207,12 +222,18 @@ async function main(): Promise<number> {
       // the same G. hono is held to a well-formed sentence, the rest to the Node reading.
       const sameAsNode = repo !== 'honojs/hono';
       const forms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => ko.identity.compare(city, rel)));
-      check(items.complexity?.name === '복잡도' && forms.includes(items.complexity?.value), `${name}: complexity item is a comparison sentence (${items.complexity?.value})`);
-      if (sameAsNode) check(items.complexity?.value === want.koCard[3].value, `${name}: comparison sentence ${want.koCard[3].value} (${items.complexity?.value})`);
-      check(items.complexity?.glosses?.length === 1 && /^복잡도: \d+$/.test(items.complexity.glosses[0]), `${name}: G line (${items.complexity?.glosses})`);
+      const cmp = items.comparison ?? {};
+      check(cmp.names === 0 && forms.includes(cmp.value) && cmp.glosses?.length === 0, `${name}: comparison card is the sentence alone, no name and no G line (${cmp.names}, ${cmp.value}, ${cmp.glosses})`);
+      if (sameAsNode) check(cmp.value === want.koCard[4].value, `${name}: comparison sentence ${want.koCard[4].value} (${cmp.value})`);
+      // DF22: the complexity card, the G as a whole number and the sign line against the city its picture draws.
+      const score = items.complexity ?? {};
+      const sign = String(score.glosses?.[0] ?? '').charAt(0) as '=' | '≤' | '≥' | '<' | '>';
+      check(score.name === '복잡도' && /^\d+$/.test(score.value ?? ''), `${name}: complexity card 복잡도 / G (${score.name} / ${score.value})`);
+      check(score.pictures === 1 && k.scoreCity && score.glosses?.length === 1 && score.glosses[0] === ko.identity.sign(k.scoreCity, sign), `${name}: sign line against the drawn city (${k.scoreCity}: ${score.glosses})`);
+      check(k.scoreCity === CITY_IDS.find((id) => cmp.value === ko.identity.compare(id, 'like') || cmp.value === ko.identity.compare(id, 'simpler') || cmp.value === ko.identity.compare(id, 'more')), `${name}: the card draws the city the heading names (${k.scoreCity})`);
       // The fake bodies move G a little (vite 24.4 in Node, 23.x here) without changing the sentence or the row.
-      const shownG = Number(/\d+$/.exec(items.complexity?.glosses?.[0] ?? '')?.[0]);
-      if (sameAsNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G line within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${items.complexity?.glosses})`);
+      const shownG = Number(score.value);
+      if (sameAsNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${score.value})`);
       check(c.pics === 0 && c.strips === 0, `${name}: complexity item has no bar picture and no strip (${c.pics}, ${c.strips})`);
       check(c.pictures === 5 && c.svgs === 5 && c.cities?.length === 4, `${name}: five pictures, four of them cities (${c.pictures}, ${c.svgs}, ${c.cities})`);
       // Four distinct cities in ascending G, the repository's map between the simpler and the more complex ones.
@@ -239,8 +260,9 @@ async function main(): Promise<number> {
       const enItems: Record<string, any> = Object.fromEntries((e.items ?? []).map((i: any) => [i.slot, i]));
       check(JSON.stringify(enItems.type?.glosses) === JSON.stringify(want.enCard[0].glosses), `${name}: English type glosses (${enItems.type?.glosses})`);
       const enForms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => en.identity.compare(city, rel)));
-      check(enForms.includes(enItems.complexity?.value), `${name}: English complexity item is a comparison sentence (${enItems.complexity?.value})`);
-      if (sameAsNode) check(enItems.complexity?.value === want.enCard[3].value, `${name}: English comparison (${enItems.complexity?.value})`);
+      check(enForms.includes(enItems.comparison?.value), `${name}: English comparison card is a comparison sentence (${enItems.comparison?.value})`);
+      if (sameAsNode) check(enItems.comparison?.value === want.enCard[4].value, `${name}: English comparison (${enItems.comparison?.value})`);
+      check(enItems.complexity?.name === 'Complexity' && enItems.complexity?.glosses?.[0] === en.identity.sign(e.scoreCity, String(enItems.complexity?.glosses?.[0] ?? '').charAt(0) as '='), `${name}: English complexity card and sign line (${enItems.complexity?.glosses})`);
       check(
         JSON.stringify(e.complexity?.names) === JSON.stringify((e.complexity?.cities ?? []).map((id: (typeof CITY_IDS)[number]) => en.identity.cities[id])) &&
           e.complexity?.hereLabel === en.identity.here &&

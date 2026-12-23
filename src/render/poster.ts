@@ -197,7 +197,6 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
   const c = tokens.palette.identity;
   out.push(`<g class="pic" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_W / PICTURE_TILE.width)})">`);
   out.push(`<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" fill="${c.tile}"/>`);
-  for (const d of pic.regions) out.push(`<path d="${d}" fill="${c.region}"/>`);
   for (const d of pic.rails) {
     out.push(`<path d="${d}" fill="none" stroke="${c.rail}" stroke-width="${PICTURE_LINE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`);
     out.push(`<path d="${d}" fill="none" stroke="${c.tile}" stroke-width="1.5" stroke-dasharray="4 3" stroke-linejoin="round"/>`);
@@ -295,6 +294,23 @@ export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined'
   return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, closeness] };
 }
 
+/** What the four cells read from the Identity result. */
+export type CellIdentity = Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree' | 'urban' | 'scale' | 'complexity'>;
+
+/**
+ * The four cells' texts in poster order (Type, City, Scale, Complexity), each with one note line or, for an
+ * Unclassified type, two. The first screen's example cards write the same texts (diff DF17).
+ */
+export function cellTexts(identity: CellIdentity, copy: ImageCopy): CellText[] {
+  const c = identity.complexity;
+  return [
+    typeCell(identity, copy),
+    { slot: copy.slots.urban, value: identity.urban, notes: [copy.urbanLine(identity.urban)] },
+    { slot: copy.slots.scale, value: identity.scale, notes: [copy.scaleLine(identity.scale)] },
+    { slot: copy.slots.complexity, value: copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)), notes: [copy.measuredAgainst] },
+  ];
+}
+
 /** A legend row's swatch, its gap and the space kept after the name, in legend units (render.ts LEGEND_LEAD + 12). */
 const LEGEND_LEAD_TRAIL = 48;
 
@@ -374,12 +390,7 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 
   // Identity cells, laid out first: their text sets their height, and the map image takes what is left.
   const c = identity.complexity;
-  const cells = [
-    planCell(typeCell(identity, copy), PIC_W),
-    planCell({ slot: copy.slots.urban, value: identity.urban, notes: [copy.urbanLine(identity.urban)] }, PIC_W),
-    planCell({ slot: copy.slots.scale, value: identity.scale, notes: [copy.scaleLine(identity.scale)] }, PIC_W),
-    planCell({ slot: copy.slots.complexity, value: copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)), notes: [copy.measuredAgainst] }, STRIP_W),
-  ];
+  const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W));
   const row1 = Math.max(cells[0].height, cells[1].height);
   const row2 = Math.max(cells[2].height, cells[3].height);
   const cellsBottom = art.shareLink ? QR_Y - SECTION_GAP : H - PAD;

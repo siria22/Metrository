@@ -40,6 +40,7 @@ export const SAMPLES: Record<string, unknown[][]> = {
   'identity.closeTo': [['Modular Metropolis', 'somewhat'], ['Grid City', 'fairly'], ['Hub City', 'very']],
   'identity.compare': [['osaka', 'like'], ['hong-kong', 'simpler'], ['new-york', 'more']],
   'identity.score': [[24.448], [1234.5]],
+  'identity.sign': [['beijing', '='], ['osaka', '≤'], ['tokyo', '≥'], ['hong-kong', '<'], ['new-york', '>']],
   'growth.position': [[9, 12], [1, 1]],
   'growth.change': [[12, 3], [0, -2]],
   'growth.counts': [[26, 14], [1, 1]],

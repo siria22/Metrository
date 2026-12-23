@@ -5,7 +5,7 @@ import { createEngine } from '../src/pipeline/engine';
 import { renderArt } from '../src/render/poster';
 import { CollectError, type CollectedSources, type CollectOptions, type CollectStats } from '../src/source/github';
 import { screenCopy } from '../src/design/copy';
-import type { IdentityResult } from '../src/identity';
+import { cityG, complexitySign, type IdentityResult } from '../src/identity';
 import { build, openDownload, savePng, type Store } from '../src/ui/actions';
 import { identityCard } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
@@ -275,8 +275,11 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
       ['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', 'Modular Metropolis에 조금 가까워요'],
       ['도시 구성', 'Single City', '모든 길이 도심으로 모이는 도시예요'],
       ['규모', 'Town', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요'],
-      ['복잡도', '이 저장소는 "오사카 지하철"만큼 복잡해요', `복잡도: ${Math.round(base.complexity.g)}`],
+      // DF22: the G and its sign line on the complexity card, then the comparison card with the heading alone.
+      ['복잡도', String(Math.round(base.complexity.g)), `${complexitySign(base.complexity.g, cityG('osaka'), 'like')} 오사카 지하철`],
+      ['복잡도', '이 저장소는 "오사카 지하철"만큼 복잡해요'],
     ]);
+    expect(card.map((i) => i.slot)).toEqual(['type', 'urban', 'scale', 'complexity', 'comparison']);
   });
 
   it('writes the same two lines when the match is not weak (DF7: no next-type line either way)', () => {
@@ -291,11 +294,11 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
   });
 
   it('reads the card from the M4 result of the drawn map', () => {
-    const [type, urban, scale, complexity] = identityCard(kyView.identity, screenCopy.en, 'sindresorhus/ky');
+    const [type, urban, scale, , comparison] = identityCard(kyView.identity, screenCopy.en, 'sindresorhus/ky');
     const id = kyView.identity;
     expect(type.value).toBe(id.archetype.primary ? id.combined : id.nearest);
     expect(type.glosses).toContain(screenCopy.en.identity.closeTo(id.nearest, id.degree));
     expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
-    expect(complexity.value).toBe(screenCopy.en.identity.compare(id.complexity.nearest, id.complexity.relation));
+    expect(comparison.value).toBe(screenCopy.en.identity.compare(id.complexity.nearest, id.complexity.relation));
   });
 });

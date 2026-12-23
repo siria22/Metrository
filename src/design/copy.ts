@@ -344,8 +344,10 @@ const ko = {
     /** Complexity cell heading: this repository against the nearest comparison city (PRD R16, R19, ledger diff DF4). */
     compare: (city: CityId, relation: MetroRelation) =>
       relation === 'like' ? `이 저장소는 "${metroKo[city]}"만큼 복잡해요` : `이 저장소는 ${metroKo[city]}보다 ${relation === 'simpler' ? '단순해요' : '복잡해요'}`,
-    /** The line under the heading: the repository's G as a whole number (DF4). */
-    score: (g: number) => `복잡도: ${num(g)}`,
+    /** DF22: the value of the 복잡도 score card, the repository's G as a whole number (moved out of the comparison card). */
+    score: (g: number) => num(g),
+    /** DF22: the score card's sign line, the poster Complexity cell's sign and the nearest metro (diff DF5): 「= 베이징 지하철」. */
+    sign: (city: CityId, sign: ComplexitySign) => `${sign} ${metroKo[city]}`,
     /** City names under the four drawings of the complexity row (DF4). */
     cities: cityNamesKo,
     /** The mark under this repository's map in the row, and what a screen reader says for it (DF4). */
@@ -606,7 +608,8 @@ const en: ScreenCopy = {
     metros: metroEn,
     compare: (city, relation) =>
       `This repository is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
-    score: (g) => `Complexity: ${num(g)}`,
+    score: (g) => num(g),
+    sign: (city, sign) => `${sign} ${metroEn[city]}`,
     cities: cityNamesEn,
     hereMark: HERE_MARK,
     here: 'This repository',

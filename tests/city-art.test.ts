@@ -1,5 +1,6 @@
 // DF4 (ledger diff DF4 over PRD R16, R19, R20, R30, AC3-2): the 15 city drawings (M9 `src/design/city-art.ts`), the
-// screen card's complexity heading, G line and row of four cities (M8 `src/ui/card.ts`), and the drawing of the
+// screen card's complexity heading and row of four cities, the complexity card's G and sign line since diff DF22
+// (M8 `src/ui/card.ts`), and the drawing of the
 // nearest city in the poster's Complexity cell (M5 `src/render/poster.ts`). The DOM of the row is read by
 // tests/browser/s29.slow.ts.
 import { describe, expect, it } from 'vitest';
@@ -53,7 +54,7 @@ describe('DF4 complexity row: the four cities nearest the G, simpler left, more 
 
 // ---- the heading and the G line, both screen languages ----
 
-describe('DF4 complexity heading and G line (Korean and English)', () => {
+describe('DF4 complexity heading, DF22 complexity card (Korean and English)', () => {
   const idWith = (gValue: number, nearest: CityId, relation: MetroRelation) =>
     ({
       archetype: { primary: null, secondary: null, distances: {} },
@@ -67,19 +68,28 @@ describe('DF4 complexity heading and G line (Korean and English)', () => {
       scale: 'Town',
       complexity: { g: gValue, nearest, relation, position: 0 },
     }) as unknown as IdentityResult;
-  const item = (id: IdentityResult, c = ko) => identityCard(id, c, 'owner/name')[3];
+  const item = (id: IdentityResult, c = ko) => identityCard(id, c, 'owner/name')[4];
+  /** Diff DF22: the G and its sign line moved to the complexity card, the fourth of the grid. */
+  const score = (id: IdentityResult, c = ko) => identityCard(id, c, 'owner/name')[3];
 
-  it('writes 「이 저장소는 "도시 지하철"만큼 복잡해요」 and 「복잡도: G」 in Korean', () => {
-    expect(item(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '이 저장소는 "오사카 지하철"만큼 복잡해요', glosses: ['복잡도: 25'] });
-    expect(item(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'complexity', name: '복잡도', value: '이 저장소는 홍콩 지하철보다 단순해요', glosses: ['복잡도: 8'] });
-    expect(item(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'complexity', name: '복잡도', value: '이 저장소는 뉴욕 지하철보다 복잡해요', glosses: ['복잡도: 124'] });
+  it('writes 「이 저장소는 "도시 지하철"만큼 복잡해요」 in Korean, and 「복잡도」 with the G and the sign line on the card before it', () => {
+    expect(item(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 "오사카 지하철"만큼 복잡해요', glosses: [] });
+    expect(item(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 홍콩 지하철보다 단순해요', glosses: [] });
+    expect(item(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 뉴욕 지하철보다 복잡해요', glosses: [] });
+    // Osaka's G is 25.35: within 5% the sign is `=`, below it `≤`, above it `≥` (diff DF5).
+    expect(score(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '25', glosses: ['= 오사카 지하철'] });
+    expect(score(idWith(22, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '22', glosses: ['≤ 오사카 지하철'] });
+    expect(score(idWith(27, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '27', glosses: ['≥ 오사카 지하철'] });
+    expect(score(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'complexity', name: '복잡도', value: '8', glosses: ['< 홍콩 지하철'] });
+    expect(score(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'complexity', name: '복잡도', value: '124', glosses: ['> 뉴욕 지하철'] });
   });
 
   it('writes the same in English', () => {
-    expect(item(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: 'This repository is as complex as the Osaka Metro', glosses: ['Complexity: 25'] });
+    expect(item(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'comparison', name: 'Complexity', value: 'This repository is as complex as the Osaka Metro', glosses: [] });
     expect(item(idWith(7.676, 'hong-kong', 'simpler'), en).value).toBe('This repository is simpler than the Hong Kong MTR');
     expect(item(idWith(123.5, 'new-york', 'more'), en).value).toBe('This repository is more complex than the New York City Subway');
-    expect(item(idWith(1234.4, 'new-york', 'more'), en).glosses).toEqual(['Complexity: 1,234']);
+    expect(score(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '25', glosses: ['= Osaka Metro'] });
+    expect(score(idWith(1234.4, 'new-york', 'more'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '1,234', glosses: ['> New York City Subway'] });
   });
 
   it('names every city under its drawing and gives the mark under the map a spoken name', () => {

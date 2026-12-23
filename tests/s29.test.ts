@@ -78,16 +78,18 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
   });
 
   it('writes the three relations with the city names (DF4: 「이 저장소는」)', () => {
-    expect(identityCard(withG('simpler', simplest), ko, 'a/b')[3].value).toBe(`이 저장소는 ${ko.identity.metros[simplest]}보다 단순해요`);
-    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[3].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
-    expect(identityCard(withG('more', largest), ko, 'a/b')[3].value).toBe(`이 저장소는 ${ko.identity.metros[largest]}보다 복잡해요`);
+    expect(identityCard(withG('simpler', simplest), ko, 'a/b')[4].value).toBe(`이 저장소는 ${ko.identity.metros[simplest]}보다 단순해요`);
+    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    expect(identityCard(withG('more', largest), ko, 'a/b')[4].value).toBe(`이 저장소는 ${ko.identity.metros[largest]}보다 복잡해요`);
     expect([simplest, largest]).toEqual(['hong-kong', 'new-york']);
   });
 
   it('puts the vite card text: Osaka, G 24, between cards 3 and 4 of the old strip', () => {
     const vite = views.get('vitejs/vite')!.identity;
-    expect(identityCard(vite, ko, 'vitejs/vite')[3].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
-    expect(identityCard(vite, ko, 'vitejs/vite')[3].glosses).toEqual(['복잡도: 24']);
+    expect(identityCard(vite, ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    // DF22: the G and its sign line are the complexity card's (the fourth); the comparison card is the fifth.
+    expect(identityCard(vite, ko, 'vitejs/vite')[3]).toEqual({ slot: 'complexity', name: '복잡도', value: '24', glosses: ['= 오사카 지하철'] });
+    expect(identityCard(vite, ko, 'vitejs/vite')[4].glosses).toEqual([]);
     expect(stripBefore(vite.complexity.g, STRIP_G)).toBe(3);
   });
 
