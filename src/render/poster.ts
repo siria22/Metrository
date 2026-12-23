@@ -10,6 +10,7 @@ import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
 import { tokens } from '../design/tokens';
 import type { ComplexityResult, Degree } from '../identity';
+import { ARCHETYPES } from '../identity/archetypes';
 import { cityG, complexitySign } from '../identity/complexity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
@@ -180,11 +181,18 @@ function pushText(out: string[], cls: string, x: number, y: number, text: string
   out.push(`<text class="${cls}" x="${f(x)}" y="${f(y)}" font-size="${f(size)}"${bold ? ' font-weight="700"' : ''} fill="${fill}">${esc(text)}</text>`);
 }
 
-/** `text` broken into lines at spaces so each draws within `width`; a single word wider than that keeps a line. */
-function wrap(text: string, size: number, width: number, bold: boolean): string[] {
+/** Holds a space of a kept phrase while `wrap` splits at the others (a private-use character no copy text holds). */
+const KEPT_SPACE = '\ue000';
+
+/**
+ * `text` broken into lines at spaces so each draws within `width`; a single word wider than that keeps a line. A
+ * phrase of `keep` never breaks inside, so the line breaks before it instead (diff DF26: the Type cell's type names).
+ */
+function wrap(text: string, size: number, width: number, bold: boolean, keep: readonly string[] = []): string[] {
+  const glued = keep.reduce((t, phrase) => t.split(phrase).join(phrase.split(' ').join(KEPT_SPACE)), text);
   const lines: string[] = [];
   let line = '';
-  for (const word of text.split(' ')) {
+  for (const word of glued.split(' ').map((w) => w.split(KEPT_SPACE).join(' '))) {
     const next = line ? `${line} ${word}` : word;
     if (!line || textAdvance(next, size, bold) <= width) line = next;
     else {
@@ -237,10 +245,11 @@ interface CellPlan {
   height: number;
 }
 
-function planCell(text: CellText, slotW: number): CellPlan {
+/** `keep`: phrases no line breaks inside (the Type cell keeps every type name whole, diff DF26). */
+function planCell(text: CellText, slotW: number, keep: readonly string[] = []): CellPlan {
   const textW = CELL_W - 2 * CELL_PAD - slotW - SLOT_GAP;
-  const value = wrap(text.value, VALUE_SIZE, textW, true);
-  const notes = text.notes.filter(Boolean).map((n) => wrap(n, NOTE_SIZE, textW, false));
+  const value = wrap(text.value, VALUE_SIZE, textW, true, keep);
+  const notes = text.notes.filter(Boolean).map((n) => wrap(n, NOTE_SIZE, textW, false, keep));
   const noteLines = notes.reduce((a, n) => a + n.length, 0);
   const textH = (LABEL_SIZE + value.length * VALUE_SIZE + noteLines * NOTE_SIZE) * LINE_HEIGHT;
   return { text, slotW, value, notes, height: 2 * CELL_PAD + Math.max(SLOT_H, textH) };
@@ -395,7 +404,9 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 
   // Identity cells, laid out first: their text sets their height, and the map image takes what is left.
   const c = identity.complexity;
-  const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W));
+  // The Type cell breaks a line before a type name, never inside one (diff DF26): the six names, which its value, its
+  // structure sentence (the mixed form names two) and its closeness line write.
+  const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W, i === 0 ? ARCHETYPES : []));
   const row1 = Math.max(cells[0].height, cells[1].height);
   const row2 = Math.max(cells[2].height, cells[3].height);
   const cellsBottom = art.shareLink ? QR_Y - SECTION_GAP : H - PAD;
