@@ -2,6 +2,8 @@
 // It answers GitHub with a fake built from the ky fixture, drives the real screen (SC1, SC2, SC5) and POSTs what it
 // saw to /__dialog_result. Results are booleans and numbers only: the fake token never leaves this page.
 // v3 (S23): the poster date line is the map head's `text.hd-date` (src/render/render.ts `headLines`); v2 named it `text.date`.
+// diff DF11: the dialog's 이미지 언어 starts on the screen language (Korean here); the driver reads the Korean poster,
+// then picks English and reads the English one.
 export {};
 
 const FAKE_TOKEN = 'github_pat_FAKE_S17_NOT_A_REAL_TOKEN_0000';
@@ -118,10 +120,11 @@ async function post(phase: string, result: unknown): Promise<void> {
   await realFetch(`/__dialog_result?phase=${phase}`, { method: 'POST', body: JSON.stringify(result) });
 }
 
-async function lastDownload(name: string): Promise<Blob> {
-  const d = await waitFor(`download ${name}`, () => downloads.find((x) => x.name === name));
+async function lastDownload(name: string, nth = 1): Promise<Blob> {
+  const d = await waitFor(`download ${name} #${nth}`, () => downloads.filter((x) => x.name === name)[nth - 1]);
   return d.blob;
 }
+const pressed = (key: string) => [...document.querySelectorAll(`[data-key^="${key}-"]`)].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-key'));
 
 async function phaseA(): Promise<Record<string, unknown>> {
   const r: Record<string, unknown> = {};
@@ -141,8 +144,17 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.linkEndsWithRepo = link.endsWith('?repo=sindresorhus/ky');
   r.linkStartsWithPage = link.startsWith(location.origin + location.pathname);
   r.qrIsLink = svg.querySelector('g.qr')?.getAttribute('data-link') === link;
-  r.previewHangul = textHangul(svg);
-  r.dateText = svg.querySelector('text.hd-date')?.textContent;
+  r.imageLangPressed = pressed('image-lang');
+  r.previewHangulKo = textHangul(svg);
+  r.dateTextKo = svg.querySelector('text.hd-date')?.textContent;
+  click('[data-key="svg"]');
+  r.svgFileHangulKo = textHangul(svgDoc(await (await lastDownload('sindresorhus-ky.svg')).text()));
+  // Pick English: the preview and the files follow (diff DF11).
+  click('[data-key="image-lang-en"]');
+  await waitFor('English poster', () => previewSvg()?.querySelector('text.hd-date')?.textContent?.startsWith('Last commit'));
+  r.imageLangPressedAfter = pressed('image-lang');
+  r.previewHangul = textHangul(previewSvg()!);
+  r.dateText = previewSvg()!.querySelector('text.hd-date')?.textContent;
   r.sizeText = $('[data-key="size"]')?.textContent;
   r.reasonShownPublic = $('[data-key="private-reason"]') !== null;
 
@@ -152,7 +164,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.copyStatus = $('.copy-status')?.textContent;
 
   click('[data-key="svg"]');
-  const svgFile = svgDoc(await (await lastDownload('sindresorhus-ky.svg')).text());
+  const svgFile = svgDoc(await (await lastDownload('sindresorhus-ky.svg', 2)).text());
   r.svgFileSize = [Number(svgFile.getAttribute('width')), Number(svgFile.getAttribute('height'))];
   r.svgFileQrIsLink = svgFile.querySelector('g.qr')?.getAttribute('data-link') === link;
   r.svgFileHangul = textHangul(svgFile);
@@ -191,6 +203,8 @@ async function phaseA(): Promise<Record<string, unknown>> {
   click('[data-key="download"]');
   await waitFor('private poster date', () => previewSvg()?.querySelector('text.hd-date'));
   const priv = previewSvg()!;
+  // The English pick holds for the next dialog, another repository included.
+  r.privateImageLang = pressed('image-lang');
   r.privateLinkField = $('[data-key="share-link"]') !== null;
   r.privateCopyButton = $('[data-key="copy-link"]') !== null;
   r.privateReason = $('[data-key="private-reason"]')?.textContent;

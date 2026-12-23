@@ -15,6 +15,7 @@ import {
   goFirst,
   initialState,
   localeOf,
+  setImageLocale,
   setLocale,
   setPoster,
   setRepoInput,
@@ -131,6 +132,7 @@ const on: Handlers = {
   openDownload: () => void openDownload(store, readLastCommit),
   closeDialog: () => store.set(closeDialog(state)),
   poster: (p) => store.set(setPoster(state, p)),
+  imageLocale: (l) => store.set(setImageLocale(state, l)),
   downloadSvg: () => {
     const { view, dialog } = state;
     if (view && dialog) downloadSvg(art(view, dialog), fileBase(view));

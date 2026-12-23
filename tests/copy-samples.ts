@@ -54,14 +54,13 @@ export const SAMPLES: Record<string, unknown[][]> = {
   'download.mapSize': [['auto', 3072, 2000], ['square', 1800, 1800]],
   'download.shareText': [['vitejs/vite']],
   'rateLimit.refill': [[1798761600000], [null]],
-  weakMatch: [['Loop Network']],
   lineName: [['src/pipeline', 0], ['src/pipeline', 2]],
   stats: [[201, 48, 7], [1, 1, 1]],
   lastCommit: [['2026-12-19']],
   closeTo: [['Modular Metropolis', 'somewhat'], ['Grid City', 'very']],
   urbanLine: [['Single City'], ['Archipelago']],
   scaleLine: [['Town'], ['Metropolis']],
-  compare: [['osaka', 'like'], ['hong-kong', 'simpler'], ['new-york', 'more']],
+  compare: [['osaka', '='], ['seoul', '≤'], ['seoul', '≥'], ['hong-kong', '<'], ['new-york', '>']],
 };
 
 /** Every string a copy tree can produce: plain strings and each function called with its samples. */

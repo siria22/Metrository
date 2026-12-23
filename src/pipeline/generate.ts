@@ -1,6 +1,7 @@
 import type { StructuralMetrics } from './metrics';
 import type { RepositoryIdentity } from '../identity';
 import type { MetroConfig } from '../ir/config';
+import type { MapFrame } from '../render/render';
 import type {
   Centrality,
   CleanGraph,
@@ -28,6 +29,8 @@ export interface MetroResult {
   network: MetroNetwork;
   identity: RepositoryIdentity;
   layout: MetroLayout;
+  /** The map image frame of this run (diff DF9); null when the image keeps its drawing's size. */
+  frame: MapFrame | null;
   svg: string;
   /** Milliseconds of each stage's latest computation. */
   timings: Record<StageName, number>;

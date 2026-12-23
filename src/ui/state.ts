@@ -62,6 +62,8 @@ export interface DialogState {
   copy: CopyState;
   /** S32: the poster PNG made ahead for the device share sheet (OPEN YT-21, src/ui/share.ts); absent until one is asked for. */
   shareFile?: ShareFile | null;
+  /** Language of the text in the image (diff DF11): the one picked in the dialog, else the screen language. */
+  lang: Locale;
 }
 
 /** S32: the share PNG of one poster image, `art` being its SVG. `file` is null while it is made, or when it could not be. */
@@ -90,6 +92,8 @@ export interface AppState extends GrowthSlice {
   controls?: ControlsState;
   /** S25: the SC6 token guide over any screen; absent or null when closed. */
   guide?: GuideState | null;
+  /** Image language picked in the download dialog (diff DF11); absent until one is picked, so the image follows the screen language. */
+  imageLocale?: Locale;
 }
 
 /** First screen language: the browser's, Korean for any `ko*` and English otherwise (SYSTEM §4-9, OPEN YT-7). */
@@ -125,7 +129,9 @@ export function mapConfig(): MetroConfig {
 
 // ---- transitions ----
 
-export const setLocale = (s: AppState, locale: Locale): AppState => ({ ...s, locale });
+/** A new screen language; an open dialog whose image language was never picked follows it (diff DF11). */
+export const setLocale = (s: AppState, locale: Locale): AppState =>
+  s.dialog && !s.imageLocale ? { ...s, locale, dialog: { ...s.dialog, lang: locale, png: 'idle' } } : { ...s, locale };
 /** The repository and token fields are locked while a map is loading (R4): typing then changes nothing. */
 export const setRepoInput = (s: AppState, repoInput: string): AppState => (isLocked(s) ? s : { ...s, repoInput });
 export const setToken = (s: AppState, token: string): AppState => (isLocked(s) ? s : { ...s, token });
@@ -164,7 +170,7 @@ export function mapReady(s: AppState, view: MapView): AppState {
 
 export function openDialog(s: AppState): AppState {
   if (!s.view) return s;
-  return { ...s, dialog: { poster: true, lastCommit: undefined, png: 'idle', ...chosenArt(s), copy: 'idle' } };
+  return { ...s, dialog: { poster: true, lastCommit: undefined, png: 'idle', ...chosenArt(s), copy: 'idle', lang: s.imageLocale ?? s.locale } };
 }
 
 export const closeDialog = (s: AppState): AppState => ({ ...s, dialog: null });
@@ -174,6 +180,9 @@ function withDialog(s: AppState, patch: Partial<DialogState>): AppState {
 }
 
 export const setPoster = (s: AppState, poster: boolean): AppState => withDialog(s, { poster, png: 'idle' });
+
+/** 이미지 언어 picked in the dialog (diff DF11): the image takes it, and later dialogs open with it. */
+export const setImageLocale = (s: AppState, lang: Locale): AppState => (s.dialog ? { ...withDialog(s, { lang, png: 'idle' }), imageLocale: lang } : s);
 
 /** The last-commit answer arrives later; it only lands if the dialog is still open on the same map. */
 export function setLastCommit(s: AppState, view: MapView, lastCommit: LastCommit): AppState {
@@ -236,15 +245,15 @@ export function fileBase(view: MapView): string {
   return `${view.owner}-${view.name}`.replace(/[^\w.-]+/g, '-');
 }
 
-/** What the renderer needs for the dialog preview and the downloads. */
+/** What the renderer needs for the dialog preview and the downloads, the map image frame included (diff DF9). */
 export function artInput(view: MapView): ArtInput {
   const r = view.draw.result;
-  return { layout: r.layout, report: r.reduced.report, identity: view.identity };
+  return { layout: r.layout, report: r.reduced.report, identity: view.identity, frame: r.frame };
 }
 
-/** Download settings: poster on, paper theme (OPEN D22), auto aspect, the share link and the last commit date. */
+/** Download settings: poster on, paper theme (OPEN D22), auto aspect, the share link, the last commit date and the image language. */
 export function artOptions(dialog: DialogState, link: string | null): ArtOptions {
-  return { theme: dialog.theme, aspect: dialog.aspect, poster: dialog.poster, shareLink: link, lastCommit: dialog.lastCommit ?? null };
+  return { theme: dialog.theme, aspect: dialog.aspect, poster: dialog.poster, shareLink: link, lastCommit: dialog.lastCommit ?? null, lang: dialog.lang };
 }
 
 /** Share of the build done, 0-1, for the progress bar: files take most of it. */

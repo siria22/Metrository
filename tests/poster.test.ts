@@ -7,7 +7,7 @@ import { imageCopy } from '../src/design/copy';
 import { identityPictures, pictureFor } from '../src/design/pictures';
 import { STRIP_G } from '../src/design/strip';
 import { tokens } from '../src/design/tokens';
-import { complexityOf, identityResult } from '../src/identity';
+import { cityG, complexityOf, complexitySign, identityResult } from '../src/identity';
 import { ARCHETYPES } from '../src/identity/archetypes';
 import { withConfig } from '../src/ir/config';
 import { parseRawGraph } from '../src/ir/graph-io';
@@ -64,6 +64,7 @@ const input = (res: MetroResult): ArtInput => ({
   layout: res.layout,
   report: res.reduced.report,
   identity: identityResult(res, complexityOf(res.network, STRIP_G)),
+  frame: res.frame,
 });
 const art = (o: Partial<ArtOptions> = {}): ArtOptions => ({
   theme: 'paper',
@@ -104,6 +105,7 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
       const fromPath = pathTexts(res);
       const svgs = [
         renderArt(input(res), art()),
+        renderArt(input(res), art({ lang: 'en' })),
         renderArt(input(res), art({ theme: 'night', shareLink: null, lastCommit: null })),
         ...(['auto', 'landscape', 'square'] as const).map((aspect) => renderArt(input(res), art({ poster: false, aspect }))),
       ];
@@ -112,6 +114,30 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
         expect(all.length).toBeGreaterThan(5);
         expect(all.filter((t) => !fromPath(t) && HANGUL.test(t))).toEqual([]);
       }
+    });
+  }
+
+  // diff DF11: the mirror of the Hangul check for the Korean image. Its copy has no Latin word but the brand, the
+  // repository name and branch, the type, city and scale names, and the citation of the metro data.
+  for (const [name, res] of RESULTS) {
+    it(`${name}: the Korean image has no Latin word in its copy outside those names, poster and map-only`, () => {
+      const fromPath = pathTexts(res);
+      const id = input(res).identity;
+      const citation = imageCopy.metroSource.replace(/^Metro data: /, '').replace(/, data from 2009$/, '');
+      const kept = [citation, imageCopy.brand, `${res.network.meta.owner}/${res.network.meta.name}`, res.network.meta.ref, id.combined, id.nearest, id.urban, id.scale];
+      const svgs = [
+        renderArt(input(res), art({ lang: 'ko' })),
+        renderArt(input(res), art({ lang: 'ko', theme: 'night', shareLink: null, lastCommit: null })),
+        ...(['auto', 'landscape', 'square'] as const).map((aspect) => renderArt(input(res), art({ lang: 'ko', poster: false, aspect }))),
+      ];
+      svgs.forEach((svg, i) => {
+        const copy = texts(svg).filter((t) => !fromPath(t));
+        expect(copy.filter((t) => HANGUL.test(t)).length, `image ${i}`).toBeGreaterThanOrEqual(i < 2 ? 9 : 3);
+        // Wrapped lines are split at spaces, so joining them gives a name back whole before it is taken out.
+        let rest = copy.join(' ');
+        for (const k of [...kept].sort((a, b) => b.length - a.length)) rest = rest.split(k).join(' ');
+        expect(rest.match(/[A-Za-z]+/g) ?? [], `image ${i}`).toEqual([]);
+      });
     });
   }
 
@@ -130,11 +156,13 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     expect(all).toContain('Last commit 2026-12-19');
     for (const s of res.network.stations) expect(all, s.label).toContain(s.label);
     for (const slot of ['Type', 'City', 'Scale', 'Complexity']) expect(all).toContain(slot);
-    expect(all).toContain(res.identity.archetype.primary === null ? 'Unclassified' : res.identity.combined);
+    // diff DF6: never Unclassified; the nearest type's name when no type is classified.
+    expect(all).toContain(res.identity.archetype.primary === null ? res.identity.nearest : res.identity.combined);
+    expect(all).not.toContain('Unclassified');
     expect(all).toContain(res.identity.urban);
     expect(all).toContain(res.identity.scale);
     // Wrapped lines are split at spaces, so the drawn lines joined by spaces give the sentence back.
-    expect(all.join(' ')).toContain(imageCopy.compare(id.complexity.nearest, id.complexity.relation));
+    expect(all.join(' ')).toContain(imageCopy.compare(id.complexity.nearest, complexitySign(id.complexity.g, cityG(id.complexity.nearest), id.complexity.relation)));
     expect(all).toContain(imageCopy.metroSource);
     expect(all).not.toContain('Drawn with Metrository');
     expect(all).toContain('Scan to open the live map.');
@@ -253,7 +281,7 @@ describe('map-only SVG (M5, poster off)', () => {
 
   it('the page map uses the night theme of the config and the download uses the theme of ArtOptions', () => {
     const [, res] = RESULTS[0];
-    const night = renderSvg(res.layout, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, { hitAreas: false });
+    const night = renderSvg(res.layout, { theme: 'night', showLabels: true, showLegend: true }, res.reduced.report, { hitAreas: false, frame: res.frame });
     expect(renderArt(input(res), art({ poster: false, theme: 'night' }))).toBe(night);
     expect(night).toContain(`fill="${tokens.palette.map.night.bg}"`);
   });

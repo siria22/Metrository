@@ -1,18 +1,41 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
 // Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each, then only the QR and its scan line. Text comes from `imageCopy` (English whatever the screen language),
-// colours from the token file only.
+// each, then only the QR and its scan line. Since v3 the Lines legend sits in a band under the map (diff DF12) and
+// solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
+// (diff DF11), colours from the token file only.
 import { CITY_ART, cityArt } from '../design/city-art';
-import { imageCopy } from '../design/copy';
+import { imageCopies, type ImageCopy, type Locale } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
 import { tokens } from '../design/tokens';
 import type { ComplexityResult, Degree } from '../identity';
+import { cityG, complexitySign } from '../identity/complexity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
 import { placeQr, qrMatrix, qrPathData } from './qr';
-import { FONT, THEMES, esc, f, fitSize, headLines, lineBaseline, pushHead, pushMapBody, renderSvg, type HeadStyle, type MapAspect } from './render';
+import {
+  FONT,
+  LEGEND_CAP,
+  LEGEND_DESCENT,
+  LEGEND_TITLE,
+  THEMES,
+  esc,
+  f,
+  fitSize,
+  headLines,
+  legendColumn,
+  legendLastBaseline,
+  lineBaseline,
+  pushHead,
+  pushLegend,
+  pushMapBody,
+  pushRule,
+  renderSvg,
+  type HeadStyle,
+  type MapAspect,
+  type MapFrame,
+} from './render';
 
 /** Settings of the download window (SYSTEM §1 ArtOptions). M8 makes them; M5 and M7 read them. */
 export interface ArtOptions {
@@ -26,6 +49,8 @@ export interface ArtOptions {
   shareLink: string | null;
   /** Last commit of the default branch (SYSTEM §1 LastCommit); null leaves the date line out. */
   lastCommit: { date: string } | null;
+  /** Image language of every text in the image (diff DF11); English when absent. */
+  lang?: Locale;
 }
 
 /** The parts of the Identity result the poster cells show. `IdentityResult` fits it. */
@@ -41,14 +66,16 @@ export interface PosterIdentity {
   degree: Degree;
   urban: string;
   scale: string;
-  /** G against real metros: the nearest city, the relation and the place on the strip (SYSTEM §1 ComplexityResult). */
-  complexity: Pick<ComplexityResult, 'nearest' | 'relation' | 'position'>;
+  /** G against real metros: G, the nearest city, the relation and the place on the strip (SYSTEM §1 ComplexityResult). */
+  complexity: Pick<ComplexityResult, 'g' | 'nearest' | 'relation' | 'position'>;
 }
 
 export interface ArtInput {
   layout: MetroLayout;
   report: ReductionReport;
   identity: PosterIdentity;
+  /** The repository's map image frame (diff DF9, M3 `MetroResult.frame`); the map-only image keeps its size. */
+  frame?: MapFrame | null;
 }
 
 export const POSTER_SIZE = Object.freeze({ width: 1200, height: 1800 });
@@ -67,8 +94,8 @@ const PANEL_PAD = u(16);
 const PANEL_RADIUS = u(3);
 const HEAD_GAP = u(8);
 /**
- * Head text of the poster (Figma Poster/Repo 11, Poster/Meta 7, Poster/Brand 8). The Figma legend is a box with 7 px
- * text; the real one has a swatch and a name per line, so it draws at 5 px (15.6 units) to fit two or three columns.
+ * Head text of the poster (Figma Poster/Repo 11, Poster/Meta 7, Poster/Brand 8), between rules 1.5 thick (diff DF3).
+ * The head holds no legend since diff DF12; `legendScale` is unused there.
  */
 const POSTER_HEAD: HeadStyle = Object.freeze({
   repo: u(11),
@@ -79,7 +106,15 @@ const POSTER_HEAD: HeadStyle = Object.freeze({
   colGap: u(16),
   rowGap: u(6),
   legendScale: u(5) / 13,
+  rule: u(1.5),
+  ruleGap: u(4),
 });
+/**
+ * The Lines legend band under the map (diff DF12): the head's rules above and below, rows at 5 px (15.6 units, the v2
+ * head legend's size) in five columns, or four when a line name would be cut at five.
+ */
+const BAND = Object.freeze({ scale: u(5) / 13, gap: u(4), mapGap: u(8), cols: [5, 4] as const });
+
 /** Size of the metro data source line at the foot of the map image (RISKS K3, decision ledger RC7). */
 const SOURCE_SIZE = u(5);
 /** Largest map scale on the poster, so a small map does not blow its labels up. */
@@ -171,7 +206,7 @@ function pushCity(out: string[], svg: string, x: number, y: number): void {
 }
 
 /** What one Identity cell says: its slot name, its value and the note lines under it. */
-interface CellText {
+export interface CellText {
   slot: string;
   value: string;
   notes: string[];
@@ -227,13 +262,59 @@ function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['p
   out.push('</g>');
 }
 
+/**
+ * The Type cell (diff DF6, DF7): the value is always a type name, the classified one or else the nearest. An
+ * Unclassified repository's notes say its shape is its own, then how close the nearest type is; a classified one's
+ * say only the closeness (SYSTEM §4-5 v3). No next-type line.
+ */
+export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree'>, copy: ImageCopy): CellText {
+  const closeness = copy.closeTo(identity.nearest, identity.degree);
+  if (identity.archetype.primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [closeness] };
+  return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, closeness] };
+}
+
+/** Columns of the legend band: five when no line name is cut at five, else four (diff DF12). */
+function bandColumns(net: MetroLayout['network'], width: number, copy: ImageCopy): number {
+  const natural = legendColumn(net, copy);
+  return BAND.cols.find((n) => width / n / BAND.scale >= natural) ?? BAND.cols[BAND.cols.length - 1];
+}
+
+/** Height of the legend band of `net` across `width` (0 when there is no legend to show). */
+function bandHeight(net: MetroLayout['network'], width: number, show: boolean, copy: ImageCopy): number {
+  if (!show || !net.lines.length) return 0;
+  const k = BAND.scale;
+  const cols = bandColumns(net, width, copy);
+  return 2 * POSTER_HEAD.rule + 2 * BAND.gap + (LEGEND_CAP + legendLastBaseline(net, cols) - LEGEND_TITLE + LEGEND_DESCENT) * k;
+}
+
+/**
+ * The Lines legend band under the poster map (diff DF12): a rule, the legend in four or five columns across `width`,
+ * a rule. The rules are the head's (diff DF3).
+ */
+function pushLegendBand(out: string[], net: MetroLayout['network'], t: (typeof THEMES)['paper'], x: number, top: number, width: number, copy: ImageCopy): void {
+  const k = BAND.scale;
+  const cols = bandColumns(net, width, copy);
+  const colW = width / cols / k;
+  pushRule(out, t, x, top, width, POSTER_HEAD.rule);
+  const at = top + POSTER_HEAD.rule + BAND.gap + (LEGEND_CAP - LEGEND_TITLE) * k;
+  out.push(`<g class="poster-legend" data-cols="${cols}" transform="translate(${f(x)} ${f(at)}) scale(${Math.round(k * 1000) / 1000})">`);
+  pushLegend(out, net, t, 0, 0, cols, false, colW, copy, colW - LEGEND_LEAD_TRAIL);
+  out.push('</g>');
+  const bottom = at + (legendLastBaseline(net, cols) + LEGEND_DESCENT) * k + BAND.gap;
+  pushRule(out, t, x, bottom, width, POSTER_HEAD.rule);
+}
+
+/** A legend row's swatch, its gap and the space kept after the name, in legend units (render.ts LEGEND_LEAD + 12). */
+const LEGEND_LEAD_TRAIL = 48;
+
 const DEFAULT_RENDER: Pick<RenderConfig, 'showLabels' | 'showLegend'> = { showLabels: true, showLegend: true };
 
 /**
- * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch, last commit, stats and
- * legend on the left, `Metrository` and the slogan on the right) at the full width inside the poster padding, the four
- * Identity cells (Type, City, Scale, Complexity) each with a note line, and at the foot only the scan line and the
- * share-link QR. No QR and no scan line when `shareLink` is null, no date line when `lastCommit` is null.
+ * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch, last commit and stats
+ * on the left, `Metrository` and the slogan on the right, between two rules) at the full width inside the poster
+ * padding, the Lines legend band under the map (diff DF3, DF12), the four Identity cells (Type, City, Scale,
+ * Complexity) each with a note line, and at the foot only the scan line and the share-link QR. No QR and no scan line
+ * when `shareLink` is null, no date line when `lastCommit` is null. Text is in `art.lang` (diff DF11).
  * Same input, same string.
  */
 export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
@@ -242,23 +323,18 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const { width: W, height: H } = POSTER_SIZE;
   const { layout, identity } = input;
   const net = layout.network;
+  const copy = imageCopies[art.lang ?? 'en'];
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FONT)}">`);
   out.push(`<rect width="${W}" height="${H}" fill="${ink['color/bg/surface']}"/>`);
 
   // Identity cells, laid out first: their text sets their height, and the map image takes what is left.
   const c = identity.complexity;
-  const type: CellText = {
-    slot: imageCopy.slots.type,
-    value: identity.archetype.primary === null ? imageCopy.unclassified : identity.combined,
-    // The degree word with the nearest type, and on a weak match the next type too (SYSTEM §4-5 v3).
-    notes: [imageCopy.closeTo(identity.nearest, identity.degree), ...(identity.weak ? [imageCopy.weakMatch(identity.second)] : [])],
-  };
   const cells = [
-    planCell(type, PIC_W),
-    planCell({ slot: imageCopy.slots.urban, value: identity.urban, notes: [imageCopy.urbanLine(identity.urban)] }, PIC_W),
-    planCell({ slot: imageCopy.slots.scale, value: identity.scale, notes: [imageCopy.scaleLine(identity.scale)] }, PIC_W),
-    planCell({ slot: imageCopy.slots.complexity, value: imageCopy.compare(c.nearest, c.relation), notes: [imageCopy.measuredAgainst] }, STRIP_W),
+    planCell(typeCell(identity, copy), PIC_W),
+    planCell({ slot: copy.slots.urban, value: identity.urban, notes: [copy.urbanLine(identity.urban)] }, PIC_W),
+    planCell({ slot: copy.slots.scale, value: identity.scale, notes: [copy.scaleLine(identity.scale)] }, PIC_W),
+    planCell({ slot: copy.slots.complexity, value: copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)), notes: [copy.measuredAgainst] }, STRIP_W),
   ];
   const row1 = Math.max(cells[0].height, cells[1].height);
   const row2 = Math.max(cells[2].height, cells[3].height);
@@ -271,20 +347,25 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const innerX = PAD + PANEL_PAD;
   const innerW = CONTENT_W - 2 * PANEL_PAD;
   const date = art.lastCommit ? posterDate(art.lastCommit.date) : null;
-  const headH = pushHead(out, net, t, headLines(net, input.report, date), POSTER_HEAD, innerX, PAD + PANEL_PAD, innerW, cfg.showLegend, false);
+  // The head keeps only the repository and brand columns; the legend goes to the band under the map (diff DF12).
+  const headH = pushHead(out, net, t, headLines(net, input.report, date, copy), POSTER_HEAD, innerX, PAD + PANEL_PAD, innerW, false, false, copy);
   // The source line sits in the panel's bottom padding, so the map keeps the height (RISKS K3, decision ledger RC7).
   const mapTop = PAD + PANEL_PAD + headH + HEAD_GAP;
-  const mapBottom = panelBottom - PANEL_PAD;
+  const bandH = bandHeight(net, innerW, cfg.showLegend, copy);
+  const bandTop = panelBottom - PANEL_PAD - bandH;
+  const mapBottom = bandH ? bandTop - BAND.mapGap : bandTop;
   pushPosterMap(out, layout, t, cfg.showLabels, innerX, mapTop, innerW, Math.max(0, mapBottom - mapTop));
-  const sourceTop = mapBottom + (PANEL_PAD - SOURCE_SIZE * LINE_HEIGHT) / 2;
-  pushText(out, 'source', innerX, lineBaseline(sourceTop, SOURCE_SIZE), imageCopy.metroSource, fitSize(imageCopy.metroSource, SOURCE_SIZE, innerW, false), t.muted, false);
+  if (bandH) pushLegendBand(out, net, t, innerX, bandTop, innerW, copy);
+  const sourceTop = panelBottom - PANEL_PAD + (PANEL_PAD - SOURCE_SIZE * LINE_HEIGHT) / 2;
+  pushText(out, 'source', innerX, lineBaseline(sourceTop, SOURCE_SIZE), copy.metroSource, fitSize(copy.metroSource, SOURCE_SIZE, innerW, false), t.muted, false);
 
   // Identity: Type and City on the first row, Scale and Complexity on the second.
   const col2 = PAD + CELL_W + CELL_GAP;
   const rowTop2 = cellsTop + row1 + CELL_GAP;
   const picTop = (y: number) => y + (SLOT_H - (PIC_W * PICTURE_TILE.height) / PICTURE_TILE.width) / 2;
   out.push(`<g class="identity">`);
-  pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, picTop(y)));
+  // The picture follows the type the value names: the nearest one when Unclassified (diff DF6).
+  pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary ?? identity.nearest), x, picTop(y)));
   pushCell(out, ink, 'urban', cells[1], col2, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, picTop(y)));
   pushCell(out, ink, 'scale', cells[2], PAD, rowTop2, row2, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, picTop(y)));
   pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, cityArt(c.nearest, art.theme), x, y));
@@ -294,7 +375,7 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   if (art.shareLink) {
     const textW = QR_X - TAIL_GAP - PAD;
     const top = QR_Y + (QR_BOX - SCAN_SIZE * LINE_HEIGHT) / 2;
-    pushText(out, 'scan', PAD, lineBaseline(top, SCAN_SIZE), imageCopy.scanHint, fitSize(imageCopy.scanHint, SCAN_SIZE, textW, false), ink['color/text/secondary'], false);
+    pushText(out, 'scan', PAD, lineBaseline(top, SCAN_SIZE), copy.scanHint, fitSize(copy.scanHint, SCAN_SIZE, textW, false), ink['color/text/secondary'], false);
     const matrix = qrMatrix(art.shareLink);
     const p = placeQr(matrix.length, QR_X, QR_Y, QR_BOX);
     const q = tokens.palette.qr;
@@ -308,12 +389,12 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 }
 
 /**
- * The downloaded image: the poster when `art.poster` is on, else the map image alone (head and map) at `art.aspect`.
- * Both leave out the page's hover hit areas.
+ * The downloaded image: the poster when `art.poster` is on, else the map image alone (head and map) at `art.aspect`
+ * in the repository's frame (diff DF9). Both leave out the page's hover hit areas and write their text in `art.lang`.
  */
 export function renderArt(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
   if (art.poster) return renderPoster(input, art, cfg);
-  return renderSvg(input.layout, { ...cfg, theme: art.theme }, input.report, { aspect: art.aspect, hitAreas: false });
+  return renderSvg(input.layout, { ...cfg, theme: art.theme }, input.report, { aspect: art.aspect, hitAreas: false, frame: input.frame ?? null, copy: imageCopies[art.lang ?? 'en'] });
 }
 
 /** Where the QR sits on the poster for a link of `count` modules per side (tests and QA read the path back with it). */

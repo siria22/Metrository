@@ -142,7 +142,8 @@ function compressedFor(engine: Engine, graph: RawGraph, config: MetroConfig): Me
  * (v3); off, every snapshot keeps the values of `config` (v2 and the AC5-2 measurement).
  */
 export function createSeriesLayout(config: MetroConfig, warm = true, compress = false): (graph: RawGraph) => MetroResult | null {
-  const engine = createEngine();
+  // Snapshots keep their own image size: no map image frame (diff DF9 is the main map's).
+  const engine = createEngine({ frames: false });
   let latest: MetroResult | null = null;
   let neighbour: MetroResult | null = null;
   return (graph) => {

@@ -6,6 +6,7 @@ import type { CleanGraph, ClusteredGraph, ModuleGraph, ScoredGraph } from '../sr
 import { buildRawGraph } from '../src/lang/build';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
+import { renderSvg } from '../src/render/render';
 import { selectStations } from '../src/pipeline/select';
 import { followCities } from '../src/pipeline/warm';
 import { fetchSnapshotSources, fetchSources, seedBlobCache, type BlobCache } from '../src/source/github';
@@ -176,7 +177,10 @@ describe('growth series of the picked commits (PRD AC5-1, SYSTEM §4-7 v3)', () 
     const series = await buildGrowthSeries(GROWTH_REPO, { fetch: gh.fetch, config: growthConfig(drawn), main, picked: [RELEASES[1], RELEASES[4]] });
     // Only the head's ref line differs: the snapshot names its commit (short sha), the main map its branch (S23, PRD R12).
     const noRef = (svg: string) => svg.replace(/<text class="hd-branch"[^>]*>[^<]*<\/text>/, '');
-    expect(noRef(series.snapshots[series.snapshots.length - 1].svg)).toBe(noRef(drawn.result.svg));
+    // The main map sits in its frame (diff DF9) and a snapshot keeps its drawing's size, so the drawing is compared.
+    const last = series.snapshots[series.snapshots.length - 1];
+    expect(drawn.result.frame).not.toBeNull();
+    expect(noRef(last.svg)).toBe(noRef(renderSvg(drawn.result.layout, drawn.config.render, drawn.result.reduced.report)));
     // The older snapshot had no devtools folder; it draws without the exclusion instead of failing.
     expect(series.snapshots).toHaveLength(2);
   });

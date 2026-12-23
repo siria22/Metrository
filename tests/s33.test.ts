@@ -36,7 +36,8 @@ describe('AC8-1 screen copy rules over every Korean and English string', () => {
   it('writes the two English fixes and none of the old English wording', () => {
     expect(EN.filter(([, s]) => OLD_EN.some((o) => s.includes(o)))).toEqual([]);
     expect(EN.some(([, s]) => s.includes('Default exclusions'))).toBe(true);
-    expect(EN.some(([, s]) => s.includes('regardless of the screen language'))).toBe(true);
+    // The image-language sentence went with diff DF11 (the dialog picks the image language).
+    expect(EN.some(([, s]) => s.includes('regardless of the screen language'))).toBe(false);
   });
 
   it('gives every string path in both languages, and no empty string in either', () => {

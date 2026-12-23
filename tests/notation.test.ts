@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { imageCopy } from '../src/design/copy';
-import { MAP_FONT, textAdvance } from '../src/design/font';
+import { HANGUL_EM, MAP_FONT, textAdvance } from '../src/design/font';
 import { STRIP_G } from '../src/design/strip';
 import { tokens } from '../src/design/tokens';
 import { complexityOf, identityResult } from '../src/identity';
@@ -331,6 +331,17 @@ describe('map font widths (OPEN YT-10)', () => {
       const ch = String.fromCharCode(c);
       expect(textAdvance(ch, 100, true), ch).toBeGreaterThanOrEqual(textAdvance(ch, 100));
     }
+  });
+
+  it('counts every Hangul syllable and jamo at the measured 1 em, regular and bold (diff DF11, Korean image)', () => {
+    // Headless Chrome on Windows, 2026-12-23: the stack (Malgun Gothic) 1.000 em for 302 syllables; Noto Sans KR 0.920.
+    expect(HANGUL_EM).toBe(1);
+    for (const s of ['가', '힣', '노', '선', 'ㄱ', 'ㅏ', '모든 저장소에는'.replace(/ /g, '')]) {
+      expect(textAdvance(s, 10), s).toBeCloseTo(10 * HANGUL_EM * [...s].length, 9);
+      expect(textAdvance(s, 10, true), s).toBeCloseTo(10 * HANGUL_EM * [...s].length, 9);
+    }
+    // A mixed line adds the Hangul em to the Latin table widths.
+    expect(textAdvance('마지막 커밋 2026', 12)).toBeCloseTo(5 * 12 * HANGUL_EM + textAdvance('  2026', 12), 9);
   });
 
   it('keeps every bold label inside the width the layout reserved, and regular labels at the label size', () => {

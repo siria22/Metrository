@@ -1,6 +1,6 @@
 // 화면 문구와 이미지 문구는 모두 이 파일에 둔다. 화면 코드와 렌더러는 이 파일의 키만 부른다.
 // screenCopy: 화면 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다(PRD R27, AC7-3).
-// imageCopy: 이미지 안 문구, 화면 언어와 상관없이 영어다(PRD R24).
+// imageCopies: 이미지 안 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다. 내려받기 창의 이미지 언어가 고른다(diff DF11). imageCopy는 영어 쪽이다.
 // localeNames: 화면 언어 칸의 두 이름. 어느 화면 언어에서나 제 언어로 쓰므로 screenCopy 밖에 둔다(OPEN FB15).
 
 import type { PresetId } from './presets';
@@ -402,7 +402,8 @@ const ko = {
     poster: '포스터로 꾸미기',
     posterHelp: '저장소 이름, 마지막 커밋 날짜, 아이덴티티 카드, 공유 링크 QR을 노선도와 한 장에 넣어요.',
     posterSize: '세로 포스터, PNG 2400×3600',
-    englishNote: '이미지 안 문구는 화면 언어와 상관없이 영어로 들어가요.',
+    /** The image language choice (diff DF11); its two options are `localeNames`. */
+    imageLanguage: '이미지 언어',
     shareLabel: '공유 링크',
     shareHelp: '링크를 연 사람의 브라우저에서 노선도를 다시 만들어요.',
   },
@@ -649,7 +650,7 @@ const en: ScreenCopy = {
     poster: 'Make it a poster',
     posterHelp: 'Puts the repository name, last commit date, Identity card, and share link QR on one sheet with the map.',
     posterSize: 'Portrait poster, PNG 2400×3600',
-    englishNote: 'Text in the image is in English regardless of the screen language.',
+    imageLanguage: 'Image language',
     shareLabel: 'Share link',
     shareHelp: 'Opening the link rebuilds the map in that person\'s browser.',
   },
@@ -720,7 +721,13 @@ export type Locale = keyof typeof screenCopy;
 /** Names on the screen-language buttons, each in its own language regardless of the screen language (OPEN FB15). */
 export const localeNames: Record<Locale, string> = { ko: '한국어', en: 'English' };
 
-/** Text inside the exported image. English regardless of the screen language (PRD R24). */
+/**
+ * The Complexity cell's relation sign (diff DF5): `=` within 5% of the nearest city's G, `≤` or `≥` farther from it,
+ * `<` below the simplest city and `>` above the most complex one. M4 `complexitySign` picks it.
+ */
+export type ComplexitySign = '=' | '≤' | '≥' | '<' | '>';
+
+/** Text inside the exported image, English (PRD R24 as v2 wrote it; diff DF11 adds the Korean image below). */
 export const imageCopy = {
   brand: 'Metrository',
   slogan: 'Every repository has its own world.',
@@ -733,22 +740,49 @@ export const imageCopy = {
   lastCommit: (date: string) => `Last commit ${date}`,
   /** Names of the four Identity slots on the poster. */
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
-  unclassified: 'Unclassified',
-  /** Note line under the closeness sentence in the Type cell on a weak match: the next nearest type. */
-  weakMatch: (second: string) => `Weak match, next ${second}`,
+  /** First note line of an Unclassified repository's Type cell, a short form of the screen sentence (diff DF7). */
+  uniqueShape: 'A shape all its own',
   scanHint: 'Scan to open the live map.',
   /** S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). */
   closeTo: (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`,
   /** Note line of the City and Scale cells, by value id (OPEN D5). */
   urbanLine: (urban: string) => URBAN_EN[urban] ?? '',
   scaleLine: (scale: string) => SCALE_EN[scale] ?? '',
-  /** Value line of the Complexity cell: As complex as the Osaka Metro (ia.json SC5.2, CASES I-1m). */
-  compare: (city: CityId, relation: MetroRelation) =>
-    `${relation === 'like' ? 'As complex as' : relation === 'simpler' ? 'Simpler than' : 'More complex than'} the ${metroEn[city]}`,
+  /** Value line of the Complexity cell: the sign and the nearest metro, `= Osaka Metro` (diff DF5). */
+  compare: (city: CityId, sign: ComplexitySign) => `${sign} ${metroEn[city]}`,
   /** Note line of the Complexity cell (ia.json SC5.2). */
   measuredAgainst: 'Measured against 15 real metro maps',
   /** Source line on the poster (RISKS K3, decision ledger RC7). */
   metroSource: `Metro data: ${CITY_SOURCE}, data from 2009`,
 };
+
+export type ImageCopy = typeof imageCopy;
+
+/**
+ * The same keys in Korean (diff DF11). Type, city layout and scale names stay English (COPY §6), the brand stays
+ * Metrository, and the source line keeps the paper's citation.
+ */
+const imageCopyKo: ImageCopy = {
+  brand: 'Metrository',
+  // DRAFT for Sirius: the first paragraph of the Korean first-screen intro, as the English slogan is the English one's.
+  slogan: '모든 저장소에는 저마다의 세계가 있어요.',
+  legend: '노선',
+  lineName: imageCopy.lineName,
+  keys: { interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' },
+  stats: (files, stations, lines) => `파일 ${num(files)}개, 역 ${num(stations)}개, 노선 ${num(lines)}개`,
+  lastCommit: (date) => `마지막 커밋 ${date}`,
+  slots: { type: '유형', urban: '도시 구성', scale: '규모', complexity: '복잡도' },
+  uniqueShape: '독특한 모습을 띠고 있어요',
+  scanHint: '스캔하면 이 저장소의 노선도를 열 수 있어요.',
+  closeTo: (type, closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`,
+  urbanLine: (urban) => URBAN_KO[urban] ?? '',
+  scaleLine: (scale) => SCALE_KO[scale] ?? '',
+  compare: (city, sign) => `${sign} ${metroKo[city]}`,
+  measuredAgainst: '실제 지하철 노선도 15곳과 비교했어요',
+  metroSource: `비교한 지하철 자료: ${CITY_SOURCE}, 2009년 자료`,
+};
+
+/** Image copy by image language: the download dialog's 이미지 언어, the screen language until one is picked (diff DF11). */
+export const imageCopies: Record<Locale, ImageCopy> = { ko: imageCopyKo, en: imageCopy };
 
 export { num as formatNumber };

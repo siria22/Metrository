@@ -24,7 +24,11 @@ export { CITY_ROWS, CITY_SOURCES, type CityId, type CityRow, type CitySource, ty
 export {
   baseConfig,
   baseNetwork,
+  cityG,
   cityRelation,
+  complexitySign,
+  SAME_G,
+  type ComplexitySign,
   complexityOf,
   complexityParts,
   nearestCity,
