@@ -524,7 +524,7 @@ export function createLastCommitReader(opts: { fetch?: typeof fetch } = {}): (re
   };
 }
 
-// ---- Growth history (SYSTEM §4-1 시점용, §4-7): tags, releases, commits at a date, and the files of one commit. ----
+// ---- Growth history (SYSTEM §4-1 시점용, §4-7): the commit list and the files of one commit. ----
 
 /**
  * File bodies by git blob sha, shared by every snapshot of one growth series, in memory only (SYSTEM §1 BlobCache).
@@ -532,76 +532,10 @@ export function createLastCommitReader(opts: { fetch?: typeof fetch } = {}): (re
  */
 export type BlobCache = Map<string, string>;
 
-/** One GitHub release: its tag and publication date. */
-export interface ReleaseInfo {
-  tag: string;
-  date: string | null;
-  draft: boolean;
-}
-
-/** One tag and the commit it points at. */
-export interface TagInfo {
-  name: string;
-  commit: string;
-}
-
-export interface CommitInfo {
-  sha: string;
-  date: string;
-}
-
 export type HistoryOptions = Pick<CollectOptions, 'fetch' | 'token'>;
 
 function historyContext(opts: HistoryOptions): { f: typeof fetch; token: string | undefined } {
   return { f: opts.fetch ?? globalThis.fetch.bind(globalThis), token: cleanToken(opts.token) };
-}
-
-/** The newest 100 releases (one call). Releases carry the date that orders the snapshots (RISKS K1). */
-export async function fetchReleases(ref: RepoRef, opts: HistoryOptions = {}): Promise<ReleaseInfo[]> {
-  const { f, token } = historyContext(opts);
-  const list = await getJson<{ tag_name?: unknown; published_at?: unknown; created_at?: unknown; draft?: unknown }[]>(
-    f,
-    `${repoUrl(ref)}/releases?per_page=100`,
-    token,
-  );
-  const out: ReleaseInfo[] = [];
-  for (const r of Array.isArray(list) ? list : []) {
-    if (typeof r.tag_name !== 'string' || r.tag_name === '') continue;
-    const date = typeof r.published_at === 'string' ? r.published_at : typeof r.created_at === 'string' ? r.created_at : null;
-    out.push({ tag: r.tag_name, date, draft: r.draft === true });
-  }
-  return out;
-}
-
-/** The first 100 tags (one call). Tags carry the commit; they have no date. */
-export async function fetchTags(ref: RepoRef, opts: HistoryOptions = {}): Promise<TagInfo[]> {
-  const { f, token } = historyContext(opts);
-  const list = await getJson<{ name?: unknown; commit?: { sha?: unknown } }[]>(f, `${repoUrl(ref)}/tags?per_page=100`, token);
-  const out: TagInfo[] = [];
-  for (const t of Array.isArray(list) ? list : []) {
-    if (typeof t.name === 'string' && t.name !== '' && typeof t.commit?.sha === 'string') out.push({ name: t.name, commit: t.commit.sha });
-  }
-  return out;
-}
-
-/** Default branch and creation date of the repository (one call); the monthly snapshots start at the creation month. */
-export async function fetchRepoInfo(ref: RepoRef, opts: HistoryOptions = {}): Promise<{ defaultBranch: string; createdAt: string | null }> {
-  const { f, token } = historyContext(opts);
-  const r = await getJson<{ default_branch: string; created_at?: unknown }>(f, repoUrl(ref), token);
-  return { defaultBranch: r.default_branch, createdAt: typeof r.created_at === 'string' ? r.created_at : null };
-}
-
-/**
- * The newest commit of `branch`, or the newest one before `until` (ISO time, exclusive), with one call.
- * Null when the branch has no commit there.
- */
-export async function fetchCommitAt(ref: RepoRef, branch: string, until: string | undefined, opts: HistoryOptions = {}): Promise<CommitInfo | null> {
-  const { f, token } = historyContext(opts);
-  const q = `sha=${encodeURIComponent(branch)}${until ? `&until=${encodeURIComponent(until)}` : ''}&per_page=1`;
-  const list = await getJson<{ sha?: unknown; commit?: { committer?: { date?: unknown } } }[]>(f, `${repoUrl(ref)}/commits?${q}`, token);
-  const c = Array.isArray(list) ? list[0] : undefined;
-  const date = c?.commit?.committer?.date;
-  return c && typeof c.sha === 'string' && typeof date === 'string' ? { sha: c.sha, date } : null;
 }
 
 /**
