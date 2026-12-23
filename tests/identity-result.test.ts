@@ -208,19 +208,20 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
     });
   }
 
-  it('a classified repository keeps its type name as the value, with its structure sentence and the degree word under it (express, Figma SC5.2, diff DF25)', () => {
+  it('a classified repository keeps its type name as the value, with its structure sentence alone under it (express, Figma SC5.2, diff DF25, DF28)', () => {
     const id = idOf('expressjs/express');
     const type = cells(posterOf('expressjs/express'))[0];
     expect(id.archetype.primary).toBe('Branching City');
-    expect(type).toEqual({ slot: [imageCopy.slots.type], value: id.combined, notes: `A hierarchy that splits at every junction ${imageCopy.closeTo(id.nearest, id.degree)}` });
+    // DF28: no closeness line under a classified type; the value already names the type.
+    expect(type).toEqual({ slot: [imageCopy.slots.type], value: id.combined, notes: 'A hierarchy that splits at every junction' });
     expect(id.weak).toBe(false);
   });
 
-  it('typeCell (diff DF25): a classified type names itself with its structure sentence and the closeness; an unclassified one the nearest, its own shape, then the closeness with the nearest type\'s shape, in both languages', () => {
+  it('typeCell (diff DF25, DF28): a classified type names itself with its structure sentence alone; an unclassified one the nearest, its own shape, then the closeness with the nearest type\'s shape, in both languages', () => {
     const archetype = (primary: string | null, secondary: string | null = null) => ({ primary, secondary }) as never;
     const want = {
-      ko: [['분기 지점마다 갈라지는 계층 구조예요', 'Branching City에 상당히 가까워요'], ['Hub City에 Loop Network 성격이 섞인 구조예요', 'Hub City에 꽤 가까워요'], ['독특한 모습을 띠고 있어요', '연결이 고르게 퍼진 Grid City에 조금 가까워요']],
-      en: [['A hierarchy that splits at every junction', 'Very close to Branching City'], ['Hub City with traits of Loop Network', 'Fairly close to Hub City'], ['A shape all its own', 'Somewhat close to Grid City, where links spread evenly']],
+      ko: [['분기 지점마다 갈라지는 계층 구조예요'], ['Hub City에 Loop Network 성격이 섞인 구조예요'], ['독특한 모습을 띠고 있어요', '연결이 고르게 퍼진 Grid City에 조금 가까워요']],
+      en: [['A hierarchy that splits at every junction'], ['Hub City with traits of Loop Network'], ['A shape all its own', 'Somewhat close to Grid City, where links spread evenly']],
     };
     for (const lang of ['en', 'ko'] as const) {
       const copy = imageCopies[lang];
@@ -230,9 +231,9 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
       expect(mixed).toEqual({ slot: copy.slots.type, value: 'The Looping Hub', notes: want[lang][1] });
       const open = typeCell({ archetype: archetype(null), combined: 'Unclassified', nearest: 'Grid City', degree: 'somewhat' } as never, copy);
       expect(open).toEqual({ slot: copy.slots.type, value: 'Grid City', notes: want[lang][2] });
-      // The same lines as the screen card's type item (identity.typeGloss, identity.closeTo, identity.closeToShape).
+      // The same lines as the screen card's type item (identity.typeGloss, identity.closeToShape).
       const screen = screenCopy[lang].identity;
-      expect([copy.typeLine('Hub City', 'Loop Network'), copy.closeTo('Hub City', 'fairly'), copy.closeToShape('Grid City', 'somewhat')]).toEqual([screen.typeGloss('Hub City', 'Loop Network'), screen.closeTo('Hub City', 'fairly'), screen.closeToShape('Grid City', 'somewhat')]);
+      expect([copy.typeLine('Hub City', 'Loop Network'), copy.closeToShape('Grid City', 'somewhat')]).toEqual([screen.typeGloss('Hub City', 'Loop Network'), screen.closeToShape('Grid City', 'somewhat')]);
     }
     expect([imageCopies.en.uniqueShape, imageCopies.ko.uniqueShape]).toEqual(['A shape all its own', '독특한 모습을 띠고 있어요']);
   });

@@ -279,17 +279,22 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(cellText(cells[3], 'note').join(' ')).toBe(imageCopy.measuredAgainst);
     });
 
-    it(`${repo}: I-1l (diff DF6, DF7, DF25) the Type value is a type name and its two notes are the structure or unique-shape line, then the degree word and the nearest type`, () => {
+    it(`${repo}: I-1l (diff DF6, DF7, DF25, DF28) the Type value is a type name; a classified one's note is its structure line alone, an Unclassified one's the unique-shape line, then the degree word and the nearest type`, () => {
       const id = view.identity;
       const value = cellText(cells[0], 'value').join(' ');
       expect(value).toBe(id.archetype.primary === null ? id.nearest : id.combined);
       expect(value).not.toContain('Unclassified');
       const note = cellText(cells[0], 'note').join(' ');
-      const closeness = id.archetype.primary === null ? imageCopy.closeToShape(id.nearest, id.degree) : imageCopy.closeTo(id.nearest, id.degree);
-      const first = id.archetype.primary === null ? imageCopy.uniqueShape : imageCopy.typeLine(id.archetype.primary, id.archetype.secondary);
-      expect(first.length).toBeGreaterThan(0);
-      expect(note).toBe(`${first} ${closeness}`);
-      expect(closeness).toMatch(/^(Somewhat|Fairly|Very) close to /);
+      if (id.archetype.primary === null) {
+        const closeness = imageCopy.closeToShape(id.nearest, id.degree);
+        expect(note).toBe(`${imageCopy.uniqueShape} ${closeness}`);
+        expect(closeness).toMatch(/^(Somewhat|Fairly|Very) close to /);
+      } else {
+        const first = imageCopy.typeLine(id.archetype.primary, id.archetype.secondary);
+        expect(first.length).toBeGreaterThan(0);
+        expect(note).toBe(first);
+        expect(note).not.toMatch(/close to/);
+      }
       expect(note).not.toMatch(/\d%|next|Next/);
     });
 

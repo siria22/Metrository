@@ -287,17 +287,17 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
     expect(type.glosses).toEqual(['이 저장소는 독특한 모습을 띠고 있어요', '단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 꽤 가까워요']);
   });
 
-  it('shows a classified type by name with its gloss sentence and the degree word, no similarity', () => {
+  it('shows a classified type by name with its gloss sentence alone, no closeness line and no similarity (DF28)', () => {
     const id: IdentityResult = { ...base, archetype: { ...base.archetype, primary: 'Hub City', secondary: null }, combined: 'Hub City', nearest: 'Hub City', degree: 'very', weak: false };
     const [type] = identityCard(id, screenCopy.ko, 'a/b');
-    expect([type.value, ...type.glosses]).toEqual(['Hub City', '노선들이 허브 하나에 몰린 구조예요', 'Hub City에 상당히 가까워요']);
+    expect([type.value, ...type.glosses]).toEqual(['Hub City', '노선들이 허브 하나에 몰린 구조예요']);
   });
 
   it('reads the card from the M4 result of the drawn map', () => {
     const [type, urban, scale, , comparison] = identityCard(kyView.identity, screenCopy.en, 'sindresorhus/ky');
     const id = kyView.identity;
     expect(type.value).toBe(id.archetype.primary ? id.combined : id.nearest);
-    expect(type.glosses).toContain(id.archetype.primary ? screenCopy.en.identity.closeTo(id.nearest, id.degree) : screenCopy.en.identity.closeToShape(id.nearest, id.degree));
+    expect(type.glosses).toEqual(id.archetype.primary ? [screenCopy.en.identity.typeGloss(id.archetype.primary, id.archetype.secondary)] : [screenCopy.en.identity.unique, screenCopy.en.identity.closeToShape(id.nearest, id.degree)]);
     expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
     expect(comparison.value).toBe(screenCopy.en.identity.compare(id.complexity.nearest, id.complexity.relation));
   });

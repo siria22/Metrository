@@ -19,10 +19,12 @@
  *    LIST_PAD from both edges; the map stays centred unless that brings it within LIST_GAP of the list, and then
  *    moves right to LIST_GAP past it, without shrinking. Whether a width centres or moves follows from the card
  *    heights (the paper is the text column's height less the cards), so only the rule is held at every width, plus
- *    one width where the move really happens (1360×900, about 31px short of LIST_GAP when centred) and one where it
+ *    one width where the move really happens (1360×900, about 43px short of LIST_GAP when centred) and one where it
  *    stays centred (1840×930). Diff DF25 made the type card two lines, the paper shorter and the map smaller, and
- *    1440×900 stopped moving (scale 1.050 → 0.950). If 1360 stops moving after a card change, pick a new width by
- *    measurement.
+ *    1440×900 stopped moving (scale 1.050 → 0.950). Diff DF28 took the examples' type card back to one line (they are
+ *    classified, so no closeness line): the scales went back to 0.670 at 1280×800, 1.002 at 1360×900 and 1.050 at
+ *    1440×900 and 1840×930, and 1280 and 1440 move again (4px, 15px). If 1360 stops moving after a card change, pick a
+ *    new width by measurement.
  *  - Every run pins prefers-color-scheme to dark: the dark set (style B) has tighter spacing, so the scheme changes
  *    the text column, the cards, the paper and the map scale, and an unpinned run follows the machine's setting.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
@@ -32,7 +34,8 @@
  *  - 360px: the slot is inside the width and 260px tall (Figma 폭 360 참고 189:710); the line list is hidden (DF23).
  *  - Diff DF27 at 360px and 1440×900, in Korean and in English: in each of the three examples the type card's note
  *    lines break before a type name and never inside it (lines read from each character's rect with a Range,
- *    tests/browser/lines.ts), each name is one `span.keep`, and no note reaches past its own box.
+ *    tests/browser/lines.ts), each name is one `span.keep`, and no note reaches past its own box. Since DF28 the
+ *    examples' type card has one note, the structure sentence, which names no type.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -176,7 +179,8 @@ async function main(): Promise<number> {
   const checkTypeNotes = (run: string, notes: Partial<Record<'ko' | 'en', LineSet[][]>> = {}) => {
     for (const lang of ['ko', 'en'] as const) {
       const sets = notes[lang] ?? [];
-      check(sets.length === 3 && sets.every((set) => set.length === 2), `DF27 ${run} ${lang}: two type notes in each of the three examples (${sets.map((set) => set.length)})`);
+      // DF28: the examples are classified, so one type note each (the structure sentence, no closeness line).
+      check(sets.length === 3 && sets.every((set) => set.length === 1), `DF28 ${run} ${lang}: one type note in each of the three examples (${sets.map((set) => set.length)})`);
       sets.forEach((set, i) =>
         set.forEach((s, j) => {
           const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');
@@ -290,7 +294,7 @@ async function main(): Promise<number> {
     console.log('place 1440', JSON.stringify(p));
     const pl = p.list ?? {};
     check(!p.failure && pl.shown === true && pl.hidden === 'true' && fits(pl), `DF24: at 1440×900 the line list shows, hidden from screen readers (${p.failure}, ${JSON.stringify(pl)})`);
-    // The rule only: since DF25's two-line type card the map is small enough here to stay centred (it moved before).
+    // The rule only: centred after DF25's two-line type card, moving again (15px) since DF28 took the card back to one line.
     const c1440 = pl.list && pl.fig && pl.svg ? corner(pl) : null;
     check(c1440?.ok, `DF24: at 1440×900 the list sits in the slot's bottom-left corner and the map is centred, or LIST_GAP right of the list when centring would come closer (${JSON.stringify(c1440)})`);
     check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: at 1440×900 the list does not shrink the map (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
@@ -298,8 +302,8 @@ async function main(): Promise<number> {
     check(p.errors?.length === 0, `place 1440: console errors 0 (${p.errors?.slice(0, 3)})`);
     checkTypeNotes('1440', p.typeNotes);
 
-    // A width where the move really happens (measured after DF25: centred, the map would sit about 31px short of
-    // LIST_GAP from the list, and the list fits with about 22px to spare).
+    // A width where the move really happens (measured after DF28: centred, the map would sit about 43px short of
+    // LIST_GAP from the list, and the list fits with about 9px to spare).
     const q = await runPage(browser, `${base}?s26=place`, 1360, false, 900);
     console.log('place 1360', JSON.stringify(q));
     const ql = q.list ?? {};

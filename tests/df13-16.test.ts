@@ -255,6 +255,26 @@ const DF26_SCALE: Record<string, [before: number, after: number]> = {
   'sindresorhus/ky': [0.926, 0.868],
 };
 const df26 = (key: string) => (DF26_SCALE[key] ? DF26_SCALE[key][1] / DF26_SCALE[key][0] : 1);
+/**
+ * Diff DF28 drops the closeness line under a classified type, so express (Branching City) has one note in the Type cell
+ * and its maps grow back part of what DF25 took; the Unclassified cases keep both lines and their scale. Same rule as
+ * DF25: the target is scaled by the generate map scale after DF28 over the one before it, both measured at the DF28
+ * build (2026-12-23; before = commit 7e3b1fb). Not all the way back to 0.519: the one note, 「A hierarchy that splits
+ * at every junction」, takes two lines where the old 「Fairly close to Branching City」 took one.
+ */
+const DF28_SCALE: Record<string, [before: number, after: number]> = {
+  'expressjs/express': [0.462, 0.49],
+};
+const df28 = (key: string) => (DF28_SCALE[key] ? DF28_SCALE[key][1] / DF28_SCALE[key][0] : 1);
+/** DF28: the map scales of the Unclassified cases, measured before DF28 (7e3b1fb), which DF28 must not move. */
+const DF28_KEPT: Record<string, number> = {
+  'hono app en': 0.745,
+  'hono app ko': 0.745,
+  'honojs/hono generate en': 0.635,
+  'honojs/hono generate ko': 0.635,
+  'vitejs/vite generate en': 0.485,
+  'sindresorhus/ky generate en': 0.868,
+};
 
 /** The five cases Sirius measured (hono with the app's settings, the four fixtures with the generate defaults) and Korean hono and express. */
 const BAND_CASES: { name: string; lang: Locale; svg: string; res: MetroResult; target?: number }[] = [];
@@ -274,7 +294,7 @@ const GEN: [string, number, number, Locale[]][] = [
 ];
 for (const [repo, before, after, langs] of GEN) {
   const res = generate(loadFixture(repo), withConfig({}));
-  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? ((before + after) / 2) * df25(repo) * df26(repo) : undefined });
+  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? ((before + after) / 2) * df25(repo) * df26(repo) * df28(repo) : undefined });
 }
 
 /** Room for a row's name in a band column at legend scale k: the column less the swatch, its gap and 12 after (poster.ts). */
@@ -310,8 +330,14 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
     });
 
     if (c.target !== undefined)
-      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back, less what the DF25 and DF26 Type lines take)`, () => {
+      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back, less what the DF25 and DF26 Type lines take, plus what DF28 gives back)`, () => {
         expect(b.mapScale).toBeGreaterThanOrEqual(c.target!);
+      });
+
+    if (DF28_KEPT[c.name] !== undefined)
+      it(`${c.name}: DF28 leaves an Unclassified poster alone, map scale still ${DF28_KEPT[c.name]}`, () => {
+        expect(inputOf(c.res).identity.archetype.primary).toBeNull();
+        expect(b.mapScale).toBe(DF28_KEPT[c.name]);
       });
   }
 

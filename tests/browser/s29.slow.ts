@@ -19,6 +19,8 @@
  *    「이 저장소」) between the simpler and the more complex ones, each city named under its drawing, and the
  *    comparison data source line.
  *  - Sizes: pictures equal and 132:72; at 360 the row stays inside its item.
+ *  - Diff DF28 (express, classified as Branching City): the type item is the type's name over one line, its structure
+ *    sentence, with no closeness line, in Korean and English.
  *  - English screen: 「Somewhat close to …」 and 「This repository is as complex as the …」 forms, no Hangul in the card.
  *  - Diff DF27, also at 1440 and 1840 wide (ky, whose nearest type is the longest name): in both languages the type
  *    item's gloss lines break before a type name and never inside it (lines read from each character's rect with a
@@ -222,6 +224,14 @@ async function main(): Promise<number> {
           check(!/[%0-9]/.test(all), `${name}: ${slot} has no % and no digit (${all})`);
           check(it.pictures === 1, `${name}: ${slot} keeps its picture (${it.pictures})`);
         }
+      } else {
+        // DF28: a classified type is its name over its structure sentence alone; the closeness line would repeat the value.
+        const t = items.type ?? {};
+        const primary = want.id.archetype.primary;
+        check(primary !== null && t.name === '유형' && t.value === want.id.combined, `${name}: type 유형 / ${want.id.combined} (${t.name} / ${t.value})`);
+        check(primary !== null && JSON.stringify(t.glosses) === JSON.stringify([ko.identity.typeGloss(primary, want.id.archetype.secondary)]), `${name}: one line, the structure sentence (${t.glosses})`);
+        check(!(t.glosses ?? []).some((g: string) => g.includes('가까워요')), `${name}: no closeness line (${t.glosses})`);
+        check(t.pictures === 1, `${name}: type keeps its picture (${t.pictures})`);
       }
       // AC3-2 screen part.
       const c = k.complexity ?? {};
@@ -267,6 +277,7 @@ async function main(): Promise<number> {
       const e = r.en ?? {};
       const enItems: Record<string, any> = Object.fromEntries((e.items ?? []).map((i: any) => [i.slot, i]));
       check(JSON.stringify(enItems.type?.glosses) === JSON.stringify(want.enCard[0].glosses), `${name}: English type glosses (${enItems.type?.glosses})`);
+      if (!unclassifiedFixture) check(enItems.type?.glosses?.length === 1 && !/close to/i.test(enItems.type.glosses[0]), `${name}: English type has one line and no closeness line (DF28, ${enItems.type?.glosses})`);
       const enForms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => en.identity.compare(city, rel)));
       check(enForms.includes(enItems.comparison?.value), `${name}: English comparison card is a comparison sentence (${enItems.comparison?.value})`);
       if (sameAsNode) check(enItems.comparison?.value === want.enCard[4].value, `${name}: English comparison (${enItems.comparison?.value})`);
@@ -281,7 +292,9 @@ async function main(): Promise<number> {
       // Diff DF27: the type item's gloss lines break before a type name, never inside it, and stay inside their box.
       for (const [lang, part] of [['ko', k], ['en', e]] as const) {
         const sets: LineSet[] = part.typeLines ?? [];
-        check(sets.length === 2, `${name} ${lang}: two type gloss line sets (${sets.length})`);
+        // DF28: two gloss lines under an Unclassified type, one under a classified one.
+        const lineSets = unclassifiedFixture ? 2 : 1;
+        check(sets.length === lineSets, `${name} ${lang}: ${lineSets} type gloss line set(s) (${sets.length})`);
         sets.forEach((s, i) => {
           const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');
           check(splitNames(s.lines, ARCHETYPES).length === 0, `${name} ${lang}: type gloss ${i + 1} breaks before a type name, never inside (${shown})`);

@@ -3,7 +3,8 @@
 // of an Unclassified repository carries the nearest type's shape, and the cell broke at every space that fills the
 // width, so 「노선들이 허브 하나에 몰린 Hub / City에 조금 가까워요」. Every type name the cell writes is checked: the six
 // types as the nearest one (Unclassified and classified, three degree words) and the two names of the mixed form
-// 「X에 Y 성격이 섞인 구조예요」, on the real poster code (no network).
+// 「X에 Y 성격이 섞인 구조예요」, on the real poster code (no network). Since DF28 a classified cell (plain or mixed)
+// has one note, the structure sentence, the same at every degree word; an Unclassified one keeps its two.
 import { describe, expect, it } from 'vitest';
 import { STRIP_G } from '../src/design/strip';
 import { imageCopies, type Locale } from '../src/design/copy';
@@ -73,18 +74,27 @@ const hono: MetroResult = generate(loadFixture('honojs/hono'), withConfig({}));
 const honoId = identityResult(hono, complexityOf(hono.network, STRIP_G));
 const posterWith = (identity: PosterIdentity, lang: Locale) => renderArt({ layout: hono.layout, report: hono.reduced.report, identity }, art(lang));
 
+type CaseKind = 'Unclassified' | 'classified' | 'mixed';
+
 /** Every Type cell the poster may draw with `nearest` as the nearest type: Unclassified, classified, mixed. */
-function casesFor(nearest: (typeof ARCHETYPES)[number]): { name: string; id: PosterIdentity }[] {
-  const cases: { name: string; id: PosterIdentity }[] = [];
+function casesFor(nearest: (typeof ARCHETYPES)[number]): { name: string; kind: CaseKind; id: PosterIdentity }[] {
+  const cases: { name: string; kind: CaseKind; id: PosterIdentity }[] = [];
   for (const degree of DEGREES) {
-    cases.push({ name: `Unclassified ${degree}`, id: { ...honoId, archetype: { primary: null, secondary: null }, combined: 'Unclassified', nearest, degree } });
-    cases.push({ name: `classified ${degree}`, id: { ...honoId, archetype: { primary: nearest, secondary: null }, combined: nearest, nearest, degree } });
+    cases.push({ name: `Unclassified ${degree}`, kind: 'Unclassified', id: { ...honoId, archetype: { primary: null, secondary: null }, combined: 'Unclassified', nearest, degree } });
+    cases.push({ name: `classified ${degree}`, kind: 'classified', id: { ...honoId, archetype: { primary: nearest, secondary: null }, combined: nearest, nearest, degree } });
   }
   for (const second of ARCHETYPES.filter((a) => a !== nearest)) {
     const archetype = { primary: nearest, secondary: second };
-    cases.push({ name: `mixed with ${second}`, id: { ...honoId, archetype, combined: combinedName(archetype as never), nearest, degree: 'fairly' } });
+    cases.push({ name: `mixed with ${second}`, kind: 'mixed', id: { ...honoId, archetype, combined: combinedName(archetype as never), nearest, degree: 'fairly' } });
   }
   return cases;
+}
+
+/** DF28: the notes a cell of each kind writes, from the copy file (a classified cell has no closeness line). */
+function notesFor(kind: CaseKind, id: PosterIdentity, lang: Locale): string[] {
+  const copy = imageCopies[lang];
+  if (kind === 'Unclassified') return [copy.uniqueShape, copy.closeToShape(id.nearest, id.degree)];
+  return [copy.typeLine(id.archetype.primary!, id.archetype.secondary ?? null)];
 }
 
 /** Checks one Type cell; returns its note lines. */
@@ -117,7 +127,18 @@ describe('DF26 the poster Type cell keeps a type name on one line, breaking befo
   for (const lang of LANGS)
     for (const nearest of ARCHETYPES)
       it(`${lang}: nearest ${nearest}, Unclassified and classified at three degrees and mixed with the five others`, () => {
-        for (const c of casesFor(nearest)) checkCell(posterWith(c.id, lang), c.id, lang, `${lang} ${nearest} ${c.name}`);
+        const classified: string[][] = [];
+        for (const c of casesFor(nearest)) {
+          const what = `${lang} ${nearest} ${c.name}`;
+          const lines = checkCell(posterWith(c.id, lang), c.id, lang, what);
+          // DF28: one note under a classified type, plain or mixed, and no closeness line; two under an Unclassified one.
+          expect(typeCell(c.id, imageCopies[lang]).notes, what).toEqual(notesFor(c.kind, c.id, lang));
+          if (c.kind !== 'Unclassified') expect(lines.filter((l) => /가까워요|close to/i.test(l)), what).toEqual([]);
+          if (c.kind === 'classified') classified.push(lines);
+        }
+        // The degree word no longer shows under a classified type: its cell is the same at all three.
+        expect(classified).toHaveLength(3);
+        expect(new Set(classified.map((l) => JSON.stringify(l))).size).toBe(1);
       });
 
   it('breaks before the name where DF-J saw it split: 「Hub City에」 and 「Linear Town,」 start their line', () => {
