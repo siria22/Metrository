@@ -149,7 +149,10 @@ describe('DF17: four cards under the example, as the poster cells', () => {
         expect(cards.map((c) => c.slot)).toEqual(['type', 'urban', 'scale', 'complexity']);
         expect(cards.map((c) => c.text)).toEqual(cellTexts(id, copy));
         expect(cards.map((c) => c.text.slot)).toEqual([copy.slots.type, copy.slots.urban, copy.slots.scale, copy.slots.complexity]);
-        cards.forEach((c, i) => expect(c.text.notes).toHaveLength(i === 0 ? 2 : 1));
+        // DF28: the examples are classified, so the type card has one note (its structure sentence) like the others.
+        expect(id.archetype.primary).not.toBeNull();
+        cards.forEach((c) => expect(c.text.notes).toHaveLength(1));
+        expect(cards[0].text.notes).toEqual([copy.typeLine(id.archetype.primary!, id.archetype.secondary ?? null)]);
         const c = id.complexity;
         expect(cards[3].text.value).toBe(copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
         expect(cards[3].picture).toContain(`data-city="${c.nearest}"`);

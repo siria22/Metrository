@@ -62,9 +62,12 @@ describe('closeness words and city descriptions (R14, R15, OPEN D5)', () => {
   it('has three closeness words and a numberless type sentence', () => {
     expect(ko.identity.closeness).toEqual({ somewhat: '조금', fairly: '꽤', very: '상당히' });
     expect(en.identity.closeness).toEqual({ somewhat: 'Somewhat', fairly: 'Fairly', very: 'Very' });
-    expect(ko.identity.closeTo('Modular Metropolis', 'somewhat')).toBe('Modular Metropolis에 조금 가까워요');
-    expect(imageCopy.closeTo('Modular Metropolis', 'somewhat')).toBe('Somewhat close to Modular Metropolis');
-    expect(imageCopy.closeTo('Grid City', 'very')).toBe('Very close to Grid City');
+    // DF28: the plain closeness line is gone (a classified type's value already names the type); what is left is the
+    // Unclassified line with the nearest type's shape, which still ends in the degree word and the type, no number.
+    expect(ko.identity.closeToShape('Modular Metropolis', 'somewhat')).toBe('단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 조금 가까워요');
+    expect(imageCopy.closeToShape('Modular Metropolis', 'somewhat')).toBe('Somewhat close to Modular Metropolis, where stations form several close-knit groups');
+    expect(imageCopy.closeToShape('Grid City', 'very')).toBe('Very close to Grid City, where links spread evenly');
+    for (const tree of [ko.identity, en.identity, imageCopies.en, imageCopies.ko]) expect(Object.keys(tree)).not.toContain('closeTo');
   });
 });
 

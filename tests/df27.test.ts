@@ -16,13 +16,13 @@ import { nameCount, overflow, splitNames } from './browser/lines';
 const LANGS: Locale[] = ['ko', 'en'];
 const DEGREES: Closeness[] = ['somewhat', 'fairly', 'very'];
 
-/** Every line the screen card's type item can write in one language (DF25 forms, both names of the mixed form). */
+/** Every line the screen card's type item can write in one language (DF25 forms less DF28's closeness line, both names of the mixed form). */
 function typeLines(lang: Locale): string[] {
   const c = screenCopy[lang].identity;
   const lines = [c.unique];
   for (const t of ARCHETYPES) {
     lines.push(c.typeGloss(t, null));
-    for (const d of DEGREES) lines.push(c.closeTo(t, d), c.closeToShape(t, d));
+    for (const d of DEGREES) lines.push(c.closeToShape(t, d));
     for (const s of ARCHETYPES) if (s !== t) lines.push(c.typeGloss(t, s));
   }
   return lines;
@@ -47,18 +47,19 @@ describe('DF27: type names kept whole in the card lines', () => {
   for (const lang of LANGS) {
     it(`${lang}: every type item line of the screen card keeps each type name as one run`, () => {
       const lines = typeLines(lang);
-      // 1 unique line, 6 structure sentences, 6 × 3 × 2 closeness lines, 6 × 5 mixed forms.
-      expect(lines).toHaveLength(1 + 6 + 36 + 30);
+      // 1 unique line, 6 structure sentences, 6 × 3 closeness lines with the shape (DF28: no plain one), 6 × 5 mixed forms.
+      expect(lines).toHaveLength(1 + 6 + 18 + 30);
       const kept = lines.map(checkLine);
       // One name in each closeness line, two in each mixed form, none in the unique line and the structure sentences.
-      expect(kept.reduce((a, b) => a + b, 0)).toBe(36 + 30 * 2);
+      expect(kept.reduce((a, b) => a + b, 0)).toBe(18 + 30 * 2);
       expect(kept.filter((k) => k === 2)).toHaveLength(30);
     });
 
     it(`${lang}: the example cards' notes keep their type names`, () => {
       for (const ex of EXAMPLE_MAPS) {
+        // DF28: the examples are classified, so the one note is the structure sentence, which names no type.
         const notes = exampleCards(ex, lang)[0].text.notes;
-        expect(notes.map(checkLine), ex.id).toEqual([0, 1]);
+        expect(notes.map(checkLine), ex.id).toEqual([0]);
       }
     });
   }

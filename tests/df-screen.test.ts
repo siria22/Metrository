@@ -131,9 +131,9 @@ describe('DF6, DF7: the type item names a type and never says unclassified', () 
     return [type.name, type.value, ...type.glosses];
   };
 
-  it('classified: the type, its gloss sentence and the closeness line, in Korean and English', () => {
-    expect(lines(classified, 'ko')).toEqual(['유형', 'Hub City', '노선들이 허브 하나에 몰린 구조예요', 'Hub City에 상당히 가까워요']);
-    expect(lines(classified, 'en')).toEqual(['Type', 'Hub City', 'Lines gather at one hub', 'Very close to Hub City']);
+  it('classified: the type and its gloss sentence only, no closeness line (DF28), in Korean and English', () => {
+    expect(lines(classified, 'ko')).toEqual(['유형', 'Hub City', '노선들이 허브 하나에 몰린 구조예요']);
+    expect(lines(classified, 'en')).toEqual(['Type', 'Hub City', 'Lines gather at one hub']);
   });
 
   it('unclassified: the nearest type, the unique-shape sentence and the closeness line with its shape, weak or not (DF25)', () => {

@@ -1,7 +1,7 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
 // Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each (two in the Type cell, diff DF25), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
+// each (two in an Unclassified repository's Type cell, diff DF25, DF28), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
 import { CITY_ART, cityArt } from '../design/city-art';
@@ -297,14 +297,15 @@ function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['p
 }
 
 /**
- * The Type cell (diff DF6, DF7, DF25): the value is always a type name, the classified one or else the nearest, and
- * two note lines follow the screen card's rule. A classified repository's notes are the type's structure sentence
- * (with the second type when one shows), then how close the nearest type is; an Unclassified one's say its shape is
- * its own, then the closeness with the nearest type's shape (SYSTEM §4-5 v3). No next-type line.
+ * The Type cell (diff DF6, DF7, DF25, DF28): the value is always a type name, the classified one or else the nearest,
+ * and the note lines follow the screen card's rule. A classified repository has one note, the type's structure
+ * sentence (with the second type when one shows); a closeness line would only repeat the value (DF28). An
+ * Unclassified one's two notes say its shape is its own, then the closeness with the nearest type's shape (SYSTEM
+ * §4-5 v3). No next-type line.
  */
 export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree'>, copy: ImageCopy): CellText {
   const { primary, secondary = null } = identity.archetype;
-  if (primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [copy.typeLine(primary, secondary), copy.closeTo(identity.nearest, identity.degree)] };
+  if (primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [copy.typeLine(primary, secondary)] };
   return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, copy.closeToShape(identity.nearest, identity.degree)] };
 }
 
@@ -312,8 +313,9 @@ export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined'
 export type CellIdentity = Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree' | 'urban' | 'scale' | 'complexity'>;
 
 /**
- * The four cells' texts in poster order (Type, City, Scale, Complexity): the Type cell with two note lines (diff
- * DF25), the others with one. The first screen's example cards write the same texts (diff DF17).
+ * The four cells' texts in poster order (Type, City, Scale, Complexity): the Type cell with one note line, two when
+ * Unclassified (diff DF25, DF28), the others with one. The first screen's example cards write the same texts (diff
+ * DF17).
  */
 export function cellTexts(identity: CellIdentity, copy: ImageCopy): CellText[] {
   const c = identity.complexity;
