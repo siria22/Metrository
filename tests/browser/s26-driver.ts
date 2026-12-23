@@ -3,7 +3,9 @@
 //  - move: 20 s of rotation (names, nodes, centres every 50 ms), mouse hover, touch taps, then the map's hover on
 //    honojs/hono for the same classes (AC1-4, AC1-5, CASES A-2, A-4, A-5).
 //  - reduce: the run sets prefers-reduced-motion; 8 s of centres and layer opacities (AC1-4, CASES A-3).
-//  - narrow: 360px wide, the slot inside the width.
+//  - narrow: 360px wide, the slot inside the width, the line list hidden (DF23).
+//  - wide: 1840px wide, 8.5 s through the first change: the line list beside the map, and the boxes of the map slot,
+//    the map drawing and the list sampled every 50 ms (DF23).
 type Measured = Record<string, unknown>;
 export {};
 
@@ -33,8 +35,28 @@ function opacity(el: Element | null): number {
 const nameSet = (fig: Element) => $$('text', fig).map((t) => t.textContent).sort().join(',');
 /** DF17: the cards of the example shown (the other two sets keep their room, hidden). */
 const SHOWN = '.example-card-set:not(.example-card-set-off) .example-card';
-/** DF17: the sample repository the head above the map names. */
-const headRepo = () => $$('.example-head text').map((t) => t.textContent ?? '').find((t) => t.startsWith('user/')) ?? '';
+/** DF23: the folder names in the line list of the example shown (the other two lists keep their room, hidden). */
+const listNames = () => $$('.example-line-set:not(.example-line-set-off) .example-line').map((t) => t.textContent).join(',');
+const rect = (el: Element | null) => {
+  const b = el?.getBoundingClientRect();
+  return b ? { left: Math.round(b.left * 10) / 10, top: Math.round(b.top * 10) / 10, width: Math.round(b.width * 10) / 10, height: Math.round(b.height * 10) / 10 } : null;
+};
+/** DF23: the line list, the map slot and the map drawing (the SVG fits its 480×380 box into its element). */
+function listState() {
+  const list = $('.example-lines');
+  const fig = $('figure.example');
+  const svg = fig ? $('svg', fig) : null;
+  const s = svg?.getBoundingClientRect();
+  return {
+    shown: list ? getComputedStyle(list).visibility === 'visible' : null,
+    hidden: list?.getAttribute('aria-hidden'),
+    list: rect(list),
+    fig: rect(fig),
+    svg: rect(svg),
+    scale: s ? Math.round(Math.min(s.width / 480, s.height / 380) * 1000) / 1000 : null,
+    inset: svg?.parentElement ? parseFloat(getComputedStyle(svg.parentElement).bottom) : null,
+  };
+}
 
 function pointer(target: Element, type: string, pointerType: string, x = 0, y = 0): void {
   target.dispatchEvent(new PointerEvent(type, { pointerId: pointerType === 'touch' ? 7 : 1, pointerType, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
@@ -99,7 +121,7 @@ async function move(r: Measured): Promise<void> {
   r.label = fig.getAttribute('aria-label');
   r.role = fig.getAttribute('role');
   const t0 = performance.now();
-  const sets: { at: number; names: string; repo: string }[] = [{ at: 0, names: nameSet(fig), repo: headRepo() }];
+  const sets: { at: number; names: string; lines: string }[] = [{ at: 0, names: nameSet(fig), lines: listNames() }];
   // Nodes and centres just before the first change, and after it has settled.
   const record = () =>
     Object.fromEntries(
@@ -117,23 +139,26 @@ async function move(r: Measured): Promise<void> {
     const now = performance.now() - t0;
     const names = nameSet(fig);
     if (names !== sets[sets.length - 1].names) {
-      sets.push({ at: Math.round(now), names, repo: headRepo() });
+      sets.push({ at: Math.round(now), names, lines: listNames() });
       if (!firstAt) firstAt = now;
     }
     if (!firstAt) before = record();
     if (firstAt && !after && now > firstAt + 1200) after = record();
   }
-  r.sets = sets.map((s) => ({ at: s.at, names: s.names, repo: s.repo }));
+  r.sets = sets.map((s) => ({ at: s.at, names: s.names, lines: s.lines }));
   r.texts = $$('text', fig).map((t) => t.textContent);
   r.allText = fig.textContent;
-  // DF17: the head over the map and the four cards under it, and the block's height beside the text column.
+  // DF23: no head over the map, only the map and its line list on the paper; DF17: the four cards under it, and the
+  // block's height beside the text column.
   const height = (sel: string) => {
     const b = $(sel)?.getBoundingClientRect();
     return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom) } : null;
   };
   r.sheet = {
-    head: $$('.example-head text').map((t) => t.textContent),
-    headHidden: $('.example-head')?.getAttribute('aria-hidden'),
+    heads: $$('.example-head').length,
+    paperParts: [...($('.example-paper')?.children ?? [])].map((e) => e.className),
+    paperText: $('.example-paper')?.textContent ?? '',
+    list: listState(),
     cardSlots: $$(`${SHOWN} .example-slot`).map((t) => t.textContent),
     cardValues: $$(`${SHOWN} .example-value`).map((t) => t.textContent),
     cardPictures: $$(`${SHOWN} .example-pic svg`).length,
@@ -227,6 +252,45 @@ async function reduce(r: Measured): Promise<void> {
   r.layerCount = layers.size;
   r.outBetween = (out ?? []).filter((o) => o > 0 && o < 1).length;
   r.nextBetween = (next ?? []).filter((o) => o > 0 && o < 1).length;
+  r.list = listState();
+}
+
+/** DF23 at 1840px: the list beside the map, and nothing moves or resizes while the first change runs. */
+async function wide(r: Measured): Promise<void> {
+  const fig = await until(() => $('figure.example'));
+  await until(() => $('svg', fig));
+  await document.fonts.ready;
+  const t0 = performance.now();
+  const pairs = new Set<string>();
+  const names = new Set<string>();
+  const boxes = { fig: new Set<string>(), svg: new Set<string>(), list: new Set<string>(), shown: new Set<string>() };
+  let first: ReturnType<typeof listState> | null = null;
+  while (performance.now() - t0 < 8500) {
+    await wait(50);
+    const n = nameSet(fig);
+    const l = listNames();
+    names.add(n);
+    pairs.add(`${n}|${l}`);
+    const st = listState();
+    first ??= st;
+    boxes.fig.add(JSON.stringify(st.fig));
+    boxes.svg.add(JSON.stringify(st.svg));
+    boxes.list.add(JSON.stringify(st.list));
+    boxes.shown.add(String(st.shown));
+  }
+  r.first = first;
+  r.nameSets = names.size;
+  r.pairs = pairs.size;
+  r.lists = [...pairs].map((p) => p.split('|')[1]);
+  r.boxes = { fig: boxes.fig.size, svg: boxes.svg.size, list: boxes.list.size, shown: [...boxes.shown] };
+  r.rows = $$('.example-line-set:not(.example-line-set-off) .example-line').map((row) => ({
+    line: (row as HTMLElement).dataset.line,
+    name: row.textContent,
+    swatch: getComputedStyle($('.example-swatch', row)!).backgroundColor,
+  }));
+  // The colour the map draws each listed line in, from its path in the map.
+  r.strokes = Object.fromEntries($$<SVGPathElement>('path.ln', fig).map((p) => [p.getAttribute('data-line'), getComputedStyle(p).stroke]));
+  r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
 }
 
 async function narrow(r: Measured): Promise<void> {
@@ -238,6 +302,7 @@ async function narrow(r: Measured): Promise<void> {
   r.box = { left: box.left, right: box.right, height: box.height };
   r.svg = { width: svg.width, height: svg.height };
   r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+  r.list = listState();
 }
 
 async function main(): Promise<void> {
@@ -246,6 +311,7 @@ async function main(): Promise<void> {
   try {
     if (mode === 'move') await move(r);
     else if (mode === 'reduce') await reduce(r);
+    else if (mode === 'wide') await wide(r);
     else await narrow(r);
   } catch (e) {
     r.failure = String(e);

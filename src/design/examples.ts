@@ -1,6 +1,7 @@
 // SC1 example maps (M9, PRD R5, OPEN YT-19, SYSTEM §3 ExampleMap and §4-12). Three small metro maps written by
-// hand, not made by the engine: stations, lines and station names only. Since diff DF17 the first screen puts a map
-// image head above the map and four small cards under it; what they say comes from `EXAMPLE_SAMPLES` below.
+// hand, not made by the engine: stations, lines and station names only. Since diff DF17 the first screen puts four
+// small cards under the map, and since DF23 a list of its lines beside it where there is room; what they say comes
+// from `EXAMPLE_SAMPLES` below.
 import type { Closeness } from './copy';
 // A station keeps its id and name in every example it appears in, so the first screen can move the same element
 // from one example's spot to the next (src/ui/examples.ts). Segments between neighbouring stations run at 0, 45 or
@@ -130,16 +131,13 @@ const fetcher: ExampleMap = {
 export const EXAMPLE_MAPS: readonly ExampleMap[] = [server, bundler, fetcher];
 
 /**
- * Diff DF17: the sample repository an example stands for, which the head above the map (repository name, branch,
- * stats, Lines legend) and the four cards under it describe. The map itself still has stations, lines and names only.
+ * Diff DF17: the sample repository an example stands for, which the four cards under the map and (DF23) the line list
+ * beside it describe. The map itself still has stations, lines and names only.
  */
 export interface ExampleSample {
-  /** Repository name, under the owner `EXAMPLE_OWNER`. */
-  readonly name: string;
-  readonly branch: string;
-  /** Files of the sample repository: the head's stats line, and the scale card through the scale rule. */
+  /** Files of the sample repository: the scale card through the scale rule. */
   readonly files: number;
-  /** Legend name of each line by line id: a folder name, English in both screen languages like the station names. */
+  /** Line list name of each line by line id: a folder name, English in both screen languages like the station names. */
   readonly lineNames: Readonly<Record<string, string>>;
   /**
    * The type card. A hand-drawn map has no import graph, so the type classifier has nothing to read: the type and
@@ -149,30 +147,21 @@ export interface ExampleSample {
   readonly closeness: Closeness;
 }
 
-/** Owner of every sample repository: the owner in the repository field's placeholder (copy.ts `REPO_PLACEHOLDER`, PRD R1). */
-export const EXAMPLE_OWNER = 'user';
-
 /** The sample behind each example, by example id. */
 export const EXAMPLE_SAMPLES: Readonly<Record<string, ExampleSample>> = {
   server: {
-    name: 'web-server',
-    branch: 'main',
     files: 140,
     lineNames: { red: 'src', blue: 'middleware', purple: 'adapter', green: 'jsx', orange: 'utils' },
     type: 'Hub City',
     closeness: 'fairly',
   },
   bundler: {
-    name: 'build-tool',
-    branch: 'main',
     files: 420,
     lineNames: { blue: 'cli', red: 'node', green: 'plugins', orange: 'utils', teal: 'hmr' },
     type: 'Grid City',
     closeness: 'fairly',
   },
   fetcher: {
-    name: 'http-client',
-    branch: 'main',
     files: 36,
     lineNames: { red: 'src', blue: 'hooks', green: 'retry', orange: 'utils', purple: 'timeout' },
     type: 'Loop Network',
