@@ -77,11 +77,12 @@ input {
   border-color: var(--color-border-focus);
 }
 
+/* DF10 (IA rule 「폭」): a button with text is at least 80px wide, an icon-only button (.btn-icon) 44px. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
+  min-width: 80px;
   min-height: 44px;
   padding: var(--space-2-5) var(--space-4);
   border: 0;
@@ -113,6 +114,17 @@ input {
 .btn-text {
   padding: var(--space-2-5) var(--space-1);
   color: var(--color-text-secondary);
+}
+
+.btn-icon {
+  min-width: 44px;
+  padding: 0;
+}
+
+.btn-icon .icon {
+  width: 18px;
+  height: 18px;
+  background: var(--color-text-primary);
 }
 
 .field {
@@ -301,9 +313,12 @@ input {
   border-radius: var(--radius-control);
 }
 
+/* DF10: each choice is at least 64px wide with its text centred; a longer name widens it. */
 .segment button {
+  min-width: 64px;
   min-height: 42px;
   padding: 0 var(--space-3);
+  text-align: center;
   border: 0;
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
@@ -543,6 +558,22 @@ input {
   min-height: 45px;
 }
 
+/*
+ * DF1 (Figma 189:38): with nothing to say the slot takes no room and adds no gap, so the map card sits right under
+ * the page edge; a notice pushes the cards down by its own height. The empty slot stays in the page as a status
+ * region, out of the flow and out of sight, as screen readers met it before.
+ */
+.notice.notice-empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .progress {
   display: flex;
   flex-direction: column;
@@ -645,6 +676,30 @@ input {
 
 .map-area.dim {
   opacity: 0.35;
+}
+
+/* DF2: the zoom buttons sit over the map's bottom-right corner (src/ui/zoom.ts, view.ts zoomBar). */
+.map-frame {
+  position: relative;
+}
+
+.map-zoom {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 1;
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Over the map a see-through button would show the lines through it: keep the face, dim what is on it. */
+.map-zoom .btn[aria-disabled='true'] {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
+.map-zoom .btn[aria-disabled='true'] .icon {
+  background: var(--color-text-tertiary);
 }
 
 .map-area svg,
@@ -1594,14 +1649,21 @@ figure.example {
   height: 100%;
 }
 
-/* Two-finger zoom and drag on the map (OPEN D6, src/ui/zoom.ts). One finger still scrolls the page until the map is zoomed in. */
+/*
+ * Zoom and pan on the map (DF2, OPEN D6, src/ui/zoom.ts). One finger still scrolls the page until the map is zoomed
+ * in; then one finger or a mouse drag pans it.
+ */
 .map-area svg {
-  transform-origin: 0 0;
   touch-action: pan-x pan-y;
 }
 
 .map-area svg.zoomed {
   touch-action: none;
+  cursor: grab;
+}
+
+.map-area svg.zoomed.panning {
+  cursor: grabbing;
 }
 
 /* Dark screen (style B, PRD R31): main.ts switches the token values; this lets the browser draw its own parts dark too. */
@@ -1688,7 +1750,6 @@ figure.example {
 
   .map-actions .btn {
     flex: 1;
-    min-width: 0;
     padding-right: var(--space-2);
     padding-left: var(--space-2);
   }

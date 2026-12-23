@@ -34,7 +34,6 @@ export const SAMPLES: Record<string, unknown[][]> = {
   'map.folders': [['jsx', 3], ['src', 1]],
   'map.notFound': [['vitejs/vitee']],
   'map.unfetched': [[3], [1]],
-  'identity.weak': [['Loop Network']],
   'identity.typeGloss': [['Hub City', null], ['Hub City', 'Loop Network']],
   'identity.urbanGloss': [['Single City']],
   'identity.scaleGloss': [['Town']],

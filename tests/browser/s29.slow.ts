@@ -7,8 +7,9 @@
  *
  * Builds the three unclassified fixtures (ky, hono, vite) and express from `?repo=` with the fake GitHub of
  * s18-fake.ts, at 1280 and 360 wide, and reads the card (Figma 아이덴티티 카드 173:4505, 복잡도 항목 153:1876):
- *  - AC3-1: title 「아이덴티티 카드」, four items in order, type 「미분류」 with the nearest type and one degree word
- *    (조금, 꽤, 상당히), city and scale with their D5 sentence, no `%` and no digit in those three, pictures as in v2.
+ *  - AC3-1: title 「아이덴티티 카드」, four items in order, type named by the nearest type (DF6) over the unique-shape
+ *    line (DF7) and the closeness line with one degree word (조금, 꽤, 상당히), city and scale with their D5 sentence,
+ *    no `%` and no digit in those three, one picture each.
  *  - AC3-2 (screen) with ledger diff DF4: the heading 「이 저장소는 …」 the engine's G gives for that repository and the
  *    line 「복잡도: G」, no bar picture and no strip, a row of five pictures: the four comparison cities nearest the G
  *    in G order with this repository's map (no text in it, ▲ under it, spoken 「이 저장소」) between the simpler and
@@ -182,9 +183,10 @@ async function main(): Promise<number> {
       const unclassifiedFixture = repo !== 'expressjs/express';
       if (unclassifiedFixture) {
         const t = items.type ?? {};
-        check(t.name === '유형' && t.value === '미분류', `${name}: type 유형 / 미분류 (${t.name} / ${t.value})`);
-        const words = ['조금', '꽤', '상당히'].filter((w) => (t.glosses?.[0] ?? '').includes(` ${w} `));
-        check(words.length === 1 && t.glosses?.[0]?.startsWith(`${want.id.nearest}에 `), `${name}: nearest type with one degree word (${t.glosses?.[0]})`);
+        check(t.name === '유형' && t.value === want.id.nearest, `${name}: type 유형 / ${want.id.nearest} (${t.name} / ${t.value})`);
+        check(t.glosses?.[0] === ko.identity.unique, `${name}: unique-shape line first (${t.glosses?.[0]})`);
+        const words = ['조금', '꽤', '상당히'].filter((w) => (t.glosses?.[1] ?? '').includes(` ${w} `));
+        check(words.length === 1 && t.glosses?.[1]?.startsWith(`${want.id.nearest}에 `), `${name}: nearest type with one degree word (${t.glosses?.[1]})`);
         check(JSON.stringify(t.glosses) === JSON.stringify(want.koCard[0].glosses), `${name}: type glosses as the engine reads (${t.glosses})`);
         for (const slot of ['urban', 'scale']) {
           const it = items[slot] ?? {};

@@ -120,7 +120,9 @@ export function touchLatch(root: Element, pick: (target: EventTarget | null) => 
   });
   root.addEventListener('pointerdown', (e) => {
     const p = e as PointerEvent;
-    if (p.pointerType === 'touch' && p.isPrimary) down = { id: p.pointerId, x: p.clientX, y: p.clientY, key: pick(p.target) };
+    if (p.pointerType !== 'touch') return;
+    // A second finger makes a pinch (DF2 zoom, zoom.ts), never a tap, even if the first finger stays put.
+    down = p.isPrimary ? { id: p.pointerId, x: p.clientX, y: p.clientY, key: pick(p.target) } : null;
   });
   root.addEventListener('pointercancel', () => (down = null));
   root.addEventListener('pointerup', (e) => {
