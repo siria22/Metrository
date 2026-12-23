@@ -7,6 +7,7 @@ import { progressShare, resultCounts, type AppState, type DialogState, type MapV
 import { complexityRow, identityCard, typePicture, type CardItem, type CardSlot } from './card';
 import { pictureSvg } from './picture';
 import { cityArt } from '../design/city-art';
+import { APP_VERSION } from '../design/version';
 import { tokens } from '../design/tokens';
 import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';
@@ -167,7 +168,7 @@ function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
     { type: 'button', class: 'brand', 'data-key': 'brand', onclick: () => on.home() },
     logo(),
     h('span', {}, c.brand),
-    h('span', { class: 'brand-version', 'data-key': 'app-version' }, c.top.version(__APP_VERSION__)),
+    h('span', { class: 'brand-version', 'data-key': 'app-version' }, c.top.version(APP_VERSION)),
   );
   if (s.screen === 'first') return h('header', { class: 'topbar' }, brand, h('div', { class: 'spacer' }), lang);
   // S27 (PRD R9, Figma 상단 바 8:78 불러오기): one button opens the load panel in place; the v2 address field and

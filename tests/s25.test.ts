@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { screenCopy } from '../src/design/copy';
+import { APP_VERSION } from '../src/design/version';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
@@ -150,12 +151,15 @@ describe('SC6 token guide copy (PRD R3, AC1-2, ia.json SC6, OPEN D8, diff DF29)'
 });
 
 describe('top bar version label (diff DF33)', () => {
-  it('shows major.minor of package.json as (v1.0), the same in both languages, from the build-time constant', () => {
+  it('shows major.minor of package.json as (v1.0), the same in both languages, from src/design/version.ts', () => {
     const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string };
-    expect(__APP_VERSION__).toBe(pkg.version);
+    expect(APP_VERSION).toBe(pkg.version);
     expect(screenCopy.ko.top.version('1.0.0')).toBe('(v1.0)');
     expect(screenCopy.en.top.version('12.3.4')).toBe('(v12.3)');
-    expect(screenCopy.ko.top.version(__APP_VERSION__)).toBe(`(v${pkg.version.split('.').slice(0, 2).join('.')})`);
+    const label = `(v${pkg.version.split('.').slice(0, 2).join('.')})`;
+    expect(label).toMatch(/^\(v\d+\.\d+\)$/);
+    expect(screenCopy.ko.top.version(APP_VERSION)).toBe(label);
+    expect(screenCopy.en.top.version(APP_VERSION)).toBe(label);
   });
 });
 
