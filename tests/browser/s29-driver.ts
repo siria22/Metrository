@@ -24,7 +24,8 @@ const box = (el: Element | null | undefined) => {
 /** One reading of the card: titles, the texts of each item, and the complexity item's row of pictures (DF4). */
 function card(): Measured {
   const items = [...document.querySelectorAll('.identity [data-slot]')];
-  const cx = $('.identity [data-slot="complexity"]');
+  // Diff DF22: the comparison (heading, row of drawings, source) is the fifth card, under the 2×2 grid.
+  const cx = $('.identity [data-slot="comparison"]');
   const row = cx?.querySelector('.city-row');
   const children = row ? [...row.children] : [];
   return {
@@ -36,7 +37,18 @@ function card(): Measured {
       value: text(el.querySelector('.id-value')),
       glosses: [...el.querySelectorAll('.id-gloss')].map(text),
       pictures: el.querySelectorAll('.pic svg').length,
+      names: el.querySelectorAll('.id-name').length,
+      box: (() => {
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+      })(),
     })),
+    // DF22: the complexity card's picture is the nearest city's drawing.
+    scoreCity: $('.identity [data-slot="complexity"] .pic svg')?.getAttribute('data-city') ?? null,
+    gridColumns: (() => {
+      const g = $('.identity .id-grid');
+      return g ? getComputedStyle(g).gridTemplateColumns.split(' ').length : 0;
+    })(),
     complexity: cx && {
       // A v2 bar picture would be a `.pic` with a filled track; v3 has none (AC3-2).
       pics: cx.querySelectorAll('.pic, .pic-slot').length,
@@ -62,7 +74,7 @@ function card(): Measured {
 async function main(): Promise<void> {
   const r: Measured = {};
   try {
-    await until(() => $('.map-area svg') && $('.identity [data-slot="complexity"] .city-row'));
+    await until(() => $('.map-area svg') && $('.identity [data-slot="comparison"] .city-row'));
     await wait(300);
     r.page = { innerWidth, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth };
     r.ko = card();

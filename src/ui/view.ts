@@ -260,8 +260,9 @@ function firstScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
         firstNotice(s, c, on),
       ),
     ),
-    // Three hand-written example maps, the next every six seconds (PRD R5-R7, SYSTEM §4-12, src/ui/examples.ts).
-    h('div', { class: 'first-side' }, exampleNode(c)),
+    // Three hand-written example maps, the next every six seconds (PRD R5-R7, SYSTEM §4-12, src/ui/examples.ts), under
+    // a map image head and over four small cards in the screen language (diff DF17).
+    h('div', { class: 'first-side' }, exampleNode(c, s.locale)),
   );
 }
 
@@ -392,9 +393,10 @@ function guideOverlay(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   );
 }
 
-function exampleNode(c: ScreenCopy): HTMLElement {
+function exampleNode(c: ScreenCopy, locale: Locale): HTMLElement {
   const slot = exampleSlot();
   slot.label(c.example.title);
+  slot.language(locale);
   return slot.el;
 }
 
@@ -527,10 +529,12 @@ function zoomBar(zoom: ZoomControl, c: ScreenCopy): HTMLElement {
   return h('div', { class: 'map-zoom', role: 'group', 'aria-label': c.map.zoom, 'data-key': 'map-zoom' }, zoomIn, zoomOut, fit);
 }
 
-const PICTURES: Record<Exclude<CardSlot, 'complexity'>, (view: MapView) => string> = {
+/** Pictures of the four grid cards (DF22): the complexity card shows the nearest city's drawing, as the poster cell does. */
+const PICTURES: Record<Exclude<CardSlot, 'comparison'>, (view: MapView, theme: MapTheme) => string> = {
   type: (v) => pictureSvg(pictureFor('type', typePicture(v.identity))),
   urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
+  complexity: (v, theme) => cityArt(v.identity.complexity.nearest, theme),
 };
 
 /** A drawing of the complexity row, hidden from screen readers: the name under it says what it is. */
@@ -556,10 +560,10 @@ function mapThumb(view: MapView, theme: MapTheme): string {
 }
 
 /**
- * Complexity item (ledger diff DF4 over S29; PRD R16, R19, R20): name, the heading against the nearest city, the G
- * line, then five pictures in G order: the comparison cities simpler than this repository, its own map with ▲ under
- * it, the more complex cities, each city named under its drawing (`complexityRow`). Last, the source of the
- * comparison table (RISKS K3, decision ledger RC7). No bar.
+ * Comparison card under the grid (ledger diff DF22 over DF4 and S29; PRD R16, R19, R20): the heading against the
+ * nearest city, then five pictures in G order: the comparison cities simpler than this repository, its own map with ▲
+ * under it, the more complex cities, each city named under its drawing (`complexityRow`). Last, the source of the
+ * comparison table (RISKS K3, decision ledger RC7). No bar, and no name or G line: those are the complexity card's.
  */
 function complexityItem(item: CardItem, view: MapView, theme: MapTheme, c: ScreenCopy): HTMLElement {
   const row = complexityRow(view.identity.complexity.g);
@@ -573,31 +577,35 @@ function complexityItem(item: CardItem, view: MapView, theme: MapTheme, c: Scree
   return h(
     'div',
     { class: 'id-item id-complexity', 'data-slot': item.slot },
-    h('p', { class: 'id-name' }, item.name),
     h('p', { class: 'id-value' }, item.value),
-    ...item.glosses.map((g) => h('p', { class: 'id-gloss id-score' }, g)),
     h('div', { class: 'city-row' }, ...row.simpler.map(city), here, ...row.more.map(city)),
     h('p', { class: 'city-source' }, c.identity.metroSource),
   );
 }
 
+/**
+ * The identity card (DF22): type, city, scale and complexity in a grid (2×2 from 1024px, one column under it), each a
+ * picture and its texts, then the comparison card at full width.
+ */
 function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLElement {
   const repo = `${view.owner}/${view.name}`;
+  const items = identityCard(view.identity, c, repo);
+  const card = (item: CardItem, slot: Exclude<CardSlot, 'comparison'>) => {
+    const pic = h('div', { class: slot === 'complexity' ? 'pic pic-city' : 'pic' });
+    pic.append(svgElement(PICTURES[slot](view, theme)));
+    return h(
+      'div',
+      { class: 'id-item', 'data-slot': slot },
+      h('div', { class: 'pic-slot' }, pic),
+      h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, g))),
+    );
+  };
   return h(
     'section',
     { class: 'identity', 'aria-labelledby': 'identity-title' },
     h('h2', { id: 'identity-title' }, c.identity.title),
-    ...identityCard(view.identity, c, repo).map((item) => {
-      if (item.slot === 'complexity') return complexityItem(item, view, theme, c);
-      const pic = h('div', { class: 'pic' });
-      pic.append(svgElement(PICTURES[item.slot](view)));
-      return h(
-        'div',
-        { class: 'id-item', 'data-slot': item.slot },
-        h('div', { class: 'pic-slot' }, pic),
-        h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, g))),
-      );
-    }),
+    h('div', { class: 'id-grid' }, ...items.flatMap((item) => (item.slot === 'comparison' ? [] : [card(item, item.slot)]))),
+    ...items.filter((item) => item.slot === 'comparison').map((item) => complexityItem(item, view, theme, c)),
   );
 }
 

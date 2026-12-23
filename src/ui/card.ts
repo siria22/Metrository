@@ -1,11 +1,13 @@
-// Texts of the SC2 identity card (IA SC2.6 to SC2.9, Figma 아이덴티티 카드 173:4505): four items, each a name, a
-// value and gloss lines, from the M4 result. v3 (S29): no numbers in the type, city and scale items (PRD R13 to R15,
-// AC3-1); the complexity item is the comparison with real metros over a row of four city drawings around this
-// repository's map (R16, R19, R20, AC3-2, ledger diff DF4).
+// Texts of the SC2 identity card (IA SC2.6 to SC2.9, Figma 아이덴티티 카드 173:4505): items of a name, a value and
+// gloss lines, from the M4 result. v3 (S29): no numbers in the type, city and scale items (PRD R13 to R15, AC3-1).
+// Ledger diff DF22: the complexity score is a card of its own like the poster's Complexity cell (the G as its value,
+// the sign line under it), and the comparison with real metros over a row of four city drawings around this
+// repository's map (R16, R19, R20, AC3-2, diff DF4) is a fifth, full-width card under the 2×2 grid.
 import type { ScreenCopy } from '../design/copy';
-import { CITY_ROWS, type CityId, type CityRow, type IdentityResult } from '../identity';
+import { CITY_ROWS, cityG, complexitySign, type CityId, type CityRow, type IdentityResult } from '../identity';
 
-export type CardSlot = 'type' | 'urban' | 'scale' | 'complexity';
+/** The four grid cards, then the comparison card under them (DF22). */
+export type CardSlot = 'type' | 'urban' | 'scale' | 'complexity' | 'comparison';
 
 export interface CardItem {
   slot: CardSlot;
@@ -18,21 +20,25 @@ export interface CardItem {
 export const typePicture = (id: IdentityResult): string => id.archetype.primary ?? id.nearest;
 
 /**
- * Type, city, scale and complexity, in that order. `_repo` (`owner/name`) is no longer read: since DF4 the
- * complexity heading says 「이 저장소는」 (This repository).
+ * Type, city, scale, complexity and comparison, in screen order (DF22). `_repo` (`owner/name`) is no longer read:
+ * since DF4 the comparison heading says 「이 저장소는」 (This repository).
  * The type item's value is a type name, the nearest one when none fits (DF6). Its first line is the type's Korean
  * gloss (COPY §6), or the unique-shape sentence when none fits (DF7); the second names the nearest type with a degree
- * word (조금, 꽤, 상당히) and no similarity percent. There is no next-type line (DF7). The complexity item's value is
- * the comparison heading and its gloss the G line; its row of drawings and source line are drawn by the view.
+ * word (조금, 꽤, 상당히) and no similarity percent. There is no next-type line (DF7).
+ * The complexity item is the poster's Complexity cell on screen (DF22): its value is the G as a whole number and its
+ * gloss the sign line against the nearest metro (`complexitySign`, diff DF5). The comparison item's value is the
+ * heading against the nearest city; it has no gloss, and the view draws its row of drawings and source line.
  */
 export function identityCard(id: IdentityResult, c: ScreenCopy, _repo?: string): CardItem[] {
   const primary = id.archetype.primary;
   const typeGlosses = [primary ? c.identity.typeGloss(primary, id.archetype.secondary) : c.identity.unique, c.identity.closeTo(id.nearest, id.degree)];
+  const cx = id.complexity;
   return [
     { slot: 'type', name: c.identity.type, value: primary ? id.combined : id.nearest, glosses: typeGlosses.filter(Boolean) },
     { slot: 'urban', name: c.identity.urban, value: id.urban, glosses: [c.identity.urbanGloss(id.urban)].filter(Boolean) },
     { slot: 'scale', name: c.identity.scale, value: id.scale, glosses: [c.identity.scaleGloss(id.scale)].filter(Boolean) },
-    { slot: 'complexity', name: c.identity.complexity, value: c.identity.compare(id.complexity.nearest, id.complexity.relation), glosses: [c.identity.score(id.complexity.g)] },
+    { slot: 'complexity', name: c.identity.complexity, value: c.identity.score(cx.g), glosses: [c.identity.sign(cx.nearest, complexitySign(cx.g, cityG(cx.nearest), cx.relation))] },
+    { slot: 'comparison', name: c.identity.complexity, value: c.identity.compare(cx.nearest, cx.relation), glosses: [] },
   ];
 }
 

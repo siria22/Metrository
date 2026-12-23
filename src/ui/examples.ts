@@ -6,11 +6,24 @@
 // moves: the next example's SVG fades in over the current one. Hover and touch use the map's highlight (highlight.ts).
 // Rotation lives here, not in AppState: changing the picture must not redraw the screen (a redraw every few seconds
 // would cut into typing in the repository field). Nothing here calls GitHub.
-import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
+// Diff DF17: the map sits under a map image head (rules, sample repository, Lines legend, Metrository and the slogan,
+// drawn by the renderer's `pushHead`) and over four small cards with the poster cells' texts; both describe the
+// example shown and follow the screen language. From 1024px the block is as tall as the column of text beside it.
+import { cityArt } from '../design/city-art';
+import { imageCopies, type Locale } from '../design/copy';
+import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_OWNER, EXAMPLE_SAMPLES, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
 import { textAdvance } from '../design/font';
+import { pictureFor } from '../design/pictures';
+import { STRIP_G } from '../design/strip';
+import { complexityOf } from '../identity';
+import { DEFAULT_METROPOLITAN, networkScale, urbanStructure } from '../identity/archetypes';
+import type { MetroNetwork } from '../ir/types';
+import { pairKey } from '../ir/util';
 import { LABEL_FONT } from '../pipeline/layout';
-import { FONT, INTERCHANGE_R, LINE_WIDTH, RING, STATION_R, THEMES, lineColor } from '../render/render';
+import { cellTexts, type CellIdentity, type CellText } from '../render/poster';
+import { FONT, INTERCHANGE_R, LINE_WIDTH, MAP_HEAD, RING, STATION_R, THEMES, esc, headLines, headMinWidth, lineColor, pushHead } from '../render/render';
 import { lineFocus, lineKeyAt, touchLatch, type LineFocus } from './highlight';
+import { pictureSvg } from './picture';
 
 /** Six seconds per example (PRD R6, AC1-4). */
 export const EXAMPLE_INTERVAL_MS = 6000;
@@ -281,6 +294,108 @@ export function frameAt(a: ExampleMap, b: ExampleMap, t: number): Frame {
 /** An example at rest. */
 export const restFrame = (ex: ExampleMap): Frame => frameAt(ex, ex, 0);
 
+// ---- DF17: the head and the cards around the map, pure so they can be checked without a browser ----
+
+/** Lines that share a station, as pairs: the urban rule reads them (one city, no intercity rail). */
+function sharedLinePairs(ex: ExampleMap): [string, string][] {
+  const pairs = new Map<string, [string, string]>();
+  for (const a of ex.lines)
+    for (const b of ex.lines) if (a.id < b.id && a.stations.some((s) => b.stations.includes(s))) pairs.set(pairKey(a.id, b.id), [a.id, b.id]);
+  return [...pairs.values()];
+}
+
+/**
+ * An example as a metro network for the map image head: the sample repository (`EXAMPLE_SAMPLES`), its lines in
+ * example order with their folder names and the colour index the map draws them in, and its stations, ringed as
+ * interchanges where lines meet as on the map.
+ */
+export function exampleNetwork(ex: ExampleMap): MetroNetwork {
+  const sample = EXAMPLE_SAMPLES[ex.id];
+  return {
+    meta: { owner: EXAMPLE_OWNER, name: sample.name, ref: sample.branch, treeSha: '' },
+    cities: [],
+    lines: ex.lines.map((l) => ({ id: l.id, index: EXAMPLE_LINE_COLORS[l.id] ?? 0, name: sample.lineNames[l.id] ?? l.id, nameExtra: 0, stations: [...l.stations], segments: [] })),
+    stations: ex.stations.map((s) => {
+      const lines = ex.lines.filter((l) => l.stations.includes(s.id)).map((l) => l.id);
+      return { id: s.id, file: s.id, label: s.label, homeLine: lines[0] ?? '', lines, interchange: lines.length > 1, score: 0, loc: 0 };
+    }),
+    transfers: [],
+    intercity: [],
+  };
+}
+
+/**
+ * What an example's cards report (DF17). Complexity is the real G rule on the drawn network (`complexityOf`; the
+ * three examples come out between 6 and 7, simpler than the Hong Kong MTR), the city layout the real urban rule on
+ * the lines that share a station, the scale the real scale rule on the sample's file count. The type is the sample's
+ * choice, as a classified type: a hand-drawn map has no import graph for the type classifier.
+ */
+export function exampleIdentity(ex: ExampleMap): CellIdentity {
+  const sample = EXAMPLE_SAMPLES[ex.id];
+  return {
+    archetype: { primary: sample.type },
+    combined: sample.type,
+    nearest: sample.type,
+    degree: sample.closeness,
+    urban: urbanStructure(1, 0, sharedLinePairs(ex), ex.lines.map((l) => l.id), DEFAULT_METROPOLITAN),
+    scale: networkScale(sample.files),
+    complexity: complexityOf({ stations: ex.stations, lines: ex.lines, transfers: [] }, STRIP_G),
+  };
+}
+
+/** Room around the head inside the example (the map image's padding) and between the head and the map. */
+const HEAD_PAD = 16;
+const HEAD_GAP = 4;
+
+/** What the head of an example reads: the example as a network and its head lines in image copy `copy`. */
+function headInput(ex: ExampleMap, copy: (typeof imageCopies)[Locale]) {
+  const net = exampleNetwork(ex);
+  const sample = EXAMPLE_SAMPLES[ex.id];
+  return { net, lines: headLines(net, { files: sample.files, stations: ex.stations.length, lines: ex.lines.length }, null, copy) };
+}
+
+/**
+ * The map image head over an example (DF17): the map image's own `pushHead` with its rules, the sample repository,
+ * branch and stats, the Lines legend, `Metrository` and the slogan, in the screen language's image copy (as the
+ * screen map, diff DF13) on paper. `width` is the slot's width in pixels: drawn that wide, so its text keeps the map
+ * image's sizes, or as wide as the widest head needs when the slot is narrower, and then scaled down with the slot.
+ * Every example's head gets the same box (that width, the tallest head's height), so the map under it keeps its size
+ * while the examples change and its stations stay put during the fade.
+ */
+export function exampleHeadSvg(ex: ExampleMap, locale: Locale, width: number): string {
+  const copy = imageCopies[locale];
+  const all = EXAMPLE_MAPS.includes(ex) ? EXAMPLE_MAPS : [...EXAMPLE_MAPS, ex];
+  const inputs = new Map(all.map((e) => [e, headInput(e, copy)]));
+  const need = Math.max(...all.map((e) => headMinWidth(inputs.get(e)!.net, inputs.get(e)!.lines, MAP_HEAD, true, copy)));
+  const w = Math.max(Math.round(width), Math.ceil(2 * HEAD_PAD + need));
+  const draw = (e: ExampleMap, out: string[]) => pushHead(out, inputs.get(e)!.net, paper, inputs.get(e)!.lines, MAP_HEAD, HEAD_PAD, HEAD_PAD, w - 2 * HEAD_PAD, true, false, copy);
+  const out: string[] = [];
+  draw(ex, out);
+  const headH = Math.max(...all.map((e) => draw(e, [])));
+  const h = Math.ceil(HEAD_PAD + headH + HEAD_GAP);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}" focusable="false"><rect width="${w}" height="${h}" fill="${paper.bg}"/>${out.join('')}</svg>`;
+}
+
+/** One of the four cards under an example: the poster cell's slot name, value and note, and its picture. */
+export interface ExampleCard {
+  readonly slot: 'type' | 'urban' | 'scale' | 'complexity';
+  readonly text: CellText;
+  /** SVG string: the Identity picture of the value, or for complexity the nearest city's drawing, as on the poster. */
+  readonly picture: string;
+}
+
+/** The four cards of an example in the screen language (DF17): Type, City, Scale and Complexity, as the poster cells. */
+export function exampleCards(ex: ExampleMap, locale: Locale): ExampleCard[] {
+  const id = exampleIdentity(ex);
+  const [type, urban, scale, complexity] = cellTexts(id, imageCopies[locale]);
+  return [
+    { slot: 'type', text: type, picture: pictureSvg(pictureFor('type', id.archetype.primary ?? id.nearest)) },
+    { slot: 'urban', text: urban, picture: pictureSvg(pictureFor('urban', id.urban)) },
+    { slot: 'scale', text: scale, picture: pictureSvg(pictureFor('scale', id.scale)) },
+    { slot: 'complexity', text: complexity, picture: cityArt(id.complexity.nearest, 'paper') },
+  ];
+}
+
 // ---- Drawing ----
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -407,23 +522,100 @@ class ExampleSvg {
 }
 
 export interface ExampleSlot {
-  /** The slot element; the same node on every redraw so the rotation carries on. */
+  /** The example block (head, map and cards, DF17); the same node on every redraw so the rotation carries on. */
   readonly el: HTMLElement;
-  /** Screen-language name of the slot. */
+  /** Screen-language name of the map. */
   label(title: string): void;
+  /** Screen language of the head and the cards (DF17); they are drawn again only when it changes. */
+  language(locale: Locale): void;
+}
+
+/** An SVG string as a node of this page (internal strings only: the head, the Identity pictures, the city drawings). */
+const svgNode = (svg: string): Element => document.adoptNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement);
+
+function cardNode(card: ExampleCard): HTMLElement {
+  const node = document.createElement('div');
+  node.className = 'example-card';
+  node.dataset.slot = card.slot;
+  const pic = document.createElement('div');
+  pic.className = card.slot === 'complexity' ? 'example-pic example-pic-city' : 'example-pic';
+  pic.append(svgNode(card.picture));
+  const text = document.createElement('div');
+  text.className = 'example-text';
+  const line = (cls: string, value: string) => {
+    const p = document.createElement('p');
+    p.className = cls;
+    p.textContent = value;
+    return p;
+  };
+  text.append(line('example-slot', card.text.slot), line('example-value', card.text.value), ...card.text.notes.map((n) => line('example-note', n)));
+  node.append(pic, text);
+  return node;
 }
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 let slot: ExampleSlot | null = null;
 
-/** The example slot of SC1, made once. */
+/**
+ * The example block of SC1, made once (DF17): `div.example-sheet` holds the paper (`div.example-head` over the map
+ * slot `figure.example`) and `div.example-cards`. The head and the cards are hidden from screen readers: the map slot's
+ * name says what the block is, and the sample's texts describe no repository of the reader's.
+ */
 export function exampleSlot(): ExampleSlot {
   if (slot) return slot;
   const el = document.createElement('figure');
   el.className = 'example';
   el.setAttribute('role', 'img');
+  const head = document.createElement('div');
+  head.className = 'example-head';
+  head.setAttribute('aria-hidden', 'true');
+  const sheetPaper = document.createElement('div');
+  sheetPaper.className = 'example-paper';
+  sheetPaper.style.background = paper.bg;
+  sheetPaper.append(head, el);
+  const cards = document.createElement('div');
+  cards.className = 'example-cards';
+  cards.setAttribute('aria-hidden', 'true');
+  const sheet = document.createElement('div');
+  sheet.className = 'example-sheet';
+  sheet.append(sheetPaper, cards);
   const reduce = typeof matchMedia === 'function' ? matchMedia(REDUCE) : null;
+
+  // DF17: which example the head and the cards describe, in which language, and the slot width the head is drawn at.
+  let described = -1;
+  let locale: Locale = 'en';
+  let headWidth = 0;
+  const drawHead = () => head.replaceChildren(svgNode(exampleHeadSvg(EXAMPLE_MAPS[described], locale, headWidth || EXAMPLE_VIEW.width)));
+  // The three examples' cards lie in one grid cell and only the current set shows, so the cards keep the height of
+  // the tallest set and the map above them keeps its size while the examples change.
+  const drawCards = () =>
+    cards.replaceChildren(
+      ...EXAMPLE_MAPS.map((ex) => {
+        const set = document.createElement('div');
+        set.className = 'example-card-set';
+        set.append(...exampleCards(ex, locale).map(cardNode));
+        return set;
+      }),
+    );
+  const showCards = () => [...cards.children].forEach((set, i) => set.classList.toggle('example-card-set-off', i !== described));
+  /** Head and cards for example `i`; a change of example swaps them when the station names swap (halfway). */
+  const describe = (i: number, redraw = false) => {
+    if (i === described && !redraw) return;
+    described = i;
+    drawHead();
+    if (redraw || !cards.firstChild) drawCards();
+    showCards();
+  };
+  // The head is drawn at the slot's pixel width so its text keeps the map image's sizes; it is drawn again when the
+  // width changes. Its height changes the map's room only, so this never feeds back into the width.
+  if (typeof ResizeObserver === 'function')
+    new ResizeObserver(() => {
+      const w = Math.round(sheetPaper.clientWidth);
+      if (w <= 0 || w === headWidth) return;
+      headWidth = w;
+      if (described >= 0) drawHead();
+    }).observe(sheetPaper);
 
   let index = 0;
   let busy = false;
@@ -465,6 +657,7 @@ export function exampleSlot(): ExampleSlot {
     layers = new Map();
     pic = new ExampleSvg();
     el.replaceChildren(layerFor(index, pic).div);
+    describe(index, true);
   };
 
   const move = (to: number) => {
@@ -474,6 +667,7 @@ export function exampleSlot(): ExampleSlot {
     const frame = (now: number) => {
       const t = Math.min(1, (now - start) / MOVE_MS);
       pic.draw(t < 1 ? frameAt(a, b, t) : restFrame(b));
+      if (t >= 0.5) describe(to);
       keepFocus();
       if (t < 1) raf = requestAnimationFrame(frame);
       else {
@@ -496,6 +690,7 @@ export function exampleSlot(): ExampleSlot {
       const t = Math.min(1, (now - start) / FADE_MS);
       out.div.style.opacity = String(1 - t);
       next.div.style.opacity = String(t);
+      if (t >= 0.5) describe(to);
       if (t < 1) raf = requestAnimationFrame(frame);
       else {
         out.div.remove();
@@ -524,9 +719,14 @@ export function exampleSlot(): ExampleSlot {
     () => el.isConnected && document.visibilityState === 'visible' && !highlighted && !busy,
   );
   slot = {
-    el,
+    el: sheet,
     label(title) {
       el.setAttribute('aria-label', title);
+    },
+    language(next) {
+      if (next === locale) return;
+      locale = next;
+      if (described >= 0) describe(described, true);
     },
   };
   return slot;

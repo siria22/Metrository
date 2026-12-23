@@ -12,7 +12,6 @@ function tile(body: string[]): string {
 export function pictureSvg(pic: Picture): string {
   const c = tokens.palette.identity;
   const out: string[] = [];
-  for (const d of pic.regions) out.push(`<path d="${d}" fill="${c.region}"/>`);
   for (const d of pic.rails) {
     out.push(`<path d="${d}" fill="none" stroke="${c.rail}" stroke-width="${PICTURE_LINE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`);
     out.push(`<path d="${d}" fill="none" stroke="${c.tile}" stroke-width="1.5" stroke-dasharray="4 3" stroke-linejoin="round"/>`);

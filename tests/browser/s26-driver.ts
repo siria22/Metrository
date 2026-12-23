@@ -31,6 +31,10 @@ function opacity(el: Element | null): number {
   return Math.round(o * 1000) / 1000;
 }
 const nameSet = (fig: Element) => $$('text', fig).map((t) => t.textContent).sort().join(',');
+/** DF17: the cards of the example shown (the other two sets keep their room, hidden). */
+const SHOWN = '.example-card-set:not(.example-card-set-off) .example-card';
+/** DF17: the sample repository the head above the map names. */
+const headRepo = () => $$('.example-head text').map((t) => t.textContent ?? '').find((t) => t.startsWith('user/')) ?? '';
 
 function pointer(target: Element, type: string, pointerType: string, x = 0, y = 0): void {
   target.dispatchEvent(new PointerEvent(type, { pointerId: pointerType === 'touch' ? 7 : 1, pointerType, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
@@ -95,7 +99,7 @@ async function move(r: Measured): Promise<void> {
   r.label = fig.getAttribute('aria-label');
   r.role = fig.getAttribute('role');
   const t0 = performance.now();
-  const sets: { at: number; names: string }[] = [{ at: 0, names: nameSet(fig) }];
+  const sets: { at: number; names: string; repo: string }[] = [{ at: 0, names: nameSet(fig), repo: headRepo() }];
   // Nodes and centres just before the first change, and after it has settled.
   const record = () =>
     Object.fromEntries(
@@ -113,15 +117,31 @@ async function move(r: Measured): Promise<void> {
     const now = performance.now() - t0;
     const names = nameSet(fig);
     if (names !== sets[sets.length - 1].names) {
-      sets.push({ at: Math.round(now), names });
+      sets.push({ at: Math.round(now), names, repo: headRepo() });
       if (!firstAt) firstAt = now;
     }
     if (!firstAt) before = record();
     if (firstAt && !after && now > firstAt + 1200) after = record();
   }
-  r.sets = sets.map((s) => ({ at: s.at, names: s.names }));
+  r.sets = sets.map((s) => ({ at: s.at, names: s.names, repo: s.repo }));
   r.texts = $$('text', fig).map((t) => t.textContent);
   r.allText = fig.textContent;
+  // DF17: the head over the map and the four cards under it, and the block's height beside the text column.
+  const height = (sel: string) => {
+    const b = $(sel)?.getBoundingClientRect();
+    return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom) } : null;
+  };
+  r.sheet = {
+    head: $$('.example-head text').map((t) => t.textContent),
+    headHidden: $('.example-head')?.getAttribute('aria-hidden'),
+    cardSlots: $$(`${SHOWN} .example-slot`).map((t) => t.textContent),
+    cardValues: $$(`${SHOWN} .example-value`).map((t) => t.textContent),
+    cardPictures: $$(`${SHOWN} .example-pic svg`).length,
+    cardSets: $$('.example-card-set').length,
+    cardsHidden: $('.example-cards')?.getAttribute('aria-hidden'),
+    col: height('.first-col'),
+    block: height('.example-sheet'),
+  };
   if (before && after) {
     const shared = Object.keys(before).filter((n) => n in after!);
     r.shared = shared;

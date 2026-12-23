@@ -444,7 +444,7 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/i;
  * The left column: the repository name, then the branch, (poster) last commit and stats; empty lines are left out.
  * A growth snapshot's ref is its commit, shown as the short sha.
  */
-export function headLines(net: MetroNetwork, report: ReductionReport, date: string | null = null, copy: ImageCopy = imageCopy): HeadLine[] {
+export function headLines(net: MetroNetwork, report: Pick<ReductionReport, 'files' | 'stations' | 'lines'>, date: string | null = null, copy: ImageCopy = imageCopy): HeadLine[] {
   const lines: HeadLine[] = [{ cls: 'hd-repo', text: `${net.meta.owner}/${net.meta.name}` }];
   const ref = COMMIT_SHA.test(net.meta.ref) ? net.meta.ref.slice(0, 7) : net.meta.ref;
   if (ref) lines.push({ cls: 'hd-branch', text: ref });

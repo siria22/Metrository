@@ -4,8 +4,10 @@
 //
 // Unclassified, Single City and Town copy the Figma assets 72:1240, 72:1241 and 72:1242 (Assets page 66:2).
 // The draft has only those three; the other twelve are drawn here in the same vocabulary: 4-unit lines with
-// round caps on 45-degree angles, white stations with a dark rim, a larger rim for interchanges, pale city areas.
-// The Complexity slot has no table entry: the renderer draws its bar from the score (Figma 72:1243).
+// round caps on 45-degree angles, white stations with a dark rim, a larger rim for interchanges.
+// Since diff DF21 no picture has a pale city area behind it (Single City's wrapped the whole tile and read as a frame):
+// every slot draws lines and stations only, and Intercity Network keeps its dashed rail.
+// The Complexity slot has no table entry: the poster and the screen draw the nearest city (`cityArt`, diff DF4).
 
 export type PictureInk = 'indigo' | 'blue' | 'green' | 'amber';
 
@@ -24,9 +26,7 @@ export interface PictureStation {
 }
 
 export interface Picture {
-  /** City areas, filled, drawn first. */
-  readonly regions: readonly string[];
-  /** Intercity rail, drawn as a dashed track above the areas. */
+  /** Intercity rail, drawn as a dashed track under the lines. */
   readonly rails: readonly string[];
   readonly lines: readonly PictureLine[];
   /** Drawn in order, after every line. */
@@ -38,10 +38,7 @@ export const PICTURE_LINE_WIDTH = 4;
 
 const st = (x: number, y: number, r = 3.3, w = 1.6): PictureStation => ({ x, y, r, w });
 const ix = (x: number, y: number, r = 5.5, w = 2): PictureStation => ({ x, y, r, w });
-const pic = (p: Partial<Picture> & Pick<Picture, 'lines' | 'stations'>): Picture => ({ regions: [], rails: [], ...p });
-
-const roundRect = (x: number, y: number, w: number, h: number, r: number) =>
-  `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`;
+const pic = (p: Partial<Picture> & Pick<Picture, 'lines' | 'stations'>): Picture => ({ rails: [], ...p });
 
 /** Type slot, keyed by the primary archetype name; `Unclassified` when there is none. */
 const type: Readonly<Record<string, Picture>> = {
@@ -133,11 +130,8 @@ const type: Readonly<Record<string, Picture>> = {
 
 /** City slot, keyed by the urban structure name. */
 const urban: Readonly<Record<string, Picture>> = {
-  // Figma 72:1241.
+  // Figma 72:1241, without its city area (diff DF21).
   'Single City': pic({
-    regions: [
-      'M39 13H112C124.7 13 133.7 18.7 139 30C144.3 42 146 56.7 144 74C142.7 88.7 135.3 98.7 122 104C112.7 108 100.7 109 86 107L42 106C28.7 105.3 20.3 99 17 87C13.7 74.3 13.3 59.7 16 43C18 25.7 25.7 15.7 39 13Z',
-    ],
     lines: [
       { ink: 'indigo', d: 'M32 31H51L109 89H128' },
       { ink: 'blue', d: 'M68 23L80 35V84L94 98' },
@@ -165,7 +159,6 @@ const urban: Readonly<Record<string, Picture>> = {
     ],
   }),
   'Metropolitan Area': pic({
-    regions: [roundRect(24, 14, 112, 92, 18)],
     lines: [
       { ink: 'indigo', d: 'M12 60H148' },
       { ink: 'blue', d: 'M50 24V60' },
@@ -175,7 +168,6 @@ const urban: Readonly<Record<string, Picture>> = {
     stations: [st(12, 60), st(148, 60), st(50, 24), st(50, 42), st(110, 96), st(110, 78), st(80, 26), st(80, 94), ix(50, 60), ix(110, 60), ix(80, 60, 6.5)],
   }),
   'Intercity Network': pic({
-    regions: [roundRect(10, 22, 60, 76, 16), roundRect(90, 22, 60, 76, 16)],
     rails: ['M60 48L72 60H88L100 72'],
     lines: [
       { ink: 'indigo', d: 'M20 48H60' },
@@ -186,7 +178,6 @@ const urban: Readonly<Record<string, Picture>> = {
     stations: [st(20, 48), st(60, 48), st(40, 32), st(40, 88), st(100, 72), st(140, 72), st(120, 32), st(120, 88), ix(40, 48), ix(120, 72)],
   }),
   Archipelago: pic({
-    regions: [roundRect(8, 10, 64, 46, 14), roundRect(88, 10, 64, 46, 14), roundRect(44, 64, 72, 46, 14)],
     lines: [
       { ink: 'indigo', d: 'M20 33H60' },
       { ink: 'green', d: 'M100 33H140' },
