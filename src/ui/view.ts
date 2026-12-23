@@ -4,12 +4,12 @@
 import { localeNames, screenCopy, type Locale, type ScreenCopy } from '../design/copy';
 import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
-import { identityCard, stripBefore, type CardItem, type CardSlot } from './card';
+import { identityCard, stripBefore, typePicture, type CardItem, type CardSlot } from './card';
 import { pictureSvg } from './picture';
 import { stripArt } from '../design/strip';
 import { exampleSlot } from './examples';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
-import { attachZoom } from './zoom';
+import { attachZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
 import { excludedFiles, mapNotices, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
@@ -476,19 +476,51 @@ let tipLocale: Locale = 'ko';
 /** The map SVG of a view, parsed once and moved between redraws so hover state and parsing are not redone. */
 const mapNodes = new WeakMap<MapView, SVGSVGElement>();
 const mapTips = new WeakMap<SVGSVGElement, HTMLElement>();
+const mapZooms = new WeakMap<SVGSVGElement, ZoomControl>();
+/** The map drawn last, whose zoom a theme change carries over (DF2). */
+let shownMap: { view: MapView; svg: SVGSVGElement } | null = null;
 function mapNode(view: MapView): SVGSVGElement {
   let svg = mapNodes.get(view);
   if (!svg) {
     svg = svgElement(view.draw.result.svg);
     mapTips.set(svg, attachHover(svg, view));
-    attachZoom(svg);
+    // Same layout object and frame: only the colours changed (a theme change reruns the render stage alone).
+    const prev = shownMap;
+    const before = prev ? mapZooms.get(prev.svg) : undefined;
+    const kept = before && prev!.view.draw.result.layout === view.draw.result.layout && before.frame === svg.getAttribute('viewBox') ? before.get() : undefined;
+    mapZooms.set(svg, attachZoom(svg, kept));
     mapNodes.set(view, svg);
   }
+  shownMap = { view, svg };
   return svg;
 }
 
+/**
+ * DF2: 확대 (+), 축소 (−) and 맞춤 over the map's bottom-right corner, outside the `role="img"` box so they stay
+ * buttons. They hold no state: the map's ZoomControl does, so a redraw keeps the zoom. A new map starts fitted; a
+ * theme change keeps the zoom, since it keeps the layout and the frame (mapNode). At the ends a button stays
+ * focusable and says so with `aria-disabled`, so keyboard focus is not dropped.
+ */
+function zoomBar(zoom: ZoomControl, c: ScreenCopy): HTMLElement {
+  const zoomIn = h('button', { type: 'button', class: 'btn btn-secondary btn-icon', 'aria-label': c.map.zoomIn, 'data-key': 'zoom-in', onclick: () => zoom.zoomBy(ZOOM_STEP) }, icon('plus'));
+  const zoomOut = h('button', { type: 'button', class: 'btn btn-secondary btn-icon', 'aria-label': c.map.zoomOut, 'data-key': 'zoom-out', onclick: () => zoom.zoomBy(1 / ZOOM_STEP) }, icon('minus'));
+  const fit = h('button', { type: 'button', class: 'btn btn-secondary', 'data-key': 'zoom-fit', onclick: () => zoom.fit() }, c.map.fit);
+  const sync = (z: Zoom) => {
+    for (const [el, end] of [[zoomIn, z.s >= MAX_ZOOM - 0.001], [zoomOut, z.s <= 1], [fit, z.s <= 1]] as const) {
+      if (end) el.setAttribute('aria-disabled', 'true');
+      else el.removeAttribute('aria-disabled');
+    }
+  };
+  sync(zoom.get());
+  zoom.onChange = (z) => {
+    sync(z);
+    shownTip?.();
+  };
+  return h('div', { class: 'map-zoom', role: 'group', 'aria-label': c.map.zoom, 'data-key': 'map-zoom' }, zoomIn, zoomOut, fit);
+}
+
 const PICTURES: Record<Exclude<CardSlot, 'complexity'>, (view: MapView) => string> = {
-  type: (v) => pictureSvg(pictureFor('type', v.identity.archetype.primary)),
+  type: (v) => pictureSvg(pictureFor('type', typePicture(v.identity))),
   urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
 };
@@ -560,6 +592,8 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   const area = h('div', { class: s.busy || ctl.scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
   const svg = mapNode(view);
   area.append(svg, mapTips.get(svg)!);
+  const zoom = mapZooms.get(svg)!;
+  zoom.refresh();
   return h(
     'main',
     { class: 'result' },
@@ -586,7 +620,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
           h('button', { type: 'button', class: 'btn btn-primary', disabled: isLocked(s, 'download'), 'data-key': 'download', onclick: () => on.openDownload() }, c.map.download),
         ),
       ),
-      h('section', { class: 'map-card' }, area),
+      h('section', { class: 'map-card' }, h('div', { class: 'map-frame' }, area, zoomBar(zoom, c))),
       identitySection(view, c, ctl.theme),
     ),
     controlsPanel(s, c, on),

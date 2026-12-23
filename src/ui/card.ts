@@ -13,21 +13,21 @@ export interface CardItem {
   glosses: string[];
 }
 
+/** The type the type item's picture shows: the type, or the nearest type when none fits (DF6), as the value names. */
+export const typePicture = (id: IdentityResult): string => id.archetype.primary ?? id.nearest;
+
 /**
  * Type, city, scale and complexity, in that order. `repo` is `owner/name`, the subject of the comparison sentence.
- * The type item names the nearest type with a degree word (조금, 꽤, 상당히) and no similarity percent; a classified
- * type keeps its Korean gloss first (COPY §6), and a weak match adds the next type (SYSTEM §4-5 v3). The complexity
+ * The type item's value is a type name, the nearest one when none fits (DF6). Its first line is the type's Korean
+ * gloss (COPY §6), or the unique-shape sentence when none fits (DF7); the second names the nearest type with a degree
+ * word (조금, 꽤, 상당히) and no similarity percent. There is no next-type line (DF7). The complexity
  * item's value is the comparison sentence; its strip, caption and source line are drawn by the view.
  */
 export function identityCard(id: IdentityResult, c: ScreenCopy, repo: string): CardItem[] {
   const primary = id.archetype.primary;
-  const typeGlosses = [
-    ...(primary ? [c.identity.typeGloss(primary, id.archetype.secondary)] : []),
-    c.identity.closeTo(id.nearest, id.degree),
-    ...(id.weak ? [c.identity.weak(id.second)] : []),
-  ];
+  const typeGlosses = [primary ? c.identity.typeGloss(primary, id.archetype.secondary) : c.identity.unique, c.identity.closeTo(id.nearest, id.degree)];
   return [
-    { slot: 'type', name: c.identity.type, value: primary ? id.combined : c.identity.unclassified, glosses: typeGlosses.filter(Boolean) },
+    { slot: 'type', name: c.identity.type, value: primary ? id.combined : id.nearest, glosses: typeGlosses.filter(Boolean) },
     { slot: 'urban', name: c.identity.urban, value: id.urban, glosses: [c.identity.urbanGloss(id.urban)].filter(Boolean) },
     { slot: 'scale', name: c.identity.scale, value: id.scale, glosses: [c.identity.scaleGloss(id.scale)].filter(Boolean) },
     { slot: 'complexity', name: c.identity.complexity, value: c.identity.compare(repo, id.complexity.nearest, id.complexity.relation), glosses: [] },

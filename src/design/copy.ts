@@ -279,6 +279,11 @@ const ko = {
     download: '내려받기',
     /** S27: title of the legend tooltip, every folder a line holds (PRD R10, Figma 범례 툴팁 참고 189:475). */
     folders: (line: string, n: number) => `${line} 노선에 묶인 폴더 ${num(n)}개`,
+    /** DF2: the zoom buttons over the map. The group's name, the names of + and −, and the text of 맞춤. */
+    zoom: '노선도 확대와 축소',
+    zoomIn: '확대',
+    zoomOut: '축소',
+    fit: '맞춤',
   },
 
   /** SC2: the Identity card. Type, city and scale names stay in English with a Korean gloss (COPY §6). */
@@ -288,8 +293,8 @@ const ko = {
     urban: '도시 구성',
     scale: '규모',
     complexity: '복잡도',
-    unclassified: '미분류',
-    weak: (second: string) => `약한 일치예요. ${second}에도 가까워요.`,
+    /** DF7: the type item's first line when no type fits; the value is then the nearest type (DF6). */
+    unique: '이 저장소는 독특한 모습을 띠고 있어요',
     typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? '')),
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
@@ -538,6 +543,10 @@ const en: ScreenCopy = {
     unfetched: (n) => `Could not fetch ${plural(n, 'file')}, so the map was drawn without them.`,
     download: 'Download',
     folders: (line, n) => `Folders on the ${line} line: ${num(n)}`,
+    zoom: 'Map zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    fit: 'Fit',
   },
 
   identity: {
@@ -546,8 +555,7 @@ const en: ScreenCopy = {
     urban: 'City',
     scale: 'Scale',
     complexity: 'Complexity',
-    unclassified: 'Unclassified',
-    weak: (second) => `This is a weak match. The next nearest type is ${second}.`,
+    unique: 'This repository has a shape all its own',
     typeGloss: (primary, secondary) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? '')),
     urbanGloss: (urban) => URBAN_EN[urban] ?? '',
     scaleGloss: (scale) => SCALE_EN[scale] ?? '',

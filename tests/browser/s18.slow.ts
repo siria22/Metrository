@@ -13,7 +13,8 @@
  *    tests/browser/s26.slow.ts.
  *  - AC7-3: after switching to English the screen text has 0 Hangul (the 한국어 button name aside, OPEN FB15) and
  *    the map SVG string is unchanged.
- *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, mouse input does not zoom.
+ *  - OPEN D6: two touches spreading 80px to 240px zoom the map 3x, one touch then drags it, a mouse drag does not
+ *    zoom (DF2 moved the zoom to the viewBox; tests/browser/zoom.slow.ts measures the rest of DF2).
  *  - SC4 growth view (S16): nothing outside the width at 360px.
  *  - SC2 controls panel and SC3 advanced settings (S15): panel, 고급 설정, file tree inside the width (under 1024px the
  *    v3 S27 bottom sheet, opened from the header row).
@@ -160,7 +161,7 @@ async function main(): Promise<number> {
         check(Math.abs(r.zoom?.pinched - 3) < 0.01, `${name}: two touches 80 -> 240px zoom 3x (got ${r.zoom?.pinched})`);
         check(r.zoom?.moved && r.zoom?.zoomedClass && r.zoom?.touchAction === 'none', `${name}: one touch drags the zoomed map (${JSON.stringify(r.zoom)})`);
         check(r.zoom?.scrollWidth <= r.page?.clientWidth, `${name}: zooming does not widen the page`);
-        check(r.mouseIgnored, `${name}: mouse input does not zoom`);
+        check(r.mouseIgnored, `${name}: a mouse drag does not zoom`);
         check(r.growthOutside?.length === 0 && r.growthScrollWidth <= r.growthClientWidth, `${name}: growth view inside the width (${r.growthOutside?.slice(0, 3)})`);
         for (const [sel, ok] of Object.entries(r.growthInside ?? {})) check(ok, `${name}: growth ${sel} inside the width`);
         for (const [sel, ok] of Object.entries(r.panelInside ?? {})) check(ok, `${name}: controls panel ${sel} inside the width`);

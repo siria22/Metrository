@@ -67,7 +67,14 @@ const hangul = (s: string) => (s.match(/[\u3131-\u318E\uAC00-\uD7A3]/g) ?? []).l
 function touch(target: Element, type: string, id: number, x: number, y: number): void {
   target.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 }));
 }
-const scaleOf = (svg: SVGSVGElement) => Number(svg.style.transform.match(/scale\(([\d.]+)\)/)?.[1] ?? 1);
+/** Scale over the fitted map from the displayed viewBox (DF2: zoom moves the viewBox, not a CSS transform). */
+const scaleOf = (svg: SVGSVGElement) => {
+  const r = svg.getBoundingClientRect();
+  const vb = svg.viewBox.baseVal;
+  const w = Number(svg.getAttribute('width'));
+  const h = Number(svg.getAttribute('height'));
+  return Math.min(r.width / vb.width, r.height / vb.height) / Math.min(r.width / w, r.height / h);
+};
 
 async function first(r: Measured): Promise<void> {
   // The example maps are an inline SVG since v3 S26; their rotation is measured in tests/browser/s26.slow.ts.
@@ -133,16 +140,17 @@ async function map(r: Measured): Promise<void> {
   touch(svg, 'pointermove', 1, cx - 120, cy);
   const pinched = scaleOf(svg);
   touch(svg, 'pointerup', 2, cx + 120, cy);
-  const t1 = svg.style.transform;
+  const t1 = svg.getAttribute('viewBox');
   touch(svg, 'pointermove', 1, cx - 80, cy + 30);
-  const dragged = svg.style.transform;
+  const dragged = svg.getAttribute('viewBox');
   touch(svg, 'pointerup', 1, cx - 80, cy + 30);
   r.zoom = { pinched, afterPinch: t1, afterDrag: dragged, moved: t1 !== dragged, zoomedClass: svg.classList.contains('zoomed'), touchAction: getComputedStyle(svg).touchAction, scrollWidth: document.documentElement.scrollWidth };
-  // Mouse input does not zoom.
-  const s0 = svg.style.transform;
-  svg.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'mouse', clientX: cx, clientY: cy, bubbles: true }));
-  svg.dispatchEvent(new PointerEvent('pointermove', { pointerId: 9, pointerType: 'mouse', clientX: cx + 50, clientY: cy, bubbles: true }));
-  r.mouseIgnored = svg.style.transform === s0;
+  // A mouse drag never changes the scale (DF2: on a zoomed map it pans; tests/browser/zoom.slow.ts measures that).
+  const s0 = scaleOf(svg);
+  svg.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'mouse', clientX: cx, clientY: cy, bubbles: true, cancelable: true }));
+  svg.dispatchEvent(new PointerEvent('pointermove', { pointerId: 9, pointerType: 'mouse', clientX: cx + 50, clientY: cy, bubbles: true, cancelable: true }));
+  svg.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, pointerType: 'mouse', clientX: cx + 50, clientY: cy, bubbles: true, cancelable: true }));
+  r.mouseIgnored = Math.abs(scaleOf(svg) - s0) < 0.001;
 
   // SC4 growth view (S16) at the same width: whatever state the fake history gives, nothing sticks out.
   $<HTMLButtonElement>('[data-key="growth-open"]')!.click();

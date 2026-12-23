@@ -7,16 +7,16 @@ import { CITY_IDS, imageCopy, screenCopy } from '../src/design/copy';
 const COPY_FILE = readFileSync(fileURLToPath(new URL('../src/design/copy.ts', import.meta.url)), 'utf8');
 const { ko, en } = screenCopy;
 
-/** OPEN §1 D5: one sentence per city layout and scale value, Korean and English. */
+/** OPEN §1 D5: one sentence per city layout and scale value, Korean and English (as Sirius rewrote them, DF8). */
 const D5: [string, 'urban' | 'scale', string, string][] = [
-  ['Single City', 'urban', '모든 길이 한 도심으로 모이는 도시예요', 'Every line runs through one downtown'],
-  ['Metropolitan Area', 'urban', '큰 도심 하나를 둘러싸고 주변 동네가 모여 사는 도시예요', 'A big downtown with neighborhoods gathered around it'],
-  ['Intercity Network', 'urban', '여러 도시가 광역 철도로 오가며 함께 움직여요', 'Several cities that travel back and forth by intercity rail'],
-  ['Archipelago', 'urban', '저마다 따로 사는 섬 같은 도시들이 모여 있어요', 'Island cities that each keep to themselves'],
-  ['Village', 'scale', '골목 몇 개면 다 돌아보는 작은 마을이에요', 'A small village you can walk around in an afternoon'],
+  ['Single City', 'urban', '모든 길이 도심으로 모이는 도시예요', 'Every road leads downtown'],
+  ['Metropolitan Area', 'urban', '큰 도심 하나를 둘러싸고 주변 동네가 모여 살고 있어요', 'Neighborhoods cluster around one big downtown'],
+  ['Intercity Network', 'urban', '여러 도시가 광역 철도로 오가며 함께 성장해요', 'Several cities grow together, linked by intercity rail'],
+  ['Archipelago', 'urban', '저마다 따로 사는 도시들이 섬처럼 퍼져 있어요', 'Cities that keep to themselves, scattered like islands'],
+  ['Village', 'scale', '골목 몇 개만 돌아보면 될 정도의 작은 마을이에요', 'A small village you can see in just a few alleys'],
   ['Town', 'scale', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요', 'A cozy town you can explore in a day'],
-  ['City', 'scale', '지도가 있어야 길을 찾는 제법 큰 도시예요', 'A sizable city where you need a map to find your way'],
-  ['Metropolis', 'scale', '끝에서 끝까지 한참 걸리는 거대 도시예요', 'A vast metropolis that takes a long ride end to end'],
+  ['City', 'scale', '지도가 없으면 길을 헤맬지도 모르는 제법 큰 도시예요', 'A sizable city where you might get lost without a map'],
+  ['Metropolis', 'scale', '토박이도 못 가 본 곳이 많은 거대한 도시예요', 'A vast metropolis with corners even locals have never seen'],
 ];
 
 describe('해요체 and the single fixes (AC8-1 part, R32, R34)', () => {

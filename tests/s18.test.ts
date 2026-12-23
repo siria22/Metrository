@@ -10,7 +10,7 @@ import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
 import { initialState, localeOf, mapConfig, mapReady, setLocale, viewOf } from '../src/ui/state';
 import type { Collection } from '../src/ui/collect';
-import { clampZoom, drag, MAX_ZOOM, NO_ZOOM, pinch } from '../src/ui/zoom';
+import { clampZoom, fitZoom, frameOf, MAX_ZOOM, pan, pinch, pointAt, viewBoxOf, zoomAt, ZOOM_STEP } from '../src/ui/zoom';
 import { loadFixture } from './fixtures';
 
 
@@ -86,33 +86,70 @@ describe('screen language (R27, AC7-3, OPEN YT-7)', () => {
   });
 });
 
-describe('two-finger zoom and drag on the map (OPEN D6)', () => {
-  const W = 300;
-  const H = 260;
+describe('zoom and pan on the map (OPEN D6, DF2): the displayed SVG viewBox', () => {
+  // A 600 x 520 map in a 300 x 260 box: fitted at 0.5 px per map unit, no empty band.
+  const F = { x: 0, y: 0, w: 600, h: 520 };
+  const B = { w: 300, h: 260 };
+  const fit = fitZoom(F);
   const p = (x: number, y: number) => ({ x, y });
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    expect(a.x).toBeCloseTo(b.x, 6);
+    expect(a.y).toBeCloseTo(b.y, 6);
+  };
 
-  it('spreading two fingers to twice the distance doubles the scale around their midpoint', () => {
-    const z = pinch(NO_ZOOM, [p(100, 130), p(200, 130)], [p(50, 130), p(250, 130)], W, H);
+  it('starts fitted: scale 1 around the middle, and keeps the map\'s own viewBox', () => {
+    expect(fit).toEqual({ s: 1, cx: 300, cy: 260 });
+    expect(viewBoxOf(fit, F, B)).toBeNull();
+    expect(frameOf('0 0 600 520', 0, 0)).toEqual(F);
+    expect(frameOf(null, 640, 480)).toEqual({ x: 0, y: 0, w: 640, h: 480 });
+  });
+
+  it('spreading two fingers to twice the distance doubles the scale; the map point under their midpoint stays', () => {
+    const from: [{ x: number; y: number }, { x: number; y: number }] = [p(40, 60), p(80, 60)];
+    const z = pinch(fit, from, [p(20, 60), p(100, 60)], F, B);
     expect(z.s).toBeCloseTo(2);
-    // The map point under the midpoint (150, 130) stays there: 150 = x + 150 * 2.
-    expect(z.x).toBeCloseTo(-150);
-    expect(z.y).toBeCloseTo(-130);
+    near(pointAt(z, F, B, p(60, 60)), pointAt(fit, F, B, p(60, 60)));
+    expect(z).toEqual({ s: 2, cx: 210, cy: 190 });
   });
 
-  it('never zooms out past the fitted map, nor in past the maximum', () => {
-    expect(pinch(NO_ZOOM, [p(100, 100), p(200, 100)], [p(140, 100), p(160, 100)], W, H)).toEqual(NO_ZOOM);
-    expect(pinch(NO_ZOOM, [p(149, 100), p(151, 100)], [p(0, 100), p(300, 100)], W, H).s).toBe(MAX_ZOOM);
+  it('never zooms out past the fitted map, nor in past eight times', () => {
+    expect(MAX_ZOOM).toBe(8);
+    expect(pinch(fit, [p(100, 100), p(200, 100)], [p(140, 100), p(160, 100)], F, B)).toEqual(fit);
+    expect(pinch(fit, [p(149, 100), p(151, 100)], [p(0, 100), p(300, 100)], F, B).s).toBe(MAX_ZOOM);
+    let z = fit;
+    for (let i = 0; i < 10; i++) z = zoomAt(z, ZOOM_STEP, p(150, 130), F, B);
+    expect(z.s).toBe(MAX_ZOOM);
+    for (let i = 0; i < 10; i++) z = zoomAt(z, 1 / ZOOM_STEP, p(150, 130), F, B);
+    expect(z).toEqual(fit);
   });
 
-  it('drags the zoomed map with one finger and stops at its edges; at scale 1 nothing moves', () => {
-    const z = { x: -150, y: -130, s: 2 };
-    expect(drag(z, p(100, 100), p(130, 90), W, H)).toEqual({ x: -120, y: -140, s: 2 });
-    expect(drag(z, p(100, 100), p(400, 400), W, H)).toEqual({ x: 0, y: 0, s: 2 });
-    expect(drag(z, p(100, 100), p(-400, -400), W, H)).toEqual({ x: -300, y: -260, s: 2 });
-    expect(drag(NO_ZOOM, p(100, 100), p(130, 90), W, H)).toEqual(NO_ZOOM);
+  it('a Ctrl or ⌘ wheel notch zooms around the pointer, a button around the middle', () => {
+    const z = zoomAt(fit, 1.22, p(40, 200), F, B);
+    expect(z.s).toBeCloseTo(1.22);
+    near(pointAt(z, F, B, p(40, 200)), pointAt(fit, F, B, p(40, 200)));
+    expect(zoomAt(fit, ZOOM_STEP, p(150, 130), F, B)).toEqual({ s: ZOOM_STEP, cx: 300, cy: 260 });
   });
 
-  it('snaps back to no zoom at scale 1', () => {
-    expect(clampZoom({ x: -20, y: -5, s: 1 }, W, H)).toEqual(NO_ZOOM);
+  it('pans the zoomed map with a drag and stops at its edges; at scale 1 nothing moves', () => {
+    const z = { s: 2, cx: 300, cy: 260 };
+    expect(pan(z, p(100, 100), p(130, 90), F, B)).toEqual({ s: 2, cx: 270, cy: 270 });
+    expect(pan(z, p(100, 100), p(400, 400), F, B)).toEqual({ s: 2, cx: 150, cy: 130 });
+    expect(pan(z, p(100, 100), p(-400, -400), F, B)).toEqual({ s: 2, cx: 450, cy: 390 });
+    expect(pan(fit, p(100, 100), p(130, 90), F, B)).toEqual(fit);
+    expect(viewBoxOf(z, F, B)).toBe('150 130 300 260');
+  });
+
+  it('fills the box when zoomed and never shows past the map, even with an empty band at the fitted size', () => {
+    // A wide 1200 x 520 map in the same box: fitted at 0.25 px per unit, an empty band above and below.
+    const wide = { x: 0, y: 0, w: 1200, h: 520 };
+    const z = pan({ s: 2, cx: 600, cy: 260 }, p(0, 0), p(-900, -900), wide, B);
+    // At twice the fit the box shows 600 x 520 units: the full height, centred, and the right edge of the map.
+    expect(viewBoxOf(z, wide, B)).toBe('600 0 600 520');
+    const box = viewBoxOf(pan({ s: 4, cx: 600, cy: 260 }, p(0, 0), p(900, 900), wide, B), wide, B)!.split(' ').map(Number);
+    expect(box).toEqual([0, 0, 300, 260]);
+  });
+
+  it('snaps back to the fitted map at scale 1', () => {
+    expect(clampZoom({ s: 1, cx: 20, cy: 5 }, F, B)).toEqual(fit);
   });
 });
