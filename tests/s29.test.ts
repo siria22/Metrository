@@ -1,5 +1,6 @@
 // S29: the screen identity card (M8 `src/ui/card.ts`) over the M4 result (PRD AC3-1, AC3-2 screen part, OPEN YT-16, YT-24).
-// The DOM side (no bar, strip of five cards and one mark, widths) is measured by tests/browser/s29.slow.ts.
+// The DOM side (no bar, the row of four cities around this repository's map, widths) is measured by
+// tests/browser/s29.slow.ts. DF4 replaced the strip on screen; `stripBefore` stays and is still measured here.
 import { describe, expect, it } from 'vitest';
 import { CITY_IDS, screenCopy } from '../src/design/copy';
 import { STRIP_G } from '../src/design/strip';
@@ -8,7 +9,7 @@ import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
 import type { CollectStats, CollectedSources } from '../src/source/github';
-import { identityCard, stripBefore } from '../src/ui/card';
+import { complexityRow, identityCard, stripBefore } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
 import { mapConfig, viewOf, type MapView } from '../src/ui/state';
 import { loadFixture } from './fixtures';
@@ -73,17 +74,29 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
     complexity: { ...base.complexity, relation, nearest },
   });
 
-  it('writes the three relations with the city names the frame uses', () => {
-    expect(identityCard(withG('simpler', simplest), ko, 'a/b')[3].value).toBe(`a/b은(는) ${ko.identity.metros[simplest]}보다 단순해요`);
-    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[3].value).toBe("vitejs/vite은(는) '오사카 지하철'만큼 복잡해요");
-    expect(identityCard(withG('more', largest), ko, 'a/b')[3].value).toBe(`a/b은(는) ${ko.identity.metros[largest]}보다 복잡해요`);
+  it('writes the three relations with the city names (DF4: 「이 저장소는」)', () => {
+    expect(identityCard(withG('simpler', simplest), ko, 'a/b')[3].value).toBe(`이 저장소는 ${ko.identity.metros[simplest]}보다 단순해요`);
+    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[3].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    expect(identityCard(withG('more', largest), ko, 'a/b')[3].value).toBe(`이 저장소는 ${ko.identity.metros[largest]}보다 복잡해요`);
     expect([simplest, largest]).toEqual(['hong-kong', 'new-york']);
   });
 
-  it('puts the vite card text of the frame: Osaka, between cards 3 and 4', () => {
+  it('puts the vite card text: Osaka, G 24, between cards 3 and 4 of the old strip', () => {
     const vite = views.get('vitejs/vite')!.identity;
-    expect(identityCard(vite, ko, 'vitejs/vite')[3].value).toBe("vitejs/vite은(는) '오사카 지하철'만큼 복잡해요");
+    expect(identityCard(vite, ko, 'vitejs/vite')[3].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    expect(identityCard(vite, ko, 'vitejs/vite')[3].glosses).toEqual(['복잡도: 24']);
     expect(stripBefore(vite.complexity.g, STRIP_G)).toBe(3);
+  });
+
+  it('DF4: rows the four fixtures as their G reads (ky and express under Hong Kong, vite one city in, hono in the middle)', () => {
+    const express = viewFor('expressjs/express').identity.complexity.g;
+    const rows = [views.get('sindresorhus/ky')!, views.get('vitejs/vite')!, views.get('honojs/hono')!].map((v) => complexityRow(v.identity.complexity.g));
+    expect([...rows, complexityRow(express)]).toEqual([
+      { simpler: [], more: ['hong-kong', 'osaka', 'beijing', 'mexico-city'] },
+      { simpler: ['hong-kong'], more: ['osaka', 'beijing', 'mexico-city'] },
+      { simpler: ['osaka', 'beijing'], more: ['mexico-city', 'moscow'] },
+      { simpler: [], more: ['hong-kong', 'osaka', 'beijing', 'mexico-city'] },
+    ]);
   });
 
   it('places the mark after every card whose G is at most the repository G', () => {

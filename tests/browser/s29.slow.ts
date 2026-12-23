@@ -9,11 +9,12 @@
  * s18-fake.ts, at 1280 and 360 wide, and reads the card (Figma 아이덴티티 카드 173:4505, 복잡도 항목 153:1876):
  *  - AC3-1: title 「아이덴티티 카드」, four items in order, type 「미분류」 with the nearest type and one degree word
  *    (조금, 꽤, 상당히), city and scale with their D5 sentence, no `%` and no digit in those three, pictures as in v2.
- *  - AC3-2 (screen): the comparison sentence the engine's G gives for that repository, no bar picture, five strip
- *    cards and one mark between the cards the G falls between, the caption and the comparison data source line.
- *  - Frame sizes: cards equal and 132:72, the mark bar 4 x 56, vite's cards 132 x 72 at 1280 (the frame's repository).
- *    At 360 the strip stays inside its item.
- *  - English screen: 「Somewhat close to …」 and 「… is as complex as the …」 forms, no Hangul in the card.
+ *  - AC3-2 (screen) with ledger diff DF4: the heading 「이 저장소는 …」 the engine's G gives for that repository and the
+ *    line 「복잡도: G」, no bar picture and no strip, a row of five pictures: the four comparison cities nearest the G
+ *    in G order with this repository's map (no text in it, ▲ under it, spoken 「이 저장소」) between the simpler and
+ *    the more complex ones, each city named under its drawing, and the comparison data source line.
+ *  - Sizes: pictures equal and 132:72; at 360 the row stays inside its item.
+ *  - English screen: 「Somewhat close to …」 and 「This repository is as complex as the …」 forms, no Hangul in the card.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -22,12 +23,12 @@ import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
 import { CITY_IDS, screenCopy } from '../../src/design/copy';
-import { STRIP_G } from '../../src/design/strip';
+import { CITY_ROWS } from '../../src/identity';
 import type { RawGraph } from '../../src/ir/types';
 import { drawMap } from '../../src/pipeline/draw';
 import { createEngine } from '../../src/pipeline/engine';
 import type { CollectStats, CollectedSources } from '../../src/source/github';
-import { identityCard, stripBefore } from '../../src/ui/card';
+import { complexityRow, identityCard } from '../../src/ui/card';
 import type { Collection } from '../../src/ui/collect';
 import { mapConfig, viewOf } from '../../src/ui/state';
 import { loadFixture } from '../fixtures';
@@ -131,7 +132,7 @@ function expected(repo: string) {
     id,
     koCard: identityCard(id, ko, repo),
     enCard: identityCard(id, en, repo),
-    markIndex: stripBefore(id.complexity.g, STRIP_G),
+    row: complexityRow(id.complexity.g),
   };
 }
 const hangul = (s: string) => /[\u3131-\u318E\uAC00-\uD7A3]/.test(s);
@@ -203,35 +204,48 @@ async function main(): Promise<number> {
       // moves the base network's G from Beijing (Node, fixture line counts) to Osaka (browser); the other three read
       // the same G. hono is held to a well-formed sentence, the rest to the Node reading.
       const sameAsNode = repo !== 'honojs/hono';
-      const forms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => ko.identity.compare(repo, city, rel)));
+      const forms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => ko.identity.compare(city, rel)));
       check(items.complexity?.name === '복잡도' && forms.includes(items.complexity?.value), `${name}: complexity item is a comparison sentence (${items.complexity?.value})`);
       if (sameAsNode) check(items.complexity?.value === want.koCard[3].value, `${name}: comparison sentence ${want.koCard[3].value} (${items.complexity?.value})`);
-      check(c.pics === 0, `${name}: complexity item has no bar picture (${c.pics})`);
-      check(c.cards === 5 && c.cardSvgs === 5 && c.marks === 1, `${name}: five strip cards and one mark (${c.cards}, ${c.cardSvgs}, ${c.marks})`);
-      if (sameAsNode) check(c.markIndex === want.markIndex, `${name}: mark after ${want.markIndex} cards (G ${want.id.complexity.g.toFixed(3)}; got ${c.markIndex})`);
-      check(c.repo === repo, `${name}: mark names the repository (${c.repo})`);
-      check(c.caption === ko.identity.stripCaption, `${name}: strip caption (${c.caption})`);
+      check(items.complexity?.glosses?.length === 1 && /^복잡도: \d+$/.test(items.complexity.glosses[0]), `${name}: G line (${items.complexity?.glosses})`);
+      // The fake bodies move G a little (vite 24.4 in Node, 23.x here) without changing the sentence or the row.
+      const shownG = Number(/\d+$/.exec(items.complexity?.glosses?.[0] ?? '')?.[0]);
+      if (sameAsNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G line within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${items.complexity?.glosses})`);
+      check(c.pics === 0 && c.strips === 0, `${name}: complexity item has no bar picture and no strip (${c.pics}, ${c.strips})`);
+      check(c.pictures === 5 && c.svgs === 5 && c.cities?.length === 4, `${name}: five pictures, four of them cities (${c.pictures}, ${c.svgs}, ${c.cities})`);
+      // Four distinct cities in ascending G, the repository's map between the simpler and the more complex ones.
+      const gOf = (id: string) => CITY_ROWS.find((row) => row.id === id)?.g ?? Number.NaN;
+      const gs = (c.cities ?? []).map(gOf);
+      check(new Set(c.cities).size === 4 && gs.every((g: number, i: number) => i === 0 || g > gs[i - 1]), `${name}: cities in ascending G (${c.cities})`);
+      if (sameAsNode)
+        check(
+          JSON.stringify(c.cities) === JSON.stringify([...want.row.simpler, ...want.row.more]) && c.hereIndex === want.row.simpler.length,
+          `${name}: row ${want.row.simpler} | map | ${want.row.more} (got ${c.cities}, map at ${c.hereIndex})`,
+        );
+      else check(c.hereIndex >= 0 && c.hereIndex <= 4, `${name}: the map sits in the row (${c.hereIndex})`);
+      check(JSON.stringify(c.names) === JSON.stringify((c.cities ?? []).map((id: (typeof CITY_IDS)[number]) => ko.identity.cities[id])), `${name}: city names under the drawings (${c.names})`);
+      check(c.hereMark === '▲' && c.hereLabel === ko.identity.here && c.hereTexts === 0, `${name}: ▲ 「이 저장소」 under a map without words (${c.hereMark}, ${c.hereLabel}, ${c.hereTexts})`);
       check(c.source === ko.identity.metroSource, `${name}: comparison data source line`);
-      check(c.stripScroll && c.stripScroll.scrollWidth <= c.stripScroll.clientWidth, `${name}: strip fits its item (${JSON.stringify(c.stripScroll)})`);
-      check(c.stripBox && c.itemBox && c.stripBox.left >= c.itemBox.left && c.stripBox.right <= c.itemBox.right, `${name}: strip inside the item`);
+      check(c.rowScroll && c.rowScroll.scrollWidth <= c.rowScroll.clientWidth, `${name}: row fits its item (${JSON.stringify(c.rowScroll)})`);
+      check(c.rowBox && c.itemBox && c.rowBox.left >= c.itemBox.left && c.rowBox.right <= c.itemBox.right, `${name}: row inside the item`);
       check(k.cardBox && k.cardBox.right <= r.page.clientWidth + 0.5, `${name}: card inside the width`);
-      // Cards share the row equally and keep the 132:72 drawing; the mark column is as wide as the repository name.
-      const sizes = (c.cardBoxes ?? []) as { width: number; height: number }[];
-      check(sizes.length === 5 && sizes.every((b) => Math.abs(b.width - sizes[0].width) < 0.5 && Math.abs(b.height - (b.width * 72) / 132) < 1), `${name}: cards equal and 132:72 (${sizes.map((b) => `${b.width}x${b.height}`)})`);
-      check(c.bar?.width === 4 && c.bar?.height === 56, `${name}: mark bar 4 x 56 (${JSON.stringify(c.bar)})`);
-      if (width === 1280) {
-        // The frame's own repository: vite's name leaves the cards at the frame's 132 x 72.
-        if (repo === 'vitejs/vite') check(sizes.every((b) => Math.abs(b.width - 132) <= 3 && Math.abs(b.height - 72) <= 2), `${name}: strip cards 132 x 72 as in Figma 173:4505 (${sizes.map((b) => `${b.width}x${b.height}`)})`);
-      }
+      // Pictures share the row equally and keep the 132:72 drawing.
+      const sizes = (c.picBoxes ?? []) as { width: number; height: number }[];
+      check(sizes.length === 5 && sizes.every((b) => Math.abs(b.width - sizes[0].width) < 0.5 && Math.abs(b.height - (b.width * 72) / 132) < 1), `${name}: pictures equal and 132:72 (${sizes.map((b) => `${b?.width}x${b?.height}`)})`);
       // English screen.
       const e = r.en ?? {};
       const enItems: Record<string, any> = Object.fromEntries((e.items ?? []).map((i: any) => [i.slot, i]));
       check(JSON.stringify(enItems.type?.glosses) === JSON.stringify(want.enCard[0].glosses), `${name}: English type glosses (${enItems.type?.glosses})`);
-      const enForms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => en.identity.compare(repo, city, rel)));
+      const enForms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => en.identity.compare(city, rel)));
       check(enForms.includes(enItems.complexity?.value), `${name}: English complexity item is a comparison sentence (${enItems.complexity?.value})`);
       if (sameAsNode) check(enItems.complexity?.value === want.enCard[3].value, `${name}: English comparison (${enItems.complexity?.value})`);
-      check(e.complexity?.caption === en.identity.stripCaption && e.complexity?.source === en.identity.metroSource, `${name}: English caption and source line`);
-      check(!hangul(JSON.stringify(e.items ?? []) + (e.complexity?.caption ?? '') + (e.complexity?.source ?? '')), `${name}: English card has no Hangul`);
+      check(
+        JSON.stringify(e.complexity?.names) === JSON.stringify((e.complexity?.cities ?? []).map((id: (typeof CITY_IDS)[number]) => en.identity.cities[id])) &&
+          e.complexity?.hereLabel === en.identity.here &&
+          e.complexity?.source === en.identity.metroSource,
+        `${name}: English city names, map label and source line`,
+      );
+      check(!hangul(JSON.stringify(e.items ?? []) + JSON.stringify(e.complexity?.names ?? []) + (e.complexity?.hereLabel ?? '') + (e.complexity?.source ?? '')), `${name}: English card has no Hangul`);
     }
     console.log(`s29.slow: ${asserts - failures.length}/${asserts} assertions passed (${browser})`);
     for (const f of failures) console.error(`FAIL ${f}`);

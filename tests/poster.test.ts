@@ -140,13 +140,14 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     expect(all).toContain('Scan to open the live map.');
   });
 
-  it('draws a picture in the Type, City and Scale cells, the five-card strip in the Complexity cell, one legend row per line, without page hit areas', () => {
+  it('draws a picture in the Type, City and Scale cells, the nearest city in the Complexity cell (DF4), one legend row per line, without page hit areas', () => {
     for (const [, res] of RESULTS) {
       const svg = renderArt(input(res), art());
       expect((svg.match(/<g class="cell" /g) ?? []).length).toBe(4);
       expect((svg.match(/<g class="pic" /g) ?? []).length).toBe(3);
-      expect((svg.match(/<g class="strip-card" /g) ?? []).length).toBe(5);
-      expect((svg.match(/<rect class="strip-mark" /g) ?? []).length).toBe(1);
+      expect((svg.match(/<g class="city" /g) ?? []).length).toBe(1);
+      expect(svg).toContain(`data-city="${input(res).identity.complexity.nearest}"`);
+      expect(svg).not.toMatch(/strip-card|strip-mark/);
       expect((svg.match(/<g class="lg" /g) ?? []).length).toBe(res.network.lines.length);
       expect(svg).not.toContain('fill="transparent"');
     }

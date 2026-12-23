@@ -78,15 +78,16 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
   });
 
   it('writes the three relations as ia.json SC2.7 and SC5.2 and PRD R19 put them', () => {
-    expect(ko.identity.compare('vitejs/vite', 'osaka', 'like')).toBe("vitejs/vite은(는) '오사카 지하철'만큼 복잡해요");
-    expect(ko.identity.compare('sindresorhus/ky', 'hong-kong', 'simpler')).toBe('sindresorhus/ky은(는) 홍콩 지하철보다 단순해요');
-    expect(ko.identity.compare('a/b', 'new-york', 'more')).toBe('a/b은(는) 뉴욕 지하철보다 복잡해요');
-    expect(en.identity.compare('vitejs/vite', 'osaka', 'like')).toBe('vitejs/vite is as complex as the Osaka Metro');
+    // DF4: the subject is 「이 저장소는」, the like form quotes the metro in double quotes.
+    expect(ko.identity.compare('osaka', 'like')).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    expect(ko.identity.compare('hong-kong', 'simpler')).toBe('이 저장소는 홍콩 지하철보다 단순해요');
+    expect(ko.identity.compare('new-york', 'more')).toBe('이 저장소는 뉴욕 지하철보다 복잡해요');
+    expect(en.identity.compare('osaka', 'like')).toBe('This repository is as complex as the Osaka Metro');
     expect(imageCopy.compare('osaka', 'like')).toBe('As complex as the Osaka Metro');
     expect(imageCopy.compare('hong-kong', 'simpler')).toBe('Simpler than the Hong Kong MTR');
     expect(imageCopy.compare('new-york', 'more')).toBe('More complex than the New York City Subway');
     expect(imageCopy.measuredAgainst).toBe('Measured against 15 real metro maps');
-    expect(ko.identity.stripCaption).toBe('왼쪽일수록 단순하고 오른쪽일수록 복잡해요');
+    expect('stripCaption' in ko.identity || 'stripCaption' in en.identity).toBe(false);
   });
 
   it('names the source, its table, license and data year on screen and on the poster', () => {
@@ -97,7 +98,8 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
   it('uses no banned mark in the new strings (COPY §5)', () => {
     const fresh = [
       ...Object.values(ko.identity.metros), ...Object.values(en.identity.metros),
-      ko.identity.metroSource, en.identity.metroSource, imageCopy.metroSource, ko.identity.stripCaption, en.identity.stripCaption,
+      ko.identity.metroSource, en.identity.metroSource, imageCopy.metroSource,
+      ...Object.values(ko.identity.cities), ...Object.values(en.identity.cities), ko.identity.here, en.identity.here, ko.identity.score(24.4), en.identity.score(24.4),
       ...D5.flatMap(([, , k, e]) => [k, e]),
     ];
     for (const s of fresh) expect(s).not.toMatch(/—| · |!/);
