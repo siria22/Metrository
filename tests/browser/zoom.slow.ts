@@ -283,12 +283,16 @@ async function main(): Promise<number> {
       const g = document.querySelector('.map-zoom'); const b = (k) => document.querySelector('[data-key="' + k + '"]');
       return { group: g && g.getAttribute('role'), label: g && g.getAttribute('aria-label'), inImg: !!g.closest('[role="img"]'),
         names: [b('zoom-in').getAttribute('aria-label'), b('zoom-out').getAttribute('aria-label'), b('zoom-fit').textContent],
-        own: __z.svg().getAttribute('viewBox'), size: __z.own(), disabled: ['zoom-in', 'zoom-out', 'zoom-fit'].map((k) => b(k).getAttribute('aria-disabled')) };
+        own: __z.svg().getAttribute('viewBox'), size: __z.own(), disabled: ['zoom-in', 'zoom-out', 'zoom-fit'].map((k) => b(k).getAttribute('aria-disabled')),
+        faces: ['zoom-in', 'zoom-out', 'zoom-fit'].map((k) => { const cs = getComputedStyle(b(k)); return { opacity: cs.opacity, bg: cs.backgroundColor, color: cs.color }; }) };
     })()`);
     check(bar.group === 'group' && bar.label === '노선도 확대와 축소' && !bar.inImg, `buttons in a named group outside the role=img box (${JSON.stringify(bar)})`);
     check(JSON.stringify(bar.names) === JSON.stringify(['확대', '축소', '맞춤']), `button names 확대, 축소, 맞춤 (${bar.names})`);
     check(bar.own === `0 0 ${bar.size.w} ${bar.size.h}`, `fitted map shows its own viewBox (${bar.own})`);
     check(JSON.stringify(bar.disabled) === JSON.stringify([null, 'true', 'true']), `at the fitted size − and 맞춤 say aria-disabled (${bar.disabled})`);
+    // Over the map a see-through button would show the lines through it: a button at its end keeps its face and dims its content.
+    check(bar.faces.every((f: any) => f.opacity === '1' && f.bg === bar.faces[0].bg && !/rgba\(.*, 0(\.\d+)?\)$/.test(f.bg)) && bar.faces[2].color !== bar.faces[0].color,
+      `buttons at their end stay opaque and dim their content (${JSON.stringify(bar.faces)})`);
     const own = bar.own as string;
 
     // Downloads before any zoom: the dialog preview is the string the downloads save (view.ts ViewEnv.art).

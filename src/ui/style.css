@@ -692,9 +692,14 @@ input {
   gap: var(--space-1);
 }
 
+/* Over the map a see-through button would show the lines through it: keep the face, dim what is on it. */
 .map-zoom .btn[aria-disabled='true'] {
-  opacity: 0.5;
+  color: var(--color-text-tertiary);
   cursor: default;
+}
+
+.map-zoom .btn[aria-disabled='true'] .icon {
+  background: var(--color-text-tertiary);
 }
 
 .map-area svg,
