@@ -6,22 +6,22 @@
 // moves: the next example's SVG fades in over the current one. Hover and touch use the map's highlight (highlight.ts).
 // Rotation lives here, not in AppState: changing the picture must not redraw the screen (a redraw every few seconds
 // would cut into typing in the repository field). Nothing here calls GitHub.
-// Diff DF17: the map sits under a map image head (rules, sample repository, Lines legend, Metrository and the slogan,
-// drawn by the renderer's `pushHead`) and over four small cards with the poster cells' texts; both describe the
-// example shown and follow the screen language. From 1024px the block is as tall as the column of text beside it.
+// Diff DF17: four small cards with the poster cells' texts sit under the map; they describe the example shown and
+// follow the screen language. From 1024px the block is as tall as the column of text beside it. Diff DF23 took the
+// map image head off the top: where the map leaves room beside it, a list of the example's lines (colour and folder
+// name) stands at its left instead.
 import { cityArt } from '../design/city-art';
 import { imageCopies, type Locale } from '../design/copy';
-import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_OWNER, EXAMPLE_SAMPLES, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
+import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_SAMPLES, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
 import { textAdvance } from '../design/font';
 import { pictureFor } from '../design/pictures';
 import { STRIP_G } from '../design/strip';
 import { complexityOf } from '../identity';
 import { DEFAULT_METROPOLITAN, networkScale, urbanStructure } from '../identity/archetypes';
-import type { MetroNetwork } from '../ir/types';
 import { pairKey } from '../ir/util';
 import { LABEL_FONT } from '../pipeline/layout';
 import { cellTexts, type CellIdentity, type CellText } from '../render/poster';
-import { FONT, INTERCHANGE_R, LINE_WIDTH, MAP_HEAD, RING, STATION_R, THEMES, esc, headLines, headMinWidth, lineColor, pushHead } from '../render/render';
+import { FONT, INTERCHANGE_R, LINE_WIDTH, RING, STATION_R, THEMES, lineColor } from '../render/render';
 import { lineFocus, lineKeyAt, touchLatch, type LineFocus } from './highlight';
 import { pictureSvg } from './picture';
 
@@ -294,7 +294,7 @@ export function frameAt(a: ExampleMap, b: ExampleMap, t: number): Frame {
 /** An example at rest. */
 export const restFrame = (ex: ExampleMap): Frame => frameAt(ex, ex, 0);
 
-// ---- DF17: the head and the cards around the map, pure so they can be checked without a browser ----
+// ---- DF17 cards and DF23 line list around the map, pure so they can be checked without a browser ----
 
 /** Lines that share a station, as pairs: the urban rule reads them (one city, no intercity rail). */
 function sharedLinePairs(ex: ExampleMap): [string, string][] {
@@ -304,24 +304,44 @@ function sharedLinePairs(ex: ExampleMap): [string, string][] {
   return [...pairs.values()];
 }
 
+/** One row of the line list beside an example (DF23). */
+export interface ExampleLineRow {
+  readonly id: string;
+  /** The sample's folder name for the line: English in both screen languages, like the station names. */
+  readonly name: string;
+  /** The colour the map draws the line in. */
+  readonly color: string;
+}
+
+/** The lines of an example in its own order, each with its folder name and map colour (DF23). */
+export function exampleLineRows(ex: ExampleMap): ExampleLineRow[] {
+  const names = EXAMPLE_SAMPLES[ex.id].lineNames;
+  return ex.lines.map((l) => ({ id: l.id, name: names[l.id] ?? l.id, color: colorOf(l.id) }));
+}
+
+/** Least room between the paper's edges and the list or the map once the list shows, and between the list and the map box. */
+export const LIST_PAD = 16;
+export const LIST_GAP = 8;
+
+/** Where the line list goes (DF23): `left` of the list from the slot's left edge, `shift` added to the map's left inset. */
+export interface ListPlace {
+  readonly show: boolean;
+  readonly left: number;
+  readonly shift: number;
+}
+
 /**
- * An example as a metro network for the map image head: the sample repository (`EXAMPLE_SAMPLES`), its lines in
- * example order with their folder names and the colour index the map draws them in, and its stations, ringed as
- * interchanges where lines meet as on the map.
+ * Whether the line list fits beside the map and where it goes (DF23). `width` and `height` are the map slot's, `inset`
+ * the room the map keeps on every side of the slot, `list` the list's width. The map is as large as the slot lets it
+ * be (the SVG's own fit). The list shows only when the width the map leaves holds it, LIST_GAP before the map and
+ * LIST_PAD outside both, so it never shrinks the map; list and map are then centred together. The list's width is
+ * that of the widest example's list, so nothing here changes while the examples change.
  */
-export function exampleNetwork(ex: ExampleMap): MetroNetwork {
-  const sample = EXAMPLE_SAMPLES[ex.id];
-  return {
-    meta: { owner: EXAMPLE_OWNER, name: sample.name, ref: sample.branch, treeSha: '' },
-    cities: [],
-    lines: ex.lines.map((l) => ({ id: l.id, index: EXAMPLE_LINE_COLORS[l.id] ?? 0, name: sample.lineNames[l.id] ?? l.id, nameExtra: 0, stations: [...l.stations], segments: [] })),
-    stations: ex.stations.map((s) => {
-      const lines = ex.lines.filter((l) => l.stations.includes(s.id)).map((l) => l.id);
-      return { id: s.id, file: s.id, label: s.label, homeLine: lines[0] ?? '', lines, interchange: lines.length > 1, score: 0, loc: 0 };
-    }),
-    transfers: [],
-    intercity: [],
-  };
+export function listPlace(width: number, height: number, inset: number, list: number): ListPlace {
+  const scale = Math.min((width - 2 * inset) / EXAMPLE_VIEW.width, (height - 2 * inset) / EXAMPLE_VIEW.height);
+  const left = (width - list - LIST_GAP - EXAMPLE_VIEW.width * scale) / 2;
+  if (!(list > 0 && scale > 0 && left >= LIST_PAD)) return { show: false, left: 0, shift: 0 };
+  return { show: true, left, shift: list + LIST_GAP };
 }
 
 /**
@@ -341,39 +361,6 @@ export function exampleIdentity(ex: ExampleMap): CellIdentity {
     scale: networkScale(sample.files),
     complexity: complexityOf({ stations: ex.stations, lines: ex.lines, transfers: [] }, STRIP_G),
   };
-}
-
-/** Room around the head inside the example (the map image's padding) and between the head and the map. */
-const HEAD_PAD = 16;
-const HEAD_GAP = 4;
-
-/** What the head of an example reads: the example as a network and its head lines in image copy `copy`. */
-function headInput(ex: ExampleMap, copy: (typeof imageCopies)[Locale]) {
-  const net = exampleNetwork(ex);
-  const sample = EXAMPLE_SAMPLES[ex.id];
-  return { net, lines: headLines(net, { files: sample.files, stations: ex.stations.length, lines: ex.lines.length }, null, copy) };
-}
-
-/**
- * The map image head over an example (DF17): the map image's own `pushHead` with its rules, the sample repository,
- * branch and stats, the Lines legend, `Metrository` and the slogan, in the screen language's image copy (as the
- * screen map, diff DF13) on paper. `width` is the slot's width in pixels: drawn that wide, so its text keeps the map
- * image's sizes, or as wide as the widest head needs when the slot is narrower, and then scaled down with the slot.
- * Every example's head gets the same box (that width, the tallest head's height), so the map under it keeps its size
- * while the examples change and its stations stay put during the fade.
- */
-export function exampleHeadSvg(ex: ExampleMap, locale: Locale, width: number): string {
-  const copy = imageCopies[locale];
-  const all = EXAMPLE_MAPS.includes(ex) ? EXAMPLE_MAPS : [...EXAMPLE_MAPS, ex];
-  const inputs = new Map(all.map((e) => [e, headInput(e, copy)]));
-  const need = Math.max(...all.map((e) => headMinWidth(inputs.get(e)!.net, inputs.get(e)!.lines, MAP_HEAD, true, copy)));
-  const w = Math.max(Math.round(width), Math.ceil(2 * HEAD_PAD + need));
-  const draw = (e: ExampleMap, out: string[]) => pushHead(out, inputs.get(e)!.net, paper, inputs.get(e)!.lines, MAP_HEAD, HEAD_PAD, HEAD_PAD, w - 2 * HEAD_PAD, true, false, copy);
-  const out: string[] = [];
-  draw(ex, out);
-  const headH = Math.max(...all.map((e) => draw(e, [])));
-  const h = Math.ceil(HEAD_PAD + headH + HEAD_GAP);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}" focusable="false"><rect width="${w}" height="${h}" fill="${paper.bg}"/>${out.join('')}</svg>`;
 }
 
 /** One of the four cards under an example: the poster cell's slot name, value and note, and its picture. */
@@ -522,16 +509,35 @@ class ExampleSvg {
 }
 
 export interface ExampleSlot {
-  /** The example block (head, map and cards, DF17); the same node on every redraw so the rotation carries on. */
+  /** The example block (map with its line list, and cards; DF17, DF23); the same node on every redraw so the rotation carries on. */
   readonly el: HTMLElement;
   /** Screen-language name of the map. */
   label(title: string): void;
-  /** Screen language of the head and the cards (DF17); they are drawn again only when it changes. */
+  /** Screen language of the cards (DF17); they are drawn again only when it changes. */
   language(locale: Locale): void;
 }
 
-/** An SVG string as a node of this page (internal strings only: the head, the Identity pictures, the city drawings). */
+/** An SVG string as a node of this page (internal strings only: the Identity pictures, the city drawings). */
 const svgNode = (svg: string): Element => document.adoptNode(new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement);
+
+/** One example's line list (DF23): a row per line, its colour as a short bar of the map's line and its folder name. */
+function lineSetNode(ex: ExampleMap): HTMLElement {
+  const set = document.createElement('ul');
+  set.className = 'example-line-set';
+  for (const row of exampleLineRows(ex)) {
+    const item = document.createElement('li');
+    item.className = 'example-line';
+    item.dataset.line = row.id;
+    const swatch = document.createElement('span');
+    swatch.className = 'example-swatch';
+    swatch.style.background = row.color;
+    const name = document.createElement('span');
+    name.textContent = row.name;
+    item.append(swatch, name);
+    set.append(item);
+  }
+  return set;
+}
 
 function cardNode(card: ExampleCard): HTMLElement {
   const node = document.createElement('div');
@@ -558,22 +564,27 @@ const REDUCE = '(prefers-reduced-motion: reduce)';
 let slot: ExampleSlot | null = null;
 
 /**
- * The example block of SC1, made once (DF17): `div.example-sheet` holds the paper (`div.example-head` over the map
- * slot `figure.example`) and `div.example-cards`. The head and the cards are hidden from screen readers: the map slot's
- * name says what the block is, and the sample's texts describe no repository of the reader's.
+ * The example block of SC1, made once (DF17, DF23): `div.example-sheet` holds the paper (the line list
+ * `div.example-lines` beside the map slot `figure.example`) and `div.example-cards`. The list and the cards are hidden
+ * from screen readers: the map slot's name says what the block is, and the sample's texts describe no repository of
+ * the reader's.
  */
 export function exampleSlot(): ExampleSlot {
   if (slot) return slot;
   const el = document.createElement('figure');
   el.className = 'example';
   el.setAttribute('role', 'img');
-  const head = document.createElement('div');
-  head.className = 'example-head';
-  head.setAttribute('aria-hidden', 'true');
+  // DF23: the three examples' line lists lie in one grid cell and only the current one shows, so the list keeps the
+  // size of the largest and the map beside it never moves while the examples change. Hidden until it fits.
+  const lines = document.createElement('div');
+  lines.className = 'example-lines example-lines-off';
+  lines.setAttribute('aria-hidden', 'true');
+  lines.style.color = paper.ink;
+  lines.append(...EXAMPLE_MAPS.map(lineSetNode));
   const sheetPaper = document.createElement('div');
   sheetPaper.className = 'example-paper';
   sheetPaper.style.background = paper.bg;
-  sheetPaper.append(head, el);
+  sheetPaper.append(lines, el);
   const cards = document.createElement('div');
   cards.className = 'example-cards';
   cards.setAttribute('aria-hidden', 'true');
@@ -582,11 +593,9 @@ export function exampleSlot(): ExampleSlot {
   sheet.append(sheetPaper, cards);
   const reduce = typeof matchMedia === 'function' ? matchMedia(REDUCE) : null;
 
-  // DF17: which example the head and the cards describe, in which language, and the slot width the head is drawn at.
+  // DF17: which example the cards and the line list describe, and in which language.
   let described = -1;
   let locale: Locale = 'en';
-  let headWidth = 0;
-  const drawHead = () => head.replaceChildren(svgNode(exampleHeadSvg(EXAMPLE_MAPS[described], locale, headWidth || EXAMPLE_VIEW.width)));
   // The three examples' cards lie in one grid cell and only the current set shows, so the cards keep the height of
   // the tallest set and the map above them keeps its size while the examples change.
   const drawCards = () =>
@@ -598,24 +607,33 @@ export function exampleSlot(): ExampleSlot {
         return set;
       }),
     );
-  const showCards = () => [...cards.children].forEach((set, i) => set.classList.toggle('example-card-set-off', i !== described));
-  /** Head and cards for example `i`; a change of example swaps them when the station names swap (halfway). */
+  const showSets = () => {
+    [...cards.children].forEach((set, i) => set.classList.toggle('example-card-set-off', i !== described));
+    [...lines.children].forEach((set, i) => set.classList.toggle('example-line-set-off', i !== described));
+  };
+  /** Cards and line list for example `i`; a change of example swaps them when the station names swap (halfway). */
   const describe = (i: number, redraw = false) => {
     if (i === described && !redraw) return;
     described = i;
-    drawHead();
     if (redraw || !cards.firstChild) drawCards();
-    showCards();
+    showSets();
   };
-  // The head is drawn at the slot's pixel width so its text keeps the map image's sizes; it is drawn again when the
-  // width changes. Its height changes the map's room only, so this never feeds back into the width.
-  if (typeof ResizeObserver === 'function')
-    new ResizeObserver(() => {
-      const w = Math.round(sheetPaper.clientWidth);
-      if (w <= 0 || w === headWidth) return;
-      headWidth = w;
-      if (described >= 0) drawHead();
-    }).observe(sheetPaper);
+  // DF23: the list shows only where the map leaves it room (listPlace), and moves the map over by its width. The slot's
+  // and the list's sizes never depend on that, so this does not feed back; it runs again when either size changes.
+  const place = () => {
+    const layer = el.firstElementChild;
+    const inset = layer ? parseFloat(getComputedStyle(layer).bottom) || 0 : 0;
+    const at = listPlace(el.clientWidth, el.clientHeight, inset, lines.offsetWidth);
+    lines.classList.toggle('example-lines-off', !at.show);
+    lines.style.left = `${at.left}px`;
+    if (at.show) el.style.setProperty('--example-shift', `${at.shift}px`);
+    else el.style.removeProperty('--example-shift');
+  };
+  if (typeof ResizeObserver === 'function') {
+    const sizes = new ResizeObserver(place);
+    sizes.observe(el);
+    sizes.observe(lines);
+  }
 
   let index = 0;
   let busy = false;

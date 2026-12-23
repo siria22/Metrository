@@ -1,79 +1,106 @@
-// v3 morning review rows DF17, DF21 and DF22 (docs/v3-screen-polish/ledger/diff.md):
-//  - DF17: the first screen's example has the map image head above the map and four small cards under it, in the
-//    screen language, with values from the real rules where a hand-drawn map allows them.
+// v3 morning review rows DF17, DF21, DF22 and DF23 (docs/v3-screen-polish/ledger/diff.md):
+//  - DF17: the first screen's example has four small cards under the map, in the screen language, with values from
+//    the real rules where a hand-drawn map allows them.
 //  - DF21: no Identity picture draws a pale city area; Intercity Network keeps its dashed rail.
 //  - DF22: the identity card is a 2×2 grid from 1024px with the comparison card under it.
-// The DOM, the heights at 1440, 1840 and 360 and the swap with the example are measured by tests/browser/s26.slow.ts
-// and tests/browser/s29.slow.ts.
+//  - DF23 (revises DF17): no map image head over the example; a list of the example's lines (colour and folder name)
+//    stands at the map's left only where the width the map leaves holds it, and never shrinks the map.
+// The DOM, the heights at 1280 and 360, the list at 1840 and the swap with the example are measured by
+// tests/browser/s26.slow.ts, the identity card by tests/browser/s29.slow.ts.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CITY_IDS, imageCopies } from '../src/design/copy';
-import { EXAMPLE_MAPS, EXAMPLE_OWNER, EXAMPLE_SAMPLES } from '../src/design/examples';
+import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_SAMPLES, EXAMPLE_VIEW } from '../src/design/examples';
 import { identityPictures, type Picture } from '../src/design/pictures';
 import { tokens } from '../src/design/tokens';
 import { cityG, complexitySign } from '../src/identity';
 import { cellTexts } from '../src/render/poster';
-import { exampleCards, exampleHeadSvg, exampleIdentity, exampleNetwork } from '../src/ui/examples';
+import { THEMES, lineColor } from '../src/render/render';
+import { LIST_GAP, LIST_PAD, exampleCards, exampleIdentity, exampleLineRows, listPlace } from '../src/ui/examples';
 import { pictureSvg } from '../src/ui/picture';
 
 const HANGUL = /[\u3131-\u318E\uAC00-\uD7A3]/;
-const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-const texts = (svg: string) => [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => unescape(m[1]));
+const css = readFileSync(fileURLToPath(new URL('../src/ui/style.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-describe('DF17: the map image head over the example', () => {
-  for (const ex of EXAMPLE_MAPS)
-    for (const locale of ['ko', 'en'] as const) {
-      it(`${ex.id} (${locale}): rules, sample repository, branch, stats, legend of its lines, brand and English slogan`, () => {
-        const copy = imageCopies[locale];
-        const sample = EXAMPLE_SAMPLES[ex.id];
-        const svg = exampleHeadSvg(ex, locale, 640);
-        const t = texts(svg);
-        expect(svg.match(/class="hd-rule"/g)).toHaveLength(2);
-        expect(t).toContain(`${EXAMPLE_OWNER}/${sample.name}`);
-        expect(t).toContain(sample.branch);
-        expect(t).toContain(copy.stats(sample.files, ex.stations.length, ex.lines.length));
-        expect(t).toContain(copy.legend);
-        expect(t).toContain('Metrository');
-        expect(t).toContain('Every repository has its own world.');
-        // One legend row per line of the example, each named by the sample's folder name.
-        expect([...svg.matchAll(/<g class="lg" data-line="([^"]+)"/g)].map((m) => m[1]).sort()).toEqual(ex.lines.map((l) => l.id).sort());
-        for (const l of ex.lines) expect(t).toContain(sample.lineNames[l.id]);
-        // The head words follow the screen language (diff DF13); the slogan stays English in both (DF14).
-        expect(t.some((x) => HANGUL.test(x))).toBe(locale === 'ko');
-      });
+describe('DF23: the map alone on the paper, its lines listed beside it where there is room', () => {
+  it('lists the lines of each example in its own order, named by the folder names of its sample, in the colours the map draws', () => {
+    for (const ex of EXAMPLE_MAPS) {
+      const rows = exampleLineRows(ex);
+      const sample = EXAMPLE_SAMPLES[ex.id];
+      expect(rows.map((r) => r.id)).toEqual(ex.lines.map((l) => l.id));
+      expect(rows.map((r) => r.name)).toEqual(ex.lines.map((l) => sample.lineNames[l.id]));
+      expect(rows.map((r) => r.color)).toEqual(ex.lines.map((l) => lineColor(EXAMPLE_LINE_COLORS[l.id], THEMES.paper)));
+      // Folder names, the same in both screen languages: the list has no screen copy.
+      for (const r of rows) expect(HANGUL.test(r.name), r.name).toBe(false);
     }
-
-  it('is drawn at the slot width, or at the narrowest width the head needs and scaled down with the slot', () => {
-    const width = (svg: string) => Number(/viewBox="0 0 (\d+) /.exec(svg)![1]);
-    const ex = EXAMPLE_MAPS[0];
-    expect(width(exampleHeadSvg(ex, 'ko', 1048))).toBe(1048);
-    const narrow = width(exampleHeadSvg(ex, 'ko', 312));
-    expect(narrow).toBeGreaterThan(312);
-    expect(width(exampleHeadSvg(ex, 'ko', narrow))).toBe(narrow);
+    // Each example's list differs, so the list visibly changes with the example.
+    expect(new Set(EXAMPLE_MAPS.map((ex) => exampleLineRows(ex).map((r) => r.name).join(','))).size).toBe(3);
   });
 
-  it('gives the three heads one box at every width, so the map under them keeps its size while the examples change', () => {
-    for (const locale of ['ko', 'en'] as const)
-      for (const w of [312, 648, 1048]) {
-        const boxes = EXAMPLE_MAPS.map((ex) => /viewBox="([^"]+)"/.exec(exampleHeadSvg(ex, locale, w))![1]);
-        expect(new Set(boxes).size, `${locale} ${w}: ${boxes}`).toBe(1);
-      }
-  });
-
-  it('keeps a sample for every example: owner user as in the repository field placeholder, every line named', () => {
-    expect(EXAMPLE_OWNER).toBe('user');
+  it('keeps a sample for every example with every line named', () => {
     for (const ex of EXAMPLE_MAPS) {
       const sample = EXAMPLE_SAMPLES[ex.id];
       expect(sample, ex.id).toBeDefined();
       expect(Object.keys(sample.lineNames).sort()).toEqual(ex.lines.map((l) => l.id).sort());
-      for (const name of Object.values(sample.lineNames)) expect(HANGUL.test(name)).toBe(false);
-      const net = exampleNetwork(ex);
-      expect(net.meta).toMatchObject({ owner: 'user', name: sample.name, ref: sample.branch });
-      expect(net.stations.filter((s) => s.interchange).map((s) => s.id).sort()).toEqual(
-        ex.stations.filter((s) => ex.lines.filter((l) => l.stations.includes(s.id)).length > 1).map((s) => s.id).sort(),
-      );
     }
+  });
+
+  const INSET = 6;
+  const scaleOf = (w: number, h: number) => Math.min(w / EXAMPLE_VIEW.width, h / EXAMPLE_VIEW.height);
+
+  it('hides the list where the map fills the width: 360 (slot 324×260) and a narrow 1024 slot', () => {
+    expect(listPlace(324, 260, INSET, 110).show).toBe(false);
+    expect(listPlace(400, 420, INSET, 110).show).toBe(false);
+    // Not measured yet (no layout): hidden.
+    expect(listPlace(1116, 411, INSET, 0).show).toBe(false);
+  });
+
+  it('shows it at 1440 and 1840 slot sizes (716×411, 1116×411) left of the map, centred with it', () => {
+    for (const w of [716, 1116]) {
+      const at = listPlace(w, 411, INSET, 110);
+      expect(at.show, String(w)).toBe(true);
+      const map = EXAMPLE_VIEW.width * scaleOf(w - 2 * INSET, 411 - 2 * INSET);
+      expect(at.left).toBeCloseTo((w - 110 - LIST_GAP - map) / 2, 6);
+      expect(at.shift).toBe(110 + LIST_GAP);
+    }
+  });
+
+  it('shows the list exactly when it fits, never shrinks the map, and keeps LIST_PAD outside and LIST_GAP before the map', () => {
+    let shown = 0;
+    let hidden = 0;
+    for (let w = 200; w <= 1600; w += 7)
+      for (const h of [260, 300, 411, 520])
+        for (const list of [60, 110, 180]) {
+          const at = listPlace(w, h, INSET, list);
+          const full = scaleOf(w - 2 * INSET, h - 2 * INSET);
+          const map = EXAMPLE_VIEW.width * full;
+          const fits = (w - list - LIST_GAP - map) / 2 >= LIST_PAD;
+          expect(at.show, `${w}×${h} list ${list}`).toBe(fits);
+          if (!at.show) {
+            hidden++;
+            continue;
+          }
+          shown++;
+          // The map in the room the shift leaves (the SVG fits it there and centres it) keeps its full-width scale.
+          const room = w - 2 * INSET - at.shift;
+          expect(scaleOf(room, h - 2 * INSET)).toBeCloseTo(full, 9);
+          const mapLeft = INSET + at.shift + (room - map) / 2;
+          expect(at.left).toBeGreaterThanOrEqual(LIST_PAD);
+          expect(at.left + list + LIST_GAP).toBeCloseTo(mapLeft, 6);
+          expect(w - (mapLeft + map)).toBeCloseTo(at.left, 6);
+        }
+    expect(shown).toBeGreaterThan(100);
+    expect(hidden).toBeGreaterThan(100);
+  });
+
+  it('takes no room from the map: the list lies over the paper, and the map layer moves over by --example-shift', () => {
+    expect(css).toMatch(/\.example-paper \{[^}]*position: relative;/);
+    expect(css).toMatch(/\.example-lines \{[^}]*position: absolute;/);
+    expect(css).toMatch(/\.example-layer \{[^}]*left: calc\(var\(--space-2\) \+ var\(--example-shift, 0px\)\);/);
+    // One grid cell for the three lists: the list keeps the largest list's size while the examples change.
+    expect(css).toMatch(/\.example-line-set \{[^}]*grid-area: 1 \/ 1;/);
+    expect(css).not.toMatch(/example-head/);
   });
 });
 
@@ -132,7 +159,6 @@ describe('DF21: Identity pictures draw lines and stations only', () => {
 });
 
 describe('DF22: the identity card grid', () => {
-  const css = readFileSync(fileURLToPath(new URL('../src/ui/style.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   it('is one column under 1024px and two from 1024px, rows stretching both cards', () => {
     expect(css).toMatch(/\.id-grid \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);/);
     const wide = css.slice(css.indexOf('@media (min-width: 1024px)'));

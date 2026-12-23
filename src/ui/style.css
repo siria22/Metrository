@@ -529,9 +529,10 @@ input {
 }
 
 /*
- * DF17: the example block. One paper sheet holds the map image head (rules, sample repository, Lines legend,
- * Metrository, slogan) over the map; four small cards with the poster cells' texts sit under it. From 1024px the block
- * stretches to the height of the text column beside it and the map takes what the head and the cards leave.
+ * DF17, DF23: the example block. One paper sheet holds the map alone; four small cards with the poster cells' texts
+ * sit under it. From 1024px the block stretches to the height of the text column beside it and the map takes what the
+ * cards leave. Where the map leaves room beside it, the example's lines stand in a column at its left (src/ui/examples.ts
+ * `listPlace` decides and sets `--example-shift`, which moves the map over by the list's width).
  */
 .example-sheet {
   display: flex;
@@ -545,6 +546,7 @@ input {
 }
 
 .example-paper {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -552,10 +554,46 @@ input {
   border-radius: var(--radius-control);
 }
 
-.example-head svg {
-  display: block;
-  width: 100%;
-  height: auto;
+/* The three examples' line lists share one cell, so the list keeps the size of the largest while the examples change. */
+.example-lines {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  width: max-content;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.example-lines-off,
+.example-line-set-off {
+  visibility: hidden;
+}
+
+.example-line-set {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.example-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.example-swatch {
+  flex: none;
+  width: 20px;
+  height: 6px;
+  border-radius: 3px;
 }
 
 .example {
@@ -1774,6 +1812,7 @@ figure.example {
 .example-layer {
   position: absolute;
   inset: var(--space-2);
+  left: calc(var(--space-2) + var(--example-shift, 0px));
 }
 
 .example-layer svg {

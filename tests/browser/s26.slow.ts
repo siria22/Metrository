@@ -8,14 +8,18 @@
  *  - AC1-4 at 1280px: three examples, the next every 6 s (5.5 to 6.5 s apart), the fourth is the first again; a
  *    station both examples have keeps its circle and name nodes, at least one moves, its name moves with it; the map
  *    slot has station names only; the first screen asks GitHub for nothing.
- *  - Diff DF17 at 1280px: above the map the map image head (sample repository, 노선 legend, Metrository, the English
- *    slogan), under it four cards 유형, 도시 구성, 규모, 복잡도 with a picture each; the head names the next sample when
- *    the station names change; the block ends where the text column ends.
+ *  - Diff DF17 at 1280px: under the map four cards 유형, 도시 구성, 규모, 복잡도 with a picture each; the block ends
+ *    where the text column ends. Diff DF23: no map image head, the paper holds the map and its line list only; the
+ *    list shows exactly when the width the map leaves holds it (src/ui/examples.ts listPlace), and its folder names
+ *    change when the station names change.
+ *  - Diff DF23 at 1840×930: the list shows left of the map, one row per line with the map's colour, without touching the
+ *    map; through the first change the map slot, the map drawing and the list keep their boxes; with
+ *    prefers-reduced-motion no station moves during the first change while the list shows.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
  *  - AC1-5: hovering a line thickens it, draws it last, fades the other lines and the stations off it to 0.14 over
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
  *    Touch taps (synthetic touch pointer events) latch, toggle off on the same line, off on a tap outside.
- *  - 360px: the slot is inside the width and 260px tall (Figma 폭 360 참고 189:710).
+ *  - 360px: the slot is inside the width and 260px tall (Figma 폭 360 참고 189:710); the line list is hidden (DF23).
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -23,6 +27,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
+import { EXAMPLE_MAPS } from '../../src/design/examples';
+import { LIST_GAP, LIST_PAD, exampleLineRows } from '../../src/ui/examples';
 
 /** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
 function freePort(): Promise<number> {
@@ -72,7 +78,7 @@ const harness: Plugin = {
 };
 
 /** A page over the DevTools protocol: viewport and reduced motion are emulated. */
-async function runPage(browser: string, url: string, width: number, reduced: boolean): Promise<Report> {
+async function runPage(browser: string, url: string, width: number, reduced: boolean, height = 800): Promise<Report> {
   const result = new Promise<string>((resolve) => (deliver = resolve));
   const profile = mkdtempSync(join(tmpdir(), 'metrository-s26-'));
   const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--lang=ko-KR', 'about:blank'];
@@ -101,7 +107,7 @@ async function runPage(browser: string, url: string, width: number, reduced: boo
         pending.set(++id, resolve);
         ws.send(JSON.stringify({ id, method, params }));
       });
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: width < 1024 });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 1024 });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
     await send('Page.navigate', { url });
     const body = await result;
@@ -135,7 +141,7 @@ async function main(): Promise<number> {
     console.log('move', JSON.stringify(m));
     check(!m.failure, `move: driver finished (${m.failure})`);
     check(m.label === '예시 노선도' && m.role === 'img', `slot is an image named 예시 노선도 (${m.role}, ${m.label})`);
-    const sets: { at: number; names: string; repo: string }[] = m.sets ?? [];
+    const sets: { at: number; names: string; lines: string }[] = m.sets ?? [];
     check(sets.length === 4, `A-2: four example name sets in 19.8 s (got ${sets.length}: ${sets.map((s) => s.at)})`);
     const gaps = sets.slice(2).map((s, i) => s.at - sets[i + 1].at);
     check(gaps.length === 2 && gaps.every((g) => g >= 5500 && g <= 6500), `A-2a: changes 5500-6500 ms apart (${gaps})`);
@@ -149,12 +155,15 @@ async function main(): Promise<number> {
     const text = String(m.allText ?? '');
     check(!/Lines|노선|Metrository|files|유형|도시 구성|규모|복잡도/.test(text), `DF17: the map slot itself has station names only (${text.slice(0, 80)})`);
     const sh = m.sheet ?? {};
-    const head: string[] = sh.head ?? [];
-    check(head.some((x) => /^user\//.test(x)) && head.includes('main') && head.includes('노선') && head.includes('Metrository') && head.includes('Every repository has its own world.'), `DF17: the head has the sample repository, branch, 노선, brand and English slogan (${head.slice(0, 8)})`);
-    check(sh.headHidden === 'true' && sh.cardsHidden === 'true', 'DF17: head and cards are hidden from screen readers (the slot name speaks for the block)');
+    const paperText = String(sh.paperText ?? '');
+    check(sh.heads === 0 && JSON.stringify(sh.paperParts) === JSON.stringify(['example-lines' + (sh.list?.shown ? '' : ' example-lines-off'), 'example']) && !/user\/|Metrository|Every repository|노선|파일|역 \d/.test(paperText), `DF23: no head over the map, the paper holds the line list and the map only (${sh.heads}, ${sh.paperParts}, ${paperText.slice(0, 60)})`);
+    check(sh.list?.hidden === 'true' && sh.cardsHidden === 'true', 'DF17, DF23: line list and cards are hidden from screen readers (the slot name speaks for the block)');
     check(JSON.stringify(sh.cardSlots) === JSON.stringify(['유형', '도시 구성', '규모', '복잡도']) && sh.cardPictures === 4 && sh.cardSets === 3, `DF17: four cards with a picture each, one set per example (${sh.cardSlots}, ${sh.cardPictures}, ${sh.cardSets})`);
     check(sh.cardValues?.[3]?.startsWith('<'), `DF17: the complexity card signs the example simpler than every city (${sh.cardValues})`);
-    check(new Set(sets.slice(0, 3).map((s) => s.repo)).size === 3 && sets[3]?.repo === sets[0]?.repo, `DF17: the head names each example's sample as its names come in (${sets.map((s) => s.repo)})`);
+    const rowsOf = (i: number) => exampleLineRows(EXAMPLE_MAPS[i]).map((row) => row.name).join(',');
+    check([0, 1, 2, 0].every((ex, i) => sets[i]?.lines === rowsOf(ex)), `DF23: the line list names each example's lines as its station names come in (${sets.map((s) => s.lines)})`);
+    const fits = (l: Report) => l.fig && l.list && (l.fig.width - l.list.width - LIST_GAP - 480 * l.scale) / 2 >= LIST_PAD;
+    check(sh.list && sh.list.shown === !!fits(sh.list), `DF23: at 1280 the list shows exactly when it fits beside the map (${JSON.stringify(sh.list)})`);
     check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);
     check(m.githubOnFirst?.length === 0, `the first screen asks GitHub for nothing (${m.githubOnFirst})`);
 
@@ -198,6 +207,29 @@ async function main(): Promise<number> {
     check(Math.abs(n.box?.height - 260) < 1, `narrow: slot 260px tall (${n.box?.height})`);
     check(n.svg?.width > 280 && n.svg?.height > 200, `narrow: the drawing fills the slot (${JSON.stringify(n.svg)})`);
     check(n.scroll?.scrollWidth <= n.scroll?.clientWidth, 'narrow: no horizontal scroll');
+    check(n.list?.shown === false && n.list?.scale > 0 && !fits(n.list), `DF23: at 360 the map fills the width and the line list is hidden (${JSON.stringify(n.list)})`);
+
+    const w = await runPage(browser, `${base}?s26=wide`, 1840, false, 930);
+    console.log('wide', JSON.stringify(w));
+    check(!w.failure, `wide: driver finished (${w.failure})`);
+    const f = w.first ?? {};
+    check(f.shown === true && f.hidden === 'true' && fits(f), `DF23: at 1840×930 the line list shows, hidden from screen readers (${JSON.stringify(f)})`);
+    check(f.list && f.svg && f.fig && f.list.left - f.fig.left >= LIST_PAD - 0.5 && f.list.left + f.list.width + LIST_GAP <= f.svg.left + 0.5, `DF23: the list stands left of the map box, LIST_PAD from the paper and LIST_GAP from the map (${JSON.stringify(f)})`);
+    const fullScale = f.fig ? Math.min((f.fig.width - 2 * f.inset) / 480, (f.fig.height - 2 * f.inset) / 380) : 0;
+    check(Math.abs(f.scale - fullScale) < 0.002, `DF23: the list does not shrink the map (scale ${f.scale}, without the list ${fullScale.toFixed(3)})`);
+    const rows: { line: string; name: string; swatch: string }[] = w.rows ?? [];
+    const lastShown = EXAMPLE_MAPS[1];
+    check(rows.map((row) => row.name).join(',') === exampleLineRows(lastShown).map((row) => row.name).join(',') && rows.every((row) => row.swatch && row.swatch === w.strokes?.[row.line]), `DF23: one row per line of the example shown, each in the colour the map draws it (${JSON.stringify(rows)} / ${JSON.stringify(w.strokes)})`);
+    check(w.nameSets === 2 && w.pairs === 2 && JSON.stringify(w.lists) === JSON.stringify([rowsOf(0), rowsOf(1)]), `DF23: the list changes in the same moment as the station names (${w.nameSets} name sets, ${w.pairs} pairs, ${w.lists})`);
+    check(w.boxes?.fig === 1 && w.boxes?.svg === 1 && w.boxes?.list === 1 && JSON.stringify(w.boxes?.shown) === '["true"]', `DF23: map slot, map box and list keep their boxes through the change (${JSON.stringify(w.boxes)})`);
+    check(w.scroll?.scrollWidth <= w.scroll?.clientWidth, 'wide: no horizontal scroll');
+    check(w.errors?.length === 0, `wide: console errors 0 (${w.errors?.slice(0, 3)})`);
+
+    const wr = await runPage(browser, `${base}?s26=reduce`, 1840, true, 930);
+    console.log('wide reduce', JSON.stringify(wr));
+    check(!wr.failure && wr.list?.shown === true, `wide reduce: driver finished with the list shown (${wr.failure}, ${JSON.stringify(wr.list)})`);
+    check(wr.first >= 5500 && wr.firstEnd > wr.first && wr.movedDuringFirst === 0, `DF23 with A-3a: no station moved during the first change while the list shows (${wr.first}-${wr.firstEnd}, ${wr.movedDuringFirst})`);
+    check(wr.errors?.length === 0, `wide reduce: console errors 0 (${wr.errors?.slice(0, 3)})`);
   } finally {
     await server.close();
   }
