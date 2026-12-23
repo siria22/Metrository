@@ -251,6 +251,14 @@ input {
   cursor: pointer;
 }
 
+/* Diff DF33: 「(v1.0)」 right of the brand name, smaller and in the secondary text colour; it never wraps. */
+.brand-version {
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
 .logo {
   position: relative;
   flex: none;

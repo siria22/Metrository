@@ -229,6 +229,9 @@ const clockEn = (ms: number): string => {
   return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
+/** Diff DF33: the version label right of the brand, major.minor of package.json: 「(v1.0)」, the same in both languages. */
+const versionLabel = (version: string) => `(v${version.split('.').slice(0, 2).join('.')})`;
+
 const presetNamesKo: Record<PresetId, string> = { simple: '간단히', normal: '보통', detailed: '자세히' };
 const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Standard', detailed: 'Detailed' };
 
@@ -247,6 +250,7 @@ const ko = {
     locale: '화면 언어',
     /** S27: the top bar button that opens the load panel over SC2 (PRD R9, ia.json SC2.1). */
     load: '다른 저장소 불러오기',
+    version: versionLabel,
   },
 
   form: {
@@ -533,6 +537,7 @@ const en: ScreenCopy = {
   top: {
     locale: 'Screen language',
     load: 'Load another repository',
+    version: versionLabel,
   },
 
   form: {

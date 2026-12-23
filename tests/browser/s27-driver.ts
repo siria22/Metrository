@@ -2,7 +2,8 @@
 // to /__s27_result. Mode from `?s27=`: `head` (AC2-1 header row: name and buttons, stuck under the top bar at the
 // page bottom, no result line; CASES C-3, D-1), `load` (AC2-2 load panel: fields, scrim, a held answer locks the panel
 // and the header buttons, unlock after the map and after a failure; CASES C-4 to C-7), `tip` (AC2-3 legend tooltip by
-// mouse and by touch; CASES D-3) or `sheet` (AC2-4 the settings sheet under 1024px; CASES D-4, D-5).
+// mouse and by touch; CASES D-3), `sheet` (AC2-4 the settings sheet under 1024px; CASES D-4, D-5) or `version`
+// (diff DF33: the version label right of the brand, on the map screen and back on the first screen, on one row).
 type Measured = Record<string, unknown>;
 export {};
 
@@ -310,6 +311,49 @@ async function sheet(r: Measured): Promise<void> {
   r.closed = { shown: shown($('.panel')) };
 }
 
+/** Diff DF33: the brand's version label and the top bar's first row on the screen shown now. */
+function versionRow(): Measured {
+  const bar = $('.topbar')!;
+  const brand = $('[data-key="brand"]')!;
+  const name = brand.querySelector('span:not(.brand-version)');
+  const ver = $('[data-key="app-version"]');
+  const lang = bar.querySelector('.segment');
+  // The secondary text colour as the browser resolves it, from a probe that uses the same token.
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--color-text-secondary)';
+  bar.append(probe);
+  const secondary = getComputedStyle(probe).color;
+  probe.remove();
+  const mid = (el: Element | null) => {
+    const b = box(el)!;
+    return (b.top + b.bottom) / 2;
+  };
+  const verStyle = ver ? getComputedStyle(ver) : null;
+  return {
+    text: ver?.textContent,
+    inBrand: !!ver && brand.contains(ver),
+    rightOfName: !!ver && !!name && box(ver)!.left >= box(name)!.right,
+    sameLine: !!ver && !!name && Math.abs(mid(ver) - mid(name)) < 4,
+    verLines: ver ? ver.getClientRects().length : 0,
+    smaller: !!verStyle && !!name && parseFloat(verStyle.fontSize) < parseFloat(getComputedStyle(name).fontSize),
+    colour: verStyle?.color === secondary,
+    brandAndLangRow: !!lang && Math.abs(mid(brand) - mid(lang)) < 4,
+    barHeight: box(bar)!.height,
+    insideBar: [...bar.children].every((c) => box(c)!.right <= innerWidth + 0.5 && box(c)!.left >= -0.5),
+    scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  };
+}
+
+async function version(r: Measured): Promise<void> {
+  await until(() => $('.map-area svg') && !$('.notice .progress'), 'map');
+  await wait(200);
+  r.map = versionRow();
+  click('brand');
+  await until(() => $('[data-key="build"]'), 'first screen');
+  await wait(200);
+  r.first = versionRow();
+}
+
 async function main(): Promise<void> {
   const mode = new URLSearchParams(location.search).get('s27');
   const r: Measured = { mode };
@@ -317,6 +361,7 @@ async function main(): Promise<void> {
     if (mode === 'head') await head(r);
     else if (mode === 'load') await load(r);
     else if (mode === 'tip') await tip(r);
+    else if (mode === 'version') await version(r);
     else await sheet(r);
   } catch (e) {
     r.failure = String(e);

@@ -22,6 +22,7 @@ const SHAPE_SAMPLES: unknown[][] = [
 
 /** Arguments to call each copy function with. Every function in the copy trees must have a row. */
 export const SAMPLES: Record<string, unknown[][]> = {
+  'top.version': [['1.0.0'], ['12.3.4']],
   'status.files': [[120, 201]],
   'status.done': [[48, 7], [1, 1]],
   'status.capped': [[1], [1500]],
