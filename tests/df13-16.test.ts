@@ -244,6 +244,17 @@ const DF25_SCALE: Record<string, [before: number, after: number]> = {
   'expressjs/express': [0.519, 0.462],
 };
 const df25 = (key: string) => DF25_SCALE[key][1] / DF25_SCALE[key][0];
+/**
+ * Diff DF26 breaks the Type cell's lines before a type name, never inside it. The English closeness line of ky and vite
+ * (nearest Modular Metropolis) then takes a line more, so their English maps are smaller again; the other cases keep
+ * their lines. Same rule as DF25: the target is scaled by the English generate map scale after DF26 over the one
+ * before it, both measured at the DF26 build (2026-12-23; before = commit 73932fe).
+ */
+const DF26_SCALE: Record<string, [before: number, after: number]> = {
+  'vitejs/vite': [0.522, 0.485],
+  'sindresorhus/ky': [0.926, 0.868],
+};
+const df26 = (key: string) => (DF26_SCALE[key] ? DF26_SCALE[key][1] / DF26_SCALE[key][0] : 1);
 
 /** The five cases Sirius measured (hono with the app's settings, the four fixtures with the generate defaults) and Korean hono and express. */
 const BAND_CASES: { name: string; lang: Locale; svg: string; res: MetroResult; target?: number }[] = [];
@@ -263,7 +274,7 @@ const GEN: [string, number, number, Locale[]][] = [
 ];
 for (const [repo, before, after, langs] of GEN) {
   const res = generate(loadFixture(repo), withConfig({}));
-  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? ((before + after) / 2) * df25(repo) : undefined });
+  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? ((before + after) / 2) * df25(repo) * df26(repo) : undefined });
 }
 
 /** Room for a row's name in a band column at legend scale k: the column less the swatch, its gap and 12 after (poster.ts). */
@@ -299,7 +310,7 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
     });
 
     if (c.target !== undefined)
-      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back, less what the DF25 Type lines take)`, () => {
+      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back, less what the DF25 and DF26 Type lines take)`, () => {
         expect(b.mapScale).toBeGreaterThanOrEqual(c.target!);
       });
   }
