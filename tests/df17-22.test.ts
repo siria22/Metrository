@@ -126,7 +126,7 @@ describe('DF17: four cards under the example, as the poster cells', () => {
         expect(cards.map((c) => c.slot)).toEqual(['type', 'urban', 'scale', 'complexity']);
         expect(cards.map((c) => c.text)).toEqual(cellTexts(id, copy));
         expect(cards.map((c) => c.text.slot)).toEqual([copy.slots.type, copy.slots.urban, copy.slots.scale, copy.slots.complexity]);
-        for (const c of cards) expect(c.text.notes).toHaveLength(1);
+        cards.forEach((c, i) => expect(c.text.notes).toHaveLength(i === 0 ? 2 : 1));
         const c = id.complexity;
         expect(cards[3].text.value).toBe(copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
         expect(cards[3].picture).toContain(`data-city="${c.nearest}"`);

@@ -1,7 +1,7 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
 // Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each, then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
+// each (two in the Type cell, diff DF25), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
 import { CITY_ART, cityArt } from '../design/city-art';
@@ -59,7 +59,8 @@ export interface ArtOptions {
 
 /** The parts of the Identity result the poster cells show. `IdentityResult` fits it. */
 export interface PosterIdentity {
-  archetype: { primary: string | null };
+  /** The type, and the second type mixed into it (the Type cell's structure line, diff DF25); none when absent. */
+  archetype: { primary: string | null; secondary?: string | null };
   /** Type name as shown: "Hub City", "The Modular Hub", or "Unclassified". */
   combined: string;
   /** Nearest and second type and weak match (SYSTEM §1 IdentityResult, §4-5). */
@@ -287,22 +288,23 @@ function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['p
 }
 
 /**
- * The Type cell (diff DF6, DF7): the value is always a type name, the classified one or else the nearest. An
- * Unclassified repository's notes say its shape is its own, then how close the nearest type is; a classified one's
- * say only the closeness (SYSTEM §4-5 v3). No next-type line.
+ * The Type cell (diff DF6, DF7, DF25): the value is always a type name, the classified one or else the nearest, and
+ * two note lines follow the screen card's rule. A classified repository's notes are the type's structure sentence
+ * (with the second type when one shows), then how close the nearest type is; an Unclassified one's say its shape is
+ * its own, then the closeness with the nearest type's shape (SYSTEM §4-5 v3). No next-type line.
  */
 export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree'>, copy: ImageCopy): CellText {
-  const closeness = copy.closeTo(identity.nearest, identity.degree);
-  if (identity.archetype.primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [closeness] };
-  return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, closeness] };
+  const { primary, secondary = null } = identity.archetype;
+  if (primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [copy.typeLine(primary, secondary), copy.closeTo(identity.nearest, identity.degree)] };
+  return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, copy.closeToShape(identity.nearest, identity.degree)] };
 }
 
 /** What the four cells read from the Identity result. */
 export type CellIdentity = Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree' | 'urban' | 'scale' | 'complexity'>;
 
 /**
- * The four cells' texts in poster order (Type, City, Scale, Complexity), each with one note line or, for an
- * Unclassified type, two. The first screen's example cards write the same texts (diff DF17).
+ * The four cells' texts in poster order (Type, City, Scale, Complexity): the Type cell with two note lines (diff
+ * DF25), the others with one. The first screen's example cards write the same texts (diff DF17).
  */
 export function cellTexts(identity: CellIdentity, copy: ImageCopy): CellText[] {
   const c = identity.complexity;
@@ -376,7 +378,7 @@ const DEFAULT_RENDER: Pick<RenderConfig, 'showLabels' | 'showLegend'> = { showLa
  * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch, last commit and stats
  * on the left, `Metrository` and the slogan on the right, between two rules) at the full width inside the poster
  * padding, the Lines legend band under the map (diff DF3, DF12), the four Identity cells (Type, City, Scale,
- * Complexity) each with a note line, and at the foot only the scan line and the share-link QR. No QR and no scan line
+ * Complexity) with their note lines, and at the foot only the scan line and the share-link QR. No QR and no scan line
  * when `shareLink` is null, no date line when `lastCommit` is null. Text is in `art.lang` (diff DF11).
  * Same input, same string.
  */

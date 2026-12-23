@@ -14,6 +14,12 @@ export function leaves(tree: Tree, prefix = ''): [string, unknown][] {
 /** Shape of a leaf: strings and objects by kind, functions by kind and parameter count. */
 export const shape = (v: unknown) => (typeof v === 'function' ? `function/${v.length}` : typeof v);
 
+/** DF25: the closeness line with the nearest type's shape, for every type and degree word. */
+const SHAPE_SAMPLES: unknown[][] = [
+  ['Hub City', 'somewhat'], ['Linear Town', 'fairly'], ['Loop Network', 'very'],
+  ['Grid City', 'somewhat'], ['Modular Metropolis', 'fairly'], ['Branching City', 'very'],
+];
+
 /** Arguments to call each copy function with. Every function in the copy trees must have a row. */
 export const SAMPLES: Record<string, unknown[][]> = {
   'status.files': [[120, 201]],
@@ -38,6 +44,7 @@ export const SAMPLES: Record<string, unknown[][]> = {
   'identity.urbanGloss': [['Single City']],
   'identity.scaleGloss': [['Town']],
   'identity.closeTo': [['Modular Metropolis', 'somewhat'], ['Grid City', 'fairly'], ['Hub City', 'very']],
+  'identity.closeToShape': SHAPE_SAMPLES,
   'identity.compare': [['osaka', 'like'], ['hong-kong', 'simpler'], ['new-york', 'more']],
   'identity.score': [[24.448], [1234.5]],
   'identity.sign': [['beijing', '='], ['osaka', '≤'], ['tokyo', '≥'], ['hong-kong', '<'], ['new-york', '>']],
@@ -59,6 +66,8 @@ export const SAMPLES: Record<string, unknown[][]> = {
   stats: [[201, 48, 7], [1, 1, 1]],
   lastCommit: [['2026-12-19']],
   closeTo: [['Modular Metropolis', 'somewhat'], ['Grid City', 'very']],
+  typeLine: [['Hub City', null], ['Hub City', 'Loop Network']],
+  closeToShape: SHAPE_SAMPLES,
   urbanLine: [['Single City'], ['Archipelago']],
   scaleLine: [['Town'], ['Metropolis']],
   compare: [['osaka', '='], ['seoul', '≤'], ['seoul', '≥'], ['hong-kong', '<'], ['new-york', '>']],

@@ -136,10 +136,10 @@ describe('DF6, DF7: the type item names a type and never says unclassified', () 
     expect(lines(classified, 'en')).toEqual(['Type', 'Hub City', 'Lines gather at one hub', 'Very close to Hub City']);
   });
 
-  it('unclassified: the nearest type, the unique-shape sentence and the closeness line, weak or not', () => {
+  it('unclassified: the nearest type, the unique-shape sentence and the closeness line with its shape, weak or not (DF25)', () => {
     for (const weak of [true, false]) {
-      expect(lines(unclassified(weak), 'ko'), `weak ${weak}`).toEqual(['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', 'Modular Metropolis에 조금 가까워요']);
-      expect(lines(unclassified(weak), 'en'), `weak ${weak}`).toEqual(['Type', 'Modular Metropolis', 'This repository has a shape all its own', 'Somewhat close to Modular Metropolis']);
+      expect(lines(unclassified(weak), 'ko'), `weak ${weak}`).toEqual(['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', '단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 조금 가까워요']);
+      expect(lines(unclassified(weak), 'en'), `weak ${weak}`).toEqual(['Type', 'Modular Metropolis', 'This repository has a shape all its own', 'Somewhat close to Modular Metropolis, where stations form several close-knit groups']);
     }
   });
 
@@ -174,7 +174,7 @@ describe('DF6, DF7: the type item names a type and never says unclassified', () 
         const [type] = identityCard(id, screenCopy[lang], repo);
         expect(type.value, `${repo} ${lang}`).toBe(id.nearest);
         expect(['미분류', 'Unclassified'], `${repo} ${lang}`).not.toContain(type.value);
-        expect(type.glosses, `${repo} ${lang}`).toEqual([screenCopy[lang].identity.unique, screenCopy[lang].identity.closeTo(id.nearest, id.degree)]);
+        expect(type.glosses, `${repo} ${lang}`).toEqual([screenCopy[lang].identity.unique, screenCopy[lang].identity.closeToShape(id.nearest, id.degree)]);
       }
     }
   });
