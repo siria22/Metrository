@@ -76,6 +76,14 @@ const scaleOf = (svg: SVGSVGElement) => {
   return Math.min(r.width / vb.width, r.height / vb.height) / Math.min(r.width / w, r.height / h);
 };
 
+/** What the screen language may and may not change in a map: its frame, its station marks and its head text. */
+const mapOf = (svg: SVGSVGElement) => ({
+  viewBox: svg.getAttribute('viewBox'),
+  stations: [...svg.querySelectorAll('circle.st, circle.st-x')].map((c) => `${c.getAttribute('cx')},${c.getAttribute('cy')}`),
+  legend: svg.querySelector('.hd-legend text')?.textContent ?? null,
+  stats: svg.querySelector('.hd-stats')?.textContent ?? null,
+});
+
 async function first(r: Measured): Promise<void> {
   // The example maps are an inline SVG since v3 S26; their rotation is measured in tests/browser/s26.slow.ts.
   const fig = await until(() => $<HTMLElement>('figure.example'));
@@ -95,7 +103,7 @@ async function first(r: Measured): Promise<void> {
 }
 
 async function map(r: Measured): Promise<void> {
-  const svg = await until(() => $<SVGSVGElement>('.map-area svg'));
+  let svg = await until(() => $<SVGSVGElement>('.map-area svg'));
   await wait(300);
   r.page = page();
   r.outside = outside();
@@ -121,14 +129,19 @@ async function map(r: Measured): Promise<void> {
   $<HTMLButtonElement>('[data-key="dialog-close"]')!.click();
   await until(() => !$('.dialog'));
 
-  // AC7-3: switch to English; the map SVG stays the same string.
-  const before = svg.outerHTML;
+  // AC7-3: switch to English. The map keeps its layout and its head follows the screen language (diff DF13), so the
+  // SVG string changes: the head text, not the stations or the frame.
+  const koMap = mapOf(svg);
   const koHangul = hangul(screenText());
   $<HTMLButtonElement>('[data-key="locale-en"]')!.click();
   await wait(100);
-  r.locale = { lang: document.documentElement.lang, koHangul, enHangul: hangul(screenText()), sameSvg: $('.map-area svg')!.outerHTML === before, sameNode: $<SVGSVGElement>('.map-area svg') === svg };
+  const enMap = mapOf($<SVGSVGElement>('.map-area svg')!);
+  r.locale = { lang: document.documentElement.lang, koHangul, enHangul: hangul(screenText()) };
+  r.mapLocale = { ko: { ...koMap, stations: koMap.stations.length }, en: { ...enMap, stations: enMap.stations.length }, sameStations: koMap.stations.length > 0 && koMap.stations.join(' ') === enMap.stations.join(' ') };
   $<HTMLButtonElement>('[data-key="locale-ko"]')!.click();
   await wait(100);
+  // DF13 draws the map again in each language, so the node measured above may have left the page: zoom the one shown.
+  svg = await until(() => $<SVGSVGElement>('.map-area svg'));
 
   // OPEN D6: two fingers 80px apart spread to 240px, then one finger drags; the page does not widen.
   const box = svg.getBoundingClientRect();

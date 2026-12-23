@@ -14,8 +14,14 @@ const svgText = () => $('.map-area svg')?.outerHTML ?? '';
 const click = (key: string) => $<HTMLElement>(`[data-key="${key}"]`)!.click();
 const notices = () => [...document.querySelectorAll('.notice .alert')].map((a) => (a.textContent ?? '').trim());
 const analysed = () => Number(($('.scope-count')?.textContent ?? '').replace(/\D/g, ''));
-/** 「m stations」 in the map image head (imageCopy.stats). */
-const stations = () => Number(/(\d+) stations?/.exec($('.map-area svg')?.textContent ?? '')?.[1] ?? NaN);
+/**
+ * The station count in the screen map's stats line, which follows the screen language (diff DF13): 「역 m개」 on a
+ * Korean screen, 「m stations」 on an English one. NaN when neither form is there.
+ */
+const stations = () => {
+  const m = /역 ([\d,]+)개|([\d,]+) stations?/.exec($('.map-area svg .hd-stats')?.textContent ?? '');
+  return m ? Number((m[1] ?? m[2]).replace(/,/g, '')) : NaN;
+};
 const excluded = () => Number(/현재 노선도에서 제외된 파일: (\d+)개/.exec($('[data-key="excluded-files"]')?.textContent ?? '')?.[1] ?? NaN);
 const rows: { name: string; ok: boolean; detail?: string }[] = [];
 const check = (name: string, ok: boolean, detail?: unknown) => rows.push({ name, ok, detail: detail === undefined ? undefined : String(detail) });
