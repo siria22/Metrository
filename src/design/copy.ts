@@ -21,48 +21,48 @@ type GrowthStopCode = 'rate-limit' | 'network';
 
 /** Korean explanations of the English type names shown on the artwork, one 해요체 sentence each (COPY §3 카드 설명, OPEN YT-24). */
 const ARCHETYPE_KO: Record<string, string> = {
-  'Hub City': '허브 하나에 연결이 몰린 구조예요',
+  'Hub City': '노선들이 허브 하나에 몰린 구조예요',
   'Linear Town': '한 줄로 길게 이어진 구조예요',
-  'Loop Network': '되돌아오는 순환 경로가 많은 구조예요',
+  'Loop Network': '되돌아오는 순환 노선이 많은 구조예요',
   'Grid City': '연결이 고르게 퍼진 구조예요',
-  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜 구조예요',
-  'Branching City': '위에서 아래로 갈라지는 계층 구조예요',
+  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉘어 있어요',
+  'Branching City': '분기 지점마다 갈라지는 계층 구조예요',
 };
 /** One sentence per city layout and scale value (PRD R15, OPEN D5). No counts: the card reads like a personality test (R13). */
 const URBAN_KO: Record<string, string> = {
-  'Single City': '모든 길이 한 도심으로 모이는 도시예요',
-  'Metropolitan Area': '큰 도심 하나를 둘러싸고 주변 동네가 모여 사는 도시예요',
-  'Intercity Network': '여러 도시가 광역 철도로 오가며 함께 움직여요',
-  Archipelago: '저마다 따로 사는 섬 같은 도시들이 모여 있어요',
+  'Single City': '모든 길이 도심으로 모이는 도시예요',
+  'Metropolitan Area': '큰 도심 하나를 둘러싸고 주변 동네가 모여 살고 있어요',
+  'Intercity Network': '여러 도시가 광역 철도로 오가며 함께 성장해요',
+  Archipelago: '저마다 따로 사는 도시들이 섬처럼 퍼져 있어요',
 };
 const SCALE_KO: Record<string, string> = {
-  Village: '골목 몇 개면 다 돌아보는 작은 마을이에요',
+  Village: '골목 몇 개만 돌아보면 될 정도의 작은 마을이에요',
   Town: '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요',
-  City: '지도가 있어야 길을 찾는 제법 큰 도시예요',
-  Metropolis: '끝에서 끝까지 한참 걸리는 거대 도시예요',
+  City: '지도가 없으면 길을 헤맬지도 모르는 제법 큰 도시예요',
+  Metropolis: '토박이도 못 가 본 곳이 많은 거대한 도시예요',
 };
 
 /** Capitalized like the city layout and scale sentences below, which share the card (S29). */
 const ARCHETYPE_EN: Record<string, string> = {
-  'Hub City': 'Connections gather at one hub',
+  'Hub City': 'Lines gather at one hub',
   'Linear Town': 'One long chain',
-  'Loop Network': 'Many paths loop back',
+  'Loop Network': 'Many lines loop back around',
   'Grid City': 'Connections spread evenly',
   'Modular Metropolis': 'Split into several close-knit groups',
-  'Branching City': 'Branches out from top to bottom',
+  'Branching City': 'A hierarchy that splits at every junction',
 };
 /** The English of the same sentences, also used on the poster (PRD R30, OPEN D5). */
 const URBAN_EN: Record<string, string> = {
-  'Single City': 'Every line runs through one downtown',
-  'Metropolitan Area': 'A big downtown with neighborhoods gathered around it',
-  'Intercity Network': 'Several cities that travel back and forth by intercity rail',
-  Archipelago: 'Island cities that each keep to themselves',
+  'Single City': 'Every road leads downtown',
+  'Metropolitan Area': 'Neighborhoods cluster around one big downtown',
+  'Intercity Network': 'Several cities grow together, linked by intercity rail',
+  Archipelago: 'Cities that keep to themselves, scattered like islands',
 };
 const SCALE_EN: Record<string, string> = {
-  Village: 'A small village you can walk around in an afternoon',
+  Village: 'A small village you can see in just a few alleys',
   Town: 'A cozy town you can explore in a day',
-  City: 'A sizable city where you need a map to find your way',
-  Metropolis: 'A vast metropolis that takes a long ride end to end',
+  City: 'A sizable city where you might get lost without a map',
+  Metropolis: 'A vast metropolis with corners even locals have never seen',
 };
 
 // S21: closeness words, comparison cities and their source (PRD R14, R16, R18, R19; OPEN D5, YT-16, YT-18).
