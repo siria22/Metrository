@@ -200,7 +200,7 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       for (const t of col.slice(0, 4)) expect(t.y, t.text).toBeLessThan(area[1]);
     });
 
-    it(`${repo}: I-1e (diff DF12) the Lines legend is a band under the map across the content width, in 4 or 5 columns, between two rules; none in the head`, () => {
+    it(`${repo}: I-1e (diff DF12, DF16) the Lines legend is a band under the map across the content width, in 5 or 6 columns, between two rules; none in the head`, () => {
       expect(head.find((t) => t.text === imageCopy.legend)).toBeUndefined();
       expect(head.filter((t) => t.cls.startsWith('lg') || t.cls === 'key')).toEqual([]);
       const titles = texts.filter((t) => t.text === imageCopy.legend);
@@ -210,7 +210,7 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(near(titles[0].left, area[0])).toBe(true);
       expect((svg.match(/<g class="lg" /g) ?? []).length).toBe(view.draw.result.network.lines.length);
       const band = /<g class="poster-legend" data-cols="(\d)"/.exec(svg)!;
-      expect([4, 5]).toContain(Number(band[1]));
+      expect([5, 6]).toContain(Number(band[1]));
       // The band's rules: one above the legend title, one under its last row, each the map area wide (diff DF3).
       const rules = rulesOf(svg).filter((r) => r[1] > area[1]);
       expect(rules).toHaveLength(2);

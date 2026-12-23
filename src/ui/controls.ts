@@ -1,6 +1,7 @@
 // SC2 map controls (preset, line and station counts, theme, aspect) and SC3 advanced settings (analysis scope
 // toggles, file tree), S15. The values live in `AppState.controls`; the transitions here are pure, and
 // actions.ts runs the engine with them. Nothing here collects: only the scope toggles fetch more files.
+import { imageCopies, imageCopy, type Locale } from '../design/copy';
 import { DEFAULT_PRESET_ID, presetById, type PresetId } from '../design/presets';
 import { withConfig, type MetroConfig } from '../ir/config';
 import { dirname } from '../ir/util';
@@ -150,13 +151,30 @@ export const toggleFolder = (c: ControlsState, path: string): ControlsState => (
  */
 export function mapViewOf(collection: Collection, draw: MapDraw, controls: ControlsState): MapView {
   const r = draw.result;
-  const shaped =
-    controls.aspect === 'auto'
-      ? draw
-      : { ...draw, result: { ...r, svg: renderSvg(r.layout, draw.config.render, r.reduced.report, { aspect: controls.aspect, frame: r.frame }) } };
+  const auto = controls.aspect === 'auto';
+  const shaped = auto ? draw : { ...draw, result: { ...r, svg: renderSvg(r.layout, draw.config.render, r.reduced.report, { aspect: controls.aspect, frame: r.frame }) } };
   const view = viewOf(collection, shaped);
   const note = controls.compression;
-  return note ? { ...view, identity: { ...view.identity, ncs: note.ncsBefore } } : view;
+  const shown = auto ? view : { ...view, aspect: controls.aspect };
+  return note ? { ...shown, identity: { ...shown.identity, ncs: note.ncsBefore } } : shown;
+}
+
+/** Screen maps drawn in a language other than the engine's English, per view (diff DF13). */
+const screenSvgs = new WeakMap<MapView, Partial<Record<Locale, string>>>();
+
+/**
+ * The map SVG the screen shows in screen language `locale` (diff DF13): the engine's string (`result.svg`, English
+ * image copy) for English, and for another language the same layout, frame and aspect drawn again with that
+ * language's image copy, once per view. No engine stage runs, so a language switch keeps the layout and the zoom.
+ * The dialog preview and the downloads keep following the image language (diff DF11, `renderArt`).
+ */
+export function screenSvg(view: MapView, locale: Locale): string {
+  const r = view.draw.result;
+  const copy = imageCopies[locale];
+  if (copy === imageCopy) return r.svg;
+  let byLocale = screenSvgs.get(view);
+  if (!byLocale) screenSvgs.set(view, (byLocale = {}));
+  return (byLocale[locale] ??= renderSvg(r.layout, view.draw.config.render, r.reduced.report, { aspect: view.aspect ?? 'auto', frame: r.frame, copy }));
 }
 
 /** Whole-number NCS before compression, as the notice and the card show it. */

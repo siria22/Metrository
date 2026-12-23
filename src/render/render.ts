@@ -214,9 +214,31 @@ export const LEGEND_COL = 210;
 /** Room for a line name in a legend row: the column less the swatch, its gap and a margin. */
 export const LEGEND_TEXT_W = LEGEND_COL - 44;
 /** Font size of a legend row. */
-const LEGEND_FONT = 13;
+export const LEGEND_FONT = 13;
 /** Space between the line rows and the notation rows. */
 const KEY_GAP = 8;
+
+/**
+ * Where a legend's rows go, in legend units under its top (the title's baseline is at 4): the first row's baseline,
+ * the step between rows, the gap before notation rows on their own rows, and whether the notation rows may take the
+ * free places of the last line row (diff DF16).
+ */
+export interface LegendRows {
+  first: number;
+  step: number;
+  keyGap: number;
+  shareKeys: boolean;
+}
+
+/** Rows of the head legend (map image and screen): from 26, 24 apart, notation rows 8 below the line rows. */
+export const HEAD_ROWS: LegendRows = Object.freeze({ first: 26, step: 24, keyGap: KEY_GAP, shareKeys: false });
+
+/** The notation rows sit in the free places of the last line row: allowed, and every one of them fits there. */
+export function keysShareRow(net: MetroNetwork, cols: number, rows: LegendRows): boolean {
+  const n = net.lines.length;
+  const keys = legendKeys(net).length;
+  return rows.shareKeys && n > 0 && keys > 0 && keys <= Math.ceil(n / cols) * cols - n;
+}
 
 /** A notation row of the legend: what a mark on the map means (PRD R12; OPEN D1, D4). */
 export type LegendKey = 'interchange' | 'passage' | 'intercity';
@@ -287,11 +309,13 @@ export function legendNames(net: MetroNetwork, width = LEGEND_TEXT_W, size = LEG
 /** Room under the legend's last baseline for its descenders, in legend units (diff DF3: the rule follows close under it). */
 export const LEGEND_DESCENT = 6;
 
-/** Baseline of the legend's last row below its top, in `cols` columns (title at 4, rows from 26, 24 apart). */
-export function legendLastBaseline(net: MetroNetwork, cols: number): number {
-  const rows = Math.ceil(net.lines.length / cols);
+/** Baseline of the legend's last row below its top, in `cols` columns (title at 4, rows placed by `rows`). */
+export function legendLastBaseline(net: MetroNetwork, cols: number, rows: LegendRows = HEAD_ROWS): number {
+  const lineRows = Math.ceil(net.lines.length / cols);
   const keys = legendKeys(net).length;
-  return keys ? 26 + rows * 24 + KEY_GAP + (Math.ceil(keys / cols) - 1) * 24 : 26 + (rows - 1) * 24;
+  const lastLine = rows.first + (lineRows - 1) * rows.step;
+  if (!keys || keysShareRow(net, cols, rows)) return lastLine;
+  return lastLine + rows.step + rows.keyGap + (Math.ceil(keys / cols) - 1) * rows.step;
 }
 
 /** One notation row: the mark drawn in the swatch place (26 wide, centred 4 above the baseline y) and its name. */
@@ -328,7 +352,8 @@ export function legendColumn(net: MetroNetwork, copy: ImageCopy = imageCopy): nu
 /**
  * Pushes the legend: its title at (x, top + 4), one row per line, then one row per notation mark the map draws.
  * `hitAreas` adds the transparent row rectangles the page uses for hover; exported images leave them out (SYSTEM §4-6).
- * Columns are `colW` apart; line names are fitted to `nameW`.
+ * Columns are `colW` apart; line names are fitted to `nameW`. `rows` places the rows (the head's by default); with
+ * `shareKeys` the notation rows take the free places of the last line row when they all fit there (diff DF16).
  */
 export function pushLegend(
   out: string[],
@@ -341,20 +366,26 @@ export function pushLegend(
   colW = LEGEND_COL,
   copy: ImageCopy = imageCopy,
   nameW = LEGEND_TEXT_W,
+  rows: LegendRows = HEAD_ROWS,
 ): void {
   out.push(`<text x="${x0}" y="${top + 4}" font-size="12" font-weight="700" fill="${t.muted}">${esc(copy.legend)}</text>`);
   const names = legendNames(net, nameW);
+  const place = (slot: number, rowTop: number) => ({ x: x0 + (slot % cols) * colW, y: rowTop + Math.floor(slot / cols) * rows.step });
   net.lines.forEach((l, i) => {
-    const x = x0 + (i % cols) * colW;
-    const y = top + 26 + Math.floor(i / cols) * 24;
+    const { x, y } = place(i, top + rows.first);
     out.push(`<g class="lg" data-line="${l.id}">`);
     if (hitAreas) out.push(`<rect x="${x}" y="${y - 16}" width="${colW - 12}" height="22" fill="transparent"/>`);
     out.push(`<rect x="${x}" y="${y - 7}" width="26" height="7" rx="3.5" fill="${lineColor(l.index, t)}"/>`);
     out.push(`<text x="${x + LEGEND_LEAD}" y="${y}" font-size="${LEGEND_FONT}" fill="${t.ink}">${esc(names.get(l.id)!)}</text>`);
     out.push('</g>');
   });
-  const keyTop = top + 26 + Math.ceil(net.lines.length / cols) * 24 + KEY_GAP;
-  legendKeys(net).forEach((key, i) => pushKey(out, key, t, x0 + (i % cols) * colW, keyTop + Math.floor(i / cols) * 24, copy));
+  const n = net.lines.length;
+  const share = keysShareRow(net, cols, rows);
+  const keyTop = top + rows.first + Math.ceil(n / cols) * rows.step + rows.keyGap;
+  legendKeys(net).forEach((key, i) => {
+    const { x, y } = share ? place(n + i, top + rows.first) : place(i, keyTop);
+    pushKey(out, key, t, x, y, copy);
+  });
 }
 
 // ---- image head (PRD R12, R28; SYSTEM §4-6 v3; Figma 152:889 노선도 그림 and 153:2138 포스터) ----

@@ -116,6 +116,23 @@ export function frameOf(viewBox: string | null, width: number, height: number): 
   return { x: 0, y: 0, w: width || 1, h: height || 1 };
 }
 
+/** A drawn screen map as the zoom rule sees it: its view, its layout and its own `viewBox`. */
+export interface ZoomedMap {
+  view: object;
+  layout: object;
+  frame: string;
+}
+
+/**
+ * Whether a newly drawn map takes over the zoom of the map shown before it. The same view drawn in the other screen
+ * language does (diff DF13), even when its head changed the image size; so does the same layout in the same frame, a
+ * theme change (DF2). Any other map starts fitted.
+ */
+export function keepsZoom(shown: ZoomedMap | null, next: ZoomedMap): boolean {
+  if (!shown || shown.layout !== next.layout) return false;
+  return shown.view === next.view || shown.frame === next.frame;
+}
+
 export interface ZoomControl {
   /** The zoom now. */
   get(): Zoom;

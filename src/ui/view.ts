@@ -11,9 +11,9 @@ import { tokens } from '../design/tokens';
 import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
-import { attachZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
+import { attachZoom, keepsZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
-import { excludedFiles, mapNotices, type MapNotice } from './controls';
+import { excludedFiles, mapNotices, screenSvg, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
 import type { MapAspect } from '../render/render';
 import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, snapshotLine, type GrowthModel, type GrowthState } from './state';
@@ -477,23 +477,27 @@ function attachHover(svg: SVGSVGElement, view?: MapView): HTMLElement {
 /** Screen language of the tooltip title, set on every render. */
 let tipLocale: Locale = 'ko';
 
-/** The map SVG of a view, parsed once and moved between redraws so hover state and parsing are not redone. */
-const mapNodes = new WeakMap<MapView, SVGSVGElement>();
+/**
+ * The map SVG of a view in the screen language (diff DF13, `screenSvg`), parsed once and moved between redraws so
+ * hover state and parsing are not redone. A language switch parses the other language's string once.
+ */
+const mapNodes = new WeakMap<MapView, { locale: Locale; svg: SVGSVGElement }>();
 const mapTips = new WeakMap<SVGSVGElement, HTMLElement>();
 const mapZooms = new WeakMap<SVGSVGElement, ZoomControl>();
-/** The map drawn last, whose zoom a theme change carries over (DF2). */
+/** The map drawn last, whose zoom a theme change (DF2) or a language switch (DF13) carries over. */
 let shownMap: { view: MapView; svg: SVGSVGElement } | null = null;
-function mapNode(view: MapView): SVGSVGElement {
-  let svg = mapNodes.get(view);
+function mapNode(view: MapView, locale: Locale): SVGSVGElement {
+  const had = mapNodes.get(view);
+  let svg = had?.locale === locale ? had.svg : undefined;
   if (!svg) {
-    svg = svgElement(view.draw.result.svg);
+    svg = svgElement(screenSvg(view, locale));
     mapTips.set(svg, attachHover(svg, view));
-    // Same layout object and frame: only the colours changed (a theme change reruns the render stage alone).
     const prev = shownMap;
     const before = prev ? mapZooms.get(prev.svg) : undefined;
-    const kept = before && prev!.view.draw.result.layout === view.draw.result.layout && before.frame === svg.getAttribute('viewBox') ? before.get() : undefined;
+    const map = (v: MapView, frame: string | null) => ({ view: v, layout: v.draw.result.layout, frame: frame ?? '' });
+    const kept = before && keepsZoom(map(prev!.view, before.frame), map(view, svg.getAttribute('viewBox'))) ? before.get() : undefined;
     mapZooms.set(svg, attachZoom(svg, kept));
-    mapNodes.set(view, svg);
+    mapNodes.set(view, { locale, svg });
   }
   shownMap = { view, svg };
   return svg;
@@ -610,7 +614,7 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   const repo = `${view.owner}/${view.name}`;
   const ctl = controlsOf(s);
   const area = h('div', { class: s.busy || ctl.scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
-  const svg = mapNode(view);
+  const svg = mapNode(view, s.locale);
   area.append(svg, mapTips.get(svg)!);
   const zoom = mapZooms.get(svg)!;
   zoom.refresh();

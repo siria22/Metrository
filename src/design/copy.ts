@@ -752,20 +752,19 @@ export const imageCopy = {
   compare: (city: CityId, sign: ComplexitySign) => `${sign} ${metroEn[city]}`,
   /** Note line of the Complexity cell (ia.json SC5.2). */
   measuredAgainst: 'Measured against 15 real metro maps',
-  /** Source line on the poster (RISKS K3, decision ledger RC7). */
-  metroSource: `Metro data: ${CITY_SOURCE}, data from 2009`,
+  /** Source line on the poster (RISKS K3, decision ledger RC7); its head is the screen's `identity.metroSource` head (diff DF15). */
+  metroSource: `Comparison data: ${CITY_SOURCE}, data from 2009`,
 };
 
 export type ImageCopy = typeof imageCopy;
 
 /**
  * The same keys in Korean (diff DF11). Type, city layout and scale names stay English (COPY §6), the brand stays
- * Metrository, and the source line keeps the paper's citation.
+ * Metrository, the slogan stays the English sentence (diff DF14), and the source line keeps the paper's citation.
  */
 const imageCopyKo: ImageCopy = {
   brand: 'Metrository',
-  // DRAFT for Sirius: the first paragraph of the Korean first-screen intro, as the English slogan is the English one's.
-  slogan: '모든 저장소에는 저마다의 세계가 있어요.',
+  slogan: imageCopy.slogan,
   legend: '노선',
   lineName: imageCopy.lineName,
   keys: { interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' },
@@ -779,7 +778,7 @@ const imageCopyKo: ImageCopy = {
   scaleLine: (scale) => SCALE_KO[scale] ?? '',
   compare: (city, sign) => `${sign} ${metroKo[city]}`,
   measuredAgainst: '실제 지하철 노선도 15곳과 비교했어요',
-  metroSource: `비교한 지하철 자료: ${CITY_SOURCE}, 2009년 자료`,
+  metroSource: `비교 자료: ${CITY_SOURCE}, 2009년 자료`,
 };
 
 /** Image copy by image language: the download dialog's 이미지 언어, the screen language until one is picked (diff DF11). */

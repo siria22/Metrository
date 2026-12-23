@@ -108,12 +108,14 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     const en = leaves(imageCopies.en);
     const ko = leaves(imageCopies.ko);
     expect(ko.map(([p, v]) => [p, shape(v)])).toEqual(en.map(([p, v]) => [p, shape(v)]));
-    // The brand stays Metrository and a line name is a repository path in both languages.
-    const same = new Set(['brand', 'lineName']);
+    // The brand stays Metrository, the slogan stays the English sentence (diff DF14) and a line name is a repository
+    // path in both languages.
+    const same = new Set(['brand', 'slogan', 'lineName']);
     const all = texts(imageCopies.ko).filter(([p]) => !same.has(p));
     expect(all.length).toBeGreaterThan(10);
     expect(all.filter(([, s]) => !HANGUL.test(s))).toEqual([]);
     expect(imageCopies.ko.brand).toBe('Metrository');
+    expect(imageCopies.ko.slogan).toBe(imageCopies.en.slogan);
     expect(imageCopies.ko.lastCommit('2026-12-19')).toBe('마지막 커밋 2026-12-19');
     expect(imageCopies.ko.stats(1, 2, 1500)).toBe('파일 1개, 역 2개, 노선 1,500개');
     expect(imageCopies.ko.keys).toEqual({ interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' });

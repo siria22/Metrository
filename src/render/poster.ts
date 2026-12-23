@@ -1,8 +1,8 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
 // Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each, then only the QR and its scan line. Since v3 the Lines legend sits in a band under the map (diff DF12) and
-// solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
+// each, then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
+// DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
 import { CITY_ART, cityArt } from '../design/city-art';
 import { imageCopies, type ImageCopy, type Locale } from '../design/copy';
@@ -13,26 +13,30 @@ import type { ComplexityResult, Degree } from '../identity';
 import { cityG, complexitySign } from '../identity/complexity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
+import { LABEL_FONT } from '../pipeline/layout';
 import { placeQr, qrMatrix, qrPathData } from './qr';
 import {
   FONT,
   LEGEND_CAP,
   LEGEND_DESCENT,
+  LEGEND_FONT,
   LEGEND_TITLE,
   THEMES,
   esc,
   f,
   fitSize,
   headLines,
-  legendColumn,
+  legendKeys,
   legendLastBaseline,
   lineBaseline,
+  lineLabels,
   pushHead,
   pushLegend,
   pushMapBody,
   pushRule,
   renderSvg,
   type HeadStyle,
+  type LegendRows,
   type MapAspect,
   type MapFrame,
 } from './render';
@@ -110,10 +114,19 @@ const POSTER_HEAD: HeadStyle = Object.freeze({
   ruleGap: u(4),
 });
 /**
- * The Lines legend band under the map (diff DF12): the head's rules above and below, rows at 5 px (15.6 units, the v2
- * head legend's size) in five columns, or four when a line name would be cut at five.
+ * The Lines legend band under the map (diff DF12, lowered by diff DF16): the head's rules above and below, rows of 13
+ * units (legend scale 1; DF12 drew 15.6) 20 apart in six columns, or five when a line name would be cut at six, and
+ * the notation rows in the last line row when they fit there. Gaps: 2.5 between a rule and the legend, 4 between the
+ * map and the band (DF12: 4 and 8). The scale grows only so that the legend text is never smaller than the map's own
+ * station labels (LABEL_FONT at the map's scale).
  */
-const BAND = Object.freeze({ scale: u(5) / 13, gap: u(4), mapGap: u(8), cols: [5, 4] as const });
+const BAND = Object.freeze({
+  scale: 1,
+  gap: u(2.5),
+  mapGap: u(4),
+  cols: [6, 5] as const,
+  rows: Object.freeze({ first: 23, step: 20, keyGap: 4, shareKeys: true }) satisfies LegendRows,
+});
 
 /** Size of the metro data source line at the foot of the map image (RISKS K3, decision ledger RC7). */
 const SOURCE_SIZE = u(5);
@@ -248,14 +261,23 @@ function pushCell(out: string[], ink: (typeof POSTER_INK)[keyof typeof POSTER_IN
   out.push('</g>');
 }
 
+/** The map with its margin, in map units. */
+function mapBlock(layout: MetroLayout): { w: number; h: number } {
+  const { bounds } = layout;
+  return { w: Math.max(0, bounds.maxX - bounds.minX) + 2 * MAP_MARGIN, h: Math.max(0, bounds.maxY - bounds.minY) + 2 * MAP_MARGIN };
+}
+
+/** Scale of the map in a map area w x h: as large as fits, at most `MAP_MAX_SCALE`. */
+function posterMapScale(layout: MetroLayout, w: number, h: number): number {
+  const block = mapBlock(layout);
+  return Math.max(0, Math.min(w / block.w, h / block.h, MAP_MAX_SCALE));
+}
+
 /** The map scaled to fit the map area (x, y, w, h) of the poster, centred in it; station names grow with it (R29). */
 function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['paper'], showLabels: boolean, x: number, y: number, w: number, h: number): void {
   const { bounds } = layout;
-  const mapW = Math.max(0, bounds.maxX - bounds.minX);
-  const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const blockW = mapW + 2 * MAP_MARGIN;
-  const blockH = mapH + 2 * MAP_MARGIN;
-  const s = Math.max(0, Math.min(w / blockW, h / blockH, MAP_MAX_SCALE));
+  const { w: blockW, h: blockH } = mapBlock(layout);
+  const s = posterMapScale(layout, w, h);
   out.push(`<rect class="poster-map-area" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="none"/>`);
   out.push(`<g class="map" transform="translate(${f(x + (w - blockW * s) / 2)} ${f(y + (h - blockH * s) / 2)}) scale(${Math.round(s * 1000) / 1000})">`);
   pushMapBody(out, layout, t, showLabels, MAP_MARGIN - bounds.minX, MAP_MARGIN - bounds.minY);
@@ -273,39 +295,61 @@ export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined'
   return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, closeness] };
 }
 
-/** Columns of the legend band: five when no line name is cut at five, else four (diff DF12). */
-function bandColumns(net: MetroLayout['network'], width: number, copy: ImageCopy): number {
-  const natural = legendColumn(net, copy);
-  return BAND.cols.find((n) => width / n / BAND.scale >= natural) ?? BAND.cols[BAND.cols.length - 1];
-}
+/** A legend row's swatch, its gap and the space kept after the name, in legend units (render.ts LEGEND_LEAD + 12). */
+const LEGEND_LEAD_TRAIL = 48;
 
-/** Height of the legend band of `net` across `width` (0 when there is no legend to show). */
-function bandHeight(net: MetroLayout['network'], width: number, show: boolean, copy: ImageCopy): number {
-  if (!show || !net.lines.length) return 0;
-  const k = BAND.scale;
-  const cols = bandColumns(net, width, copy);
-  return 2 * POSTER_HEAD.rule + 2 * BAND.gap + (LEGEND_CAP + legendLastBaseline(net, cols) - LEGEND_TITLE + LEGEND_DESCENT) * k;
+/** How the legend band draws: its legend scale, its columns and its height across the map area, rules included. */
+export interface BandPlan {
+  scale: number;
+  cols: number;
+  height: number;
 }
 
 /**
- * The Lines legend band under the poster map (diff DF12): a rule, the legend in four or five columns across `width`,
- * a rule. The rules are the head's (diff DF3).
+ * Columns of the legend band at legend scale `k` (diff DF16): the most of six and five at which no line name is cut
+ * and every notation row fits its column, else five (names then end in an ellipsis, `legendNames`).
  */
-function pushLegendBand(out: string[], net: MetroLayout['network'], t: (typeof THEMES)['paper'], x: number, top: number, width: number, copy: ImageCopy): void {
-  const k = BAND.scale;
-  const cols = bandColumns(net, width, copy);
+export function bandColumns(net: MetroLayout['network'], width: number, copy: ImageCopy, k: number): number {
+  const rows = [...lineLabels(net).values(), ...legendKeys(net).map((key) => copy.keys[key])];
+  const widest = Math.max(0, ...rows.map((r) => textAdvance(r, LEGEND_FONT)));
+  return BAND.cols.find((n) => widest <= width / n / k - LEGEND_LEAD_TRAIL) ?? BAND.cols[BAND.cols.length - 1];
+}
+
+/** The legend band of `net` across `width` at legend scale `k`. */
+function bandAt(net: MetroLayout['network'], width: number, copy: ImageCopy, k: number): BandPlan {
+  const cols = bandColumns(net, width, copy, k);
+  const height = 2 * POSTER_HEAD.rule + 2 * BAND.gap + (LEGEND_CAP - LEGEND_TITLE + legendLastBaseline(net, cols, BAND.rows) + LEGEND_DESCENT) * k;
+  return { scale: k, cols, height };
+}
+
+/**
+ * The legend band under a map area `width` wide whose height, given the band's height, is `areaFor(band)` (diff
+ * DF16): at legend scale 1, or larger when the map's station labels would come out larger than the legend text. The
+ * larger scale makes the band taller and so the map smaller, so its labels stay under the legend text. Null when there
+ * is no legend to show.
+ */
+export function planBand(layout: MetroLayout, width: number, show: boolean, copy: ImageCopy, areaFor: (bandHeight: number) => number): BandPlan | null {
+  const net = layout.network;
+  if (!show || !net.lines.length) return null;
+  const base = bandAt(net, width, copy, BAND.scale);
+  const k = (LABEL_FONT * posterMapScale(layout, width, areaFor(base.height))) / LEGEND_FONT;
+  return k > base.scale ? bandAt(net, width, copy, k) : base;
+}
+
+/**
+ * The Lines legend band under the poster map (diff DF12, DF16): a rule, the legend across `width` in the plan's
+ * columns, a rule. The rules are the head's (diff DF3).
+ */
+function pushLegendBand(out: string[], net: MetroLayout['network'], t: (typeof THEMES)['paper'], x: number, top: number, width: number, copy: ImageCopy, band: BandPlan): void {
+  const { scale: k, cols } = band;
   const colW = width / cols / k;
   pushRule(out, t, x, top, width, POSTER_HEAD.rule);
   const at = top + POSTER_HEAD.rule + BAND.gap + (LEGEND_CAP - LEGEND_TITLE) * k;
   out.push(`<g class="poster-legend" data-cols="${cols}" transform="translate(${f(x)} ${f(at)}) scale(${Math.round(k * 1000) / 1000})">`);
-  pushLegend(out, net, t, 0, 0, cols, false, colW, copy, colW - LEGEND_LEAD_TRAIL);
+  pushLegend(out, net, t, 0, 0, cols, false, colW, copy, colW - LEGEND_LEAD_TRAIL, BAND.rows);
   out.push('</g>');
-  const bottom = at + (legendLastBaseline(net, cols) + LEGEND_DESCENT) * k + BAND.gap;
-  pushRule(out, t, x, bottom, width, POSTER_HEAD.rule);
+  pushRule(out, t, x, top + band.height - POSTER_HEAD.rule, width, POSTER_HEAD.rule);
 }
-
-/** A legend row's swatch, its gap and the space kept after the name, in legend units (render.ts LEGEND_LEAD + 12). */
-const LEGEND_LEAD_TRAIL = 48;
 
 const DEFAULT_RENDER: Pick<RenderConfig, 'showLabels' | 'showLegend'> = { showLabels: true, showLegend: true };
 
@@ -351,11 +395,12 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const headH = pushHead(out, net, t, headLines(net, input.report, date, copy), POSTER_HEAD, innerX, PAD + PANEL_PAD, innerW, false, false, copy);
   // The source line sits in the panel's bottom padding, so the map keeps the height (RISKS K3, decision ledger RC7).
   const mapTop = PAD + PANEL_PAD + headH + HEAD_GAP;
-  const bandH = bandHeight(net, innerW, cfg.showLegend, copy);
-  const bandTop = panelBottom - PANEL_PAD - bandH;
-  const mapBottom = bandH ? bandTop - BAND.mapGap : bandTop;
+  const panelInnerBottom = panelBottom - PANEL_PAD;
+  const band = planBand(layout, innerW, cfg.showLegend, copy, (h) => Math.max(0, panelInnerBottom - h - BAND.mapGap - mapTop));
+  const bandTop = panelInnerBottom - (band?.height ?? 0);
+  const mapBottom = band ? bandTop - BAND.mapGap : bandTop;
   pushPosterMap(out, layout, t, cfg.showLabels, innerX, mapTop, innerW, Math.max(0, mapBottom - mapTop));
-  if (bandH) pushLegendBand(out, net, t, innerX, bandTop, innerW, copy);
+  if (band) pushLegendBand(out, net, t, innerX, bandTop, innerW, copy, band);
   const sourceTop = panelBottom - PANEL_PAD + (PANEL_PAD - SOURCE_SIZE * LINE_HEIGHT) / 2;
   pushText(out, 'source', innerX, lineBaseline(sourceTop, SOURCE_SIZE), copy.metroSource, fitSize(copy.metroSource, SOURCE_SIZE, innerW, false), t.muted, false);
 

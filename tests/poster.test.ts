@@ -118,13 +118,14 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
   }
 
   // diff DF11: the mirror of the Hangul check for the Korean image. Its copy has no Latin word but the brand, the
-  // repository name and branch, the type, city and scale names, and the citation of the metro data.
+  // English slogan (diff DF14), the repository name and branch, the type, city and scale names, and the citation of
+  // the metro data.
   for (const [name, res] of RESULTS) {
     it(`${name}: the Korean image has no Latin word in its copy outside those names, poster and map-only`, () => {
       const fromPath = pathTexts(res);
       const id = input(res).identity;
-      const citation = imageCopy.metroSource.replace(/^Metro data: /, '').replace(/, data from 2009$/, '');
-      const kept = [citation, imageCopy.brand, `${res.network.meta.owner}/${res.network.meta.name}`, res.network.meta.ref, id.combined, id.nearest, id.urban, id.scale];
+      const citation = imageCopy.metroSource.replace(/^Comparison data: /, '').replace(/, data from 2009$/, '');
+      const kept = [citation, imageCopy.brand, imageCopy.slogan, `${res.network.meta.owner}/${res.network.meta.name}`, res.network.meta.ref, id.combined, id.nearest, id.urban, id.scale];
       const svgs = [
         renderArt(input(res), art({ lang: 'ko' })),
         renderArt(input(res), art({ lang: 'ko', theme: 'night', shareLink: null, lastCommit: null })),
@@ -132,7 +133,8 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
       ];
       svgs.forEach((svg, i) => {
         const copy = texts(svg).filter((t) => !fromPath(t));
-        expect(copy.filter((t) => HANGUL.test(t)).length, `image ${i}`).toBeGreaterThanOrEqual(i < 2 ? 9 : 3);
+        // The map-only image has at least the legend title and the stats in Hangul (the slogan is English, diff DF14).
+        expect(copy.filter((t) => HANGUL.test(t)).length, `image ${i}`).toBeGreaterThanOrEqual(i < 2 ? 9 : 2);
         // Wrapped lines are split at spaces, so joining them gives a name back whole before it is taken out.
         let rest = copy.join(' ');
         for (const k of [...kept].sort((a, b) => b.length - a.length)) rest = rest.split(k).join(' ');

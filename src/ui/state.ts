@@ -10,6 +10,7 @@ import type { LastCommit } from '../ir/types';
 import { EmptyMapError, type MapDraw } from '../pipeline/draw';
 import { createEngine } from '../pipeline/engine';
 import type { ArtInput, ArtOptions } from '../render/poster';
+import type { MapAspect } from '../render/render';
 import { CollectError, parseRepoInput, type CollectErrorCode, type CollectProgress } from '../source/github';
 import type { Collection } from './collect';
 import type { ControlsState } from './controls';
@@ -46,6 +47,8 @@ export interface MapView {
   draw: MapDraw;
   /** What the Identity card shows: type, nearest type and similarity, city, scale, complexity (SYSTEM §1 IdentityResult). */
   identity: IdentityResult;
+  /** Canvas of the screen map when the map controls chose one other than auto (S15 `mapViewOf`); absent means auto. */
+  aspect?: MapAspect;
 }
 
 export type PngState = 'idle' | 'busy' | 'error';
