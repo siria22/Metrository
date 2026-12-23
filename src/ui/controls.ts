@@ -10,6 +10,7 @@ import { applyPreset, presetOf, type PresetValues } from '../pipeline/preset';
 import { EMPTY_TREE, type TreeSelection } from '../pipeline/tree';
 import { renderSvg, type MapAspect } from '../render/render';
 import type { CollectOptions } from '../source/github';
+import type { Snapshot } from '../growth';
 import type { Collection } from './collect';
 import { viewOf, type AppState, type MapView } from './state';
 
@@ -175,6 +176,23 @@ export function screenSvg(view: MapView, locale: Locale): string {
   let byLocale = screenSvgs.get(view);
   if (!byLocale) screenSvgs.set(view, (byLocale = {}));
   return (byLocale[locale] ??= renderSvg(r.layout, view.draw.config.render, r.reduced.report, { aspect: view.aspect ?? 'auto', frame: r.frame, copy }));
+}
+
+/** Growth snapshot maps drawn in a language other than the engine's English, per snapshot (diff DF19). */
+const snapshotSvgs = new WeakMap<Snapshot, Partial<Record<Locale, string>>>();
+
+/**
+ * A growth snapshot's map in screen language `locale` (diff DF19, like `screenSvg`): the series' string for English,
+ * and for another language the snapshot's layout, counts and render settings drawn again with that language's image
+ * copy, once per snapshot. Snapshots keep no frame (diff DF9), so neither does this. The series is not rebuilt and
+ * nothing is fetched.
+ */
+export function snapshotSvg(snapshot: Snapshot, locale: Locale): string {
+  const copy = imageCopies[locale];
+  if (copy === imageCopy) return snapshot.svg;
+  let byLocale = snapshotSvgs.get(snapshot);
+  if (!byLocale) snapshotSvgs.set(snapshot, (byLocale = {}));
+  return (byLocale[locale] ??= renderSvg(snapshot.layout, snapshot.render, snapshot.report, { copy }));
 }
 
 /** Whole-number NCS before compression, as the notice and the card show it. */
