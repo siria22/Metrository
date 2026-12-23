@@ -468,19 +468,25 @@ async function main(): Promise<number> {
     const head = () =>
       ev<any>(`(() => { const s = __z.svg(); const t = (sel) => s.querySelector(sel)?.textContent; return { legend: t('.hd-legend text'), stats: t('.hd-stats'), slogan: t('.hd-slogan'),
         stations: [...s.querySelectorAll('circle.st, circle.st-x')].map((c) => c.getAttribute('cx') + ',' + c.getAttribute('cy')).join(' ') }; })()`);
+    // The other language's map is a new node that takes the zoom before it is in the page, so it has no box yet: its
+    // viewBox shows the kept zoom once the ResizeObserver repaints it, in the next rendering step (before that frame
+    // is painted). Reading it two animation frames after the switch reads what the screen shows.
+    const frame = () => ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
     const koHead = await head();
     check(koHead.legend === '노선' && /^파일 [\d,]+개, 역 [\d,]+개, 노선 [\d,]+개$/.test(koHead.stats) && koHead.slogan === 'Every repository has its own world.',
       `DF13: a Korean screen shows the Korean map head (${koHead.legend}, ${koHead.stats}, ${koHead.slogan})`);
     await ev(`document.querySelector('[data-key="locale-en"]').click(), true`);
     await until(`document.documentElement.lang === 'en'`, 'English');
+    await frame();
     const enHead = await head();
     check(enHead.legend === 'Lines' && /^[\d,]+ files?, [\d,]+ stations?, [\d,]+ lines?$/.test(enHead.stats), `DF13: an English screen shows the English map head (${enHead.legend}, ${enHead.stats})`);
     check(enHead.stations === koHead.stations && enHead.stations.length > 0, 'DF13: the language switch keeps the layout (same station marks)');
-    check(await same(), 'switching the screen language keeps the zoom');
+    check(await same(), `switching the screen language keeps the zoom (${JSON.stringify(zoomed)} -> ${JSON.stringify(await zoomNow())})`);
     await shot('sc2-1440-en-zoomed');
     await ev(`document.querySelector('[data-key="locale-ko"]').click(), true`);
     await until(`document.documentElement.lang === 'ko'`, 'Korean');
-    check((await head()).legend === '노선' && (await same()), 'DF13: back to Korean, the Korean head and the same zoom');
+    await frame();
+    check((await head()).legend === '노선' && (await same()), `DF13: back to Korean, the Korean head and the same zoom (${JSON.stringify(zoomed)} -> ${JSON.stringify(await zoomNow())})`);
 
     // Reset rule: a theme change keeps the zoom on the new map; a preset change and a new repository start fitted.
     const nodeBefore = await ev(`(window.__oldMap = __z.svg(), true)`);
