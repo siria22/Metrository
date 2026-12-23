@@ -7,7 +7,7 @@ import { progressShare, resultCounts, type AppState, type DialogState, type MapV
 import { complexityRow, identityCard, typePicture, type CardItem, type CardSlot } from './card';
 import { pictureSvg } from './picture';
 import { cityArt } from '../design/city-art';
-import { APP_VERSION } from '../design/version';
+import { APP_VERSION } from './version';
 import { tokens } from '../design/tokens';
 import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';

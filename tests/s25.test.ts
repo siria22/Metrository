@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { screenCopy } from '../src/design/copy';
-import { APP_VERSION } from '../src/design/version';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
@@ -23,6 +22,7 @@ import {
   viewOf,
   type AppState,
 } from '../src/ui/state';
+import { APP_VERSION } from '../src/ui/version';
 import { loadFixture } from './fixtures';
 
 const engine = createEngine();
@@ -151,7 +151,7 @@ describe('SC6 token guide copy (PRD R3, AC1-2, ia.json SC6, OPEN D8, diff DF29)'
 });
 
 describe('top bar version label (diff DF33)', () => {
-  it('shows major.minor of package.json as (v1.0), the same in both languages, from src/design/version.ts', () => {
+  it('shows major.minor of package.json as (v1.0), the same in both languages, from src/ui/version.ts', () => {
     const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string };
     expect(APP_VERSION).toBe(pkg.version);
     expect(screenCopy.ko.top.version('1.0.0')).toBe('(v1.0)');
