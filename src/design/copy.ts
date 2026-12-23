@@ -1,6 +1,7 @@
 // 화면 문구와 이미지 문구는 모두 이 파일에 둔다. 화면 코드와 렌더러는 이 파일의 키만 부른다.
 // screenCopy: 화면 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다(PRD R27, AC7-3).
-// imageCopies: 이미지 안 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다. 내려받기 창의 이미지 언어가 고른다(diff DF11). imageCopy는 영어 쪽이다.
+// imageCopies: 이미지 안 문구, 한국어(ko)와 영어(en)가 같은 키를 가진다. 내려받는 그림은 내려받기 창의 이미지 언어가 고르고(diff DF11),
+// 화면에 보이는 노선도는 화면 언어가 고른다(diff DF13, controls.ts screenSvg). imageCopy는 영어 쪽이다.
 // localeNames: 화면 언어 칸의 두 이름. 어느 화면 언어에서나 제 언어로 쓰므로 screenCopy 밖에 둔다(OPEN FB15).
 
 import type { PresetId } from './presets';

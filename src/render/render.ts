@@ -635,7 +635,8 @@ export function mapFrame(layout: MetroLayout, cfg: RenderConfig, report: Reducti
  * left, `Metrository` and the slogan on the right, PRD R12) between two rules (diff DF3) over the map. No type line.
  * With a frame (diff DF9) the image is at least the frame's size: the head spans its width and the map sits in the
  * middle of the room under the head.
- * The page shows this string; the map-only download is the same drawing at the chosen aspect without hit areas.
+ * The page shows this string, drawn again with the screen language's copy for a Korean screen (diff DF13, `screenSvg`);
+ * the map-only download is the same drawing at the chosen aspect without hit areas, in the image language.
  */
 export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, opts: MapRenderOptions = {}): string {
   const { aspect = 'auto', hitAreas = true, frame = null, copy = imageCopy } = opts;

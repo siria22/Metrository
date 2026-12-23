@@ -17,6 +17,8 @@
  *    drag past the 10px slop or a pinch does not; keyboard focus reaches the buttons with a visible outline; the
  *    download dialog's images (the strings the downloads save) do not change; a theme change keeps the zoom, a preset
  *    change and a new repository start fitted; the buttons sit outside the `role="img"` box.
+ *  - DF13: the map head is Korean on a Korean screen (노선, Korean stats, the English slogan) and English on an English
+ *    one, on the same layout, and the language switch keeps the zoom both ways.
  *  - DF10: segment choices min-width 64px with centred text, text buttons 80px, icon buttons 44px; at 1440 and 360,
  *    ko and en, no horizontal scroll and no button text wrapping or spilling out of its box.
  */
@@ -462,11 +464,23 @@ async function main(): Promise<number> {
     check(after.poster === before.poster, 'the poster image is unchanged by the zoom');
     check(after.map === before.map, 'the map image is unchanged by the zoom');
     check(await same(), `opening and closing the dialog keeps the zoom (${JSON.stringify(zoomed)} -> ${JSON.stringify(await zoomNow())})`);
+    // DF13: the map head follows the screen language on the same layout (the same station marks), and the zoom stays.
+    const head = () =>
+      ev<any>(`(() => { const s = __z.svg(); const t = (sel) => s.querySelector(sel)?.textContent; return { legend: t('.hd-legend text'), stats: t('.hd-stats'), slogan: t('.hd-slogan'),
+        stations: [...s.querySelectorAll('circle.st, circle.st-x')].map((c) => c.getAttribute('cx') + ',' + c.getAttribute('cy')).join(' ') }; })()`);
+    const koHead = await head();
+    check(koHead.legend === '노선' && /^파일 [\d,]+개, 역 [\d,]+개, 노선 [\d,]+개$/.test(koHead.stats) && koHead.slogan === 'Every repository has its own world.',
+      `DF13: a Korean screen shows the Korean map head (${koHead.legend}, ${koHead.stats}, ${koHead.slogan})`);
     await ev(`document.querySelector('[data-key="locale-en"]').click(), true`);
     await until(`document.documentElement.lang === 'en'`, 'English');
+    const enHead = await head();
+    check(enHead.legend === 'Lines' && /^[\d,]+ files?, [\d,]+ stations?, [\d,]+ lines?$/.test(enHead.stats), `DF13: an English screen shows the English map head (${enHead.legend}, ${enHead.stats})`);
+    check(enHead.stations === koHead.stations && enHead.stations.length > 0, 'DF13: the language switch keeps the layout (same station marks)');
     check(await same(), 'switching the screen language keeps the zoom');
+    await shot('sc2-1440-en-zoomed');
     await ev(`document.querySelector('[data-key="locale-ko"]').click(), true`);
     await until(`document.documentElement.lang === 'ko'`, 'Korean');
+    check((await head()).legend === '노선' && (await same()), 'DF13: back to Korean, the Korean head and the same zoom');
 
     // Reset rule: a theme change keeps the zoom on the new map; a preset change and a new repository start fitted.
     const nodeBefore = await ev(`(window.__oldMap = __z.svg(), true)`);
