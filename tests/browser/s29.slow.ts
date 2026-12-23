@@ -20,6 +20,9 @@
  *    comparison data source line.
  *  - Sizes: pictures equal and 132:72; at 360 the row stays inside its item.
  *  - English screen: 「Somewhat close to …」 and 「This repository is as complex as the …」 forms, no Hangul in the card.
+ *  - Diff DF27, also at 1440 and 1840 wide (ky, whose nearest type is the longest name): in both languages the type
+ *    item's gloss lines break before a type name and never inside it (lines read from each character's rect with a
+ *    Range, tests/browser/lines.ts), each name is one `span.keep`, and no gloss reaches past its own box.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -29,6 +32,7 @@ import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
 import { CITY_IDS, screenCopy } from '../../src/design/copy';
 import { CITY_ROWS } from '../../src/identity';
+import { ARCHETYPES } from '../../src/identity/archetypes';
 import type { RawGraph } from '../../src/ir/types';
 import { drawMap } from '../../src/pipeline/draw';
 import { createEngine } from '../../src/pipeline/engine';
@@ -37,6 +41,7 @@ import { complexityRow, identityCard } from '../../src/ui/card';
 import type { Collection } from '../../src/ui/collect';
 import { mapConfig, viewOf } from '../../src/ui/state';
 import { loadFixture } from '../fixtures';
+import { nameCount, overflow, splitNames, type LineSet } from './lines';
 
 /** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
 function freePort(): Promise<number> {
@@ -169,6 +174,9 @@ async function main(): Promise<number> {
       ['sindresorhus/ky', 360],
       ['honojs/hono', 360],
       ['vitejs/vite', 360],
+      // DF27: the widths where 「Modular / Metropolis」 broke (1440) and the widest screen of the brief (1840).
+      ['sindresorhus/ky', 1440],
+      ['sindresorhus/ky', 1840],
     ];
     const only = process.env.S29_ONLY;
     for (const [repo, width] of runs.filter(([repo]) => !only || repo === only)) {
@@ -270,6 +278,18 @@ async function main(): Promise<number> {
         `${name}: English city names, map label and source line`,
       );
       check(!hangul(JSON.stringify(e.items ?? []) + JSON.stringify(e.complexity?.names ?? []) + (e.complexity?.hereLabel ?? '') + (e.complexity?.source ?? '')), `${name}: English card has no Hangul`);
+      // Diff DF27: the type item's gloss lines break before a type name, never inside it, and stay inside their box.
+      for (const [lang, part] of [['ko', k], ['en', e]] as const) {
+        const sets: LineSet[] = part.typeLines ?? [];
+        check(sets.length === 2, `${name} ${lang}: two type gloss line sets (${sets.length})`);
+        sets.forEach((s, i) => {
+          const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');
+          check(splitNames(s.lines, ARCHETYPES).length === 0, `${name} ${lang}: type gloss ${i + 1} breaks before a type name, never inside (${shown})`);
+          check(s.keeps === nameCount(s.lines.join(''), ARCHETYPES), `${name} ${lang}: type gloss ${i + 1} has one span.keep per type name (${s.keeps})`);
+          check(overflow(s) === 0, `${name} ${lang}: type gloss ${i + 1} stays inside its box (text to ${s.textRight}, box to ${s.boxRight})`);
+        });
+        console.log(`${name} ${lang} DF27 lines: value ${(part.typeValue?.lines ?? []).map((l: string) => `「${l.trim()}」`).join(' / ')} | ${sets.map((s) => s.lines.map((l) => `「${l.trim()}」`).join(' / ')).join(' | ')}`);
+      }
     }
     console.log(`s29.slow: ${asserts - failures.length}/${asserts} assertions passed (${browser})`);
     for (const f of failures) console.error(`FAIL ${f}`);

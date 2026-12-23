@@ -15,14 +15,24 @@
  *  - Diff DF23 at 1840×930: the list shows left of the map, one row per line with the map's colour, without touching the
  *    map; through the first change the map slot, the map drawing and the list keep their boxes; with
  *    prefers-reduced-motion no station moves during the first change while the list shows.
- *  - Diff DF24 at 1280×800, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner, LIST_PAD from
- *    both edges; the map stays centred (1840) unless that brings it within LIST_GAP of the list, and then moves right
- *    to LIST_GAP past it (1440) without shrinking.
+ *  - Diff DF24 at 1280×800, 1360×900, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner,
+ *    LIST_PAD from both edges; the map stays centred unless that brings it within LIST_GAP of the list, and then
+ *    moves right to LIST_GAP past it, without shrinking. Whether a width centres or moves follows from the card
+ *    heights (the paper is the text column's height less the cards), so only the rule is held at every width, plus
+ *    one width where the move really happens (1360×900, about 31px short of LIST_GAP when centred) and one where it
+ *    stays centred (1840×930). Diff DF25 made the type card two lines, the paper shorter and the map smaller, and
+ *    1440×900 stopped moving (scale 1.050 → 0.950). If 1360 stops moving after a card change, pick a new width by
+ *    measurement.
+ *  - Every run pins prefers-color-scheme to dark: the dark set (style B) has tighter spacing, so the scheme changes
+ *    the text column, the cards, the paper and the map scale, and an unpinned run follows the machine's setting.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
  *  - AC1-5: hovering a line thickens it, draws it last, fades the other lines and the stations off it to 0.14 over
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
  *    Touch taps (synthetic touch pointer events) latch, toggle off on the same line, off on a tap outside.
  *  - 360px: the slot is inside the width and 260px tall (Figma 폭 360 참고 189:710); the line list is hidden (DF23).
+ *  - Diff DF27 at 360px and 1440×900, in Korean and in English: in each of the three examples the type card's note
+ *    lines break before a type name and never inside it (lines read from each character's rect with a Range,
+ *    tests/browser/lines.ts), each name is one `span.keep`, and no note reaches past its own box.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -31,7 +41,9 @@ import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
 import { EXAMPLE_MAPS } from '../../src/design/examples';
+import { ARCHETYPES } from '../../src/identity/archetypes';
 import { LIST_GAP, LIST_PAD, exampleLineRows } from '../../src/ui/examples';
+import { nameCount, overflow, splitNames, type LineSet } from './lines';
 
 /** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
 function freePort(): Promise<number> {
@@ -130,7 +142,14 @@ async function runPage(browser: string, url: string, width: number, reduced: boo
         ws.send(JSON.stringify({ id, method, params }));
       });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 1024 });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
+    // The colour scheme is pinned (dark, the scheme every earlier run of this test had on its machine): style B's
+    // spacing moves the paper and the map scale, which the DF24 widths depend on.
+    await send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' },
+        { name: 'prefers-color-scheme', value: 'dark' },
+      ],
+    });
     await send('Page.navigate', { url });
     const body = await result;
     ws.close();
@@ -152,6 +171,22 @@ async function main(): Promise<number> {
   const check = (cond: unknown, what: string) => {
     asserts++;
     if (!cond) failures.push(what);
+  };
+  /** Diff DF27: the type cards' note lines of one run, both languages, all three examples. */
+  const checkTypeNotes = (run: string, notes: Partial<Record<'ko' | 'en', LineSet[][]>> = {}) => {
+    for (const lang of ['ko', 'en'] as const) {
+      const sets = notes[lang] ?? [];
+      check(sets.length === 3 && sets.every((set) => set.length === 2), `DF27 ${run} ${lang}: two type notes in each of the three examples (${sets.map((set) => set.length)})`);
+      sets.forEach((set, i) =>
+        set.forEach((s, j) => {
+          const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');
+          check(splitNames(s.lines, ARCHETYPES).length === 0, `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} breaks before a type name, never inside (${shown})`);
+          check(s.keeps === nameCount(s.lines.join(''), ARCHETYPES), `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} has one span.keep per type name (${s.keeps})`);
+          check(overflow(s) === 0, `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} stays inside its box (text to ${s.textRight}, box to ${s.boxRight})`);
+        }),
+      );
+      console.log(`DF27 ${run} ${lang} type notes: ${sets.map((set) => set.map((s) => s.lines.map((l) => `「${l.trim()}」`).join(' / ')).join(' | ')).join(' || ')}`);
+    }
   };
   try {
     const addr = server.httpServer?.address();
@@ -188,6 +223,7 @@ async function main(): Promise<number> {
     check(sh.list && sh.list.shown === !!fits(sh.list), `DF23: at 1280 the list shows exactly when it fits beside the map (${JSON.stringify(sh.list)})`);
     const c1280 = sh.list ? corner(sh.list) : null;
     check(!sh.list?.shown || c1280?.ok, `DF24: at 1280 the list sits in the slot's bottom-left corner and the map is centred or just clears it (${JSON.stringify(c1280)})`);
+    check(!sh.list?.shown || Math.abs(sh.list.scale - fullScaleOf(sh.list)) < 0.002, `DF24: at 1280 the list does not shrink the map (scale ${sh.list?.scale}, without the list ${sh.list ? fullScaleOf(sh.list).toFixed(3) : '-'})`);
     check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);
     check(m.githubOnFirst?.length === 0, `the first screen asks GitHub for nothing (${m.githubOnFirst})`);
 
@@ -232,6 +268,7 @@ async function main(): Promise<number> {
     check(n.svg?.width > 280 && n.svg?.height > 200, `narrow: the drawing fills the slot (${JSON.stringify(n.svg)})`);
     check(n.scroll?.scrollWidth <= n.scroll?.clientWidth, 'narrow: no horizontal scroll');
     check(n.list?.shown === false && n.list?.scale > 0 && !fits(n.list), `DF23: at 360 the map fills the width and the line list is hidden (${JSON.stringify(n.list)})`);
+    checkTypeNotes('360', n.typeNotes);
 
     const w = await runPage(browser, `${base}?s26=wide`, 1840, false, 930);
     console.log('wide', JSON.stringify(w));
@@ -253,11 +290,25 @@ async function main(): Promise<number> {
     console.log('place 1440', JSON.stringify(p));
     const pl = p.list ?? {};
     check(!p.failure && pl.shown === true && pl.hidden === 'true' && fits(pl), `DF24: at 1440×900 the line list shows, hidden from screen readers (${p.failure}, ${JSON.stringify(pl)})`);
+    // The rule only: since DF25's two-line type card the map is small enough here to stay centred (it moved before).
     const c1440 = pl.list && pl.fig && pl.svg ? corner(pl) : null;
-    check(c1440?.ok && !c1440.centred, `DF24: at 1440×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1440)})`);
-    check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: moving the map does not shrink it (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
+    check(c1440?.ok, `DF24: at 1440×900 the list sits in the slot's bottom-left corner and the map is centred, or LIST_GAP right of the list when centring would come closer (${JSON.stringify(c1440)})`);
+    check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: at 1440×900 the list does not shrink the map (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
     check(p.scroll?.scrollWidth <= p.scroll?.clientWidth, 'place 1440: no horizontal scroll');
     check(p.errors?.length === 0, `place 1440: console errors 0 (${p.errors?.slice(0, 3)})`);
+    checkTypeNotes('1440', p.typeNotes);
+
+    // A width where the move really happens (measured after DF25: centred, the map would sit about 31px short of
+    // LIST_GAP from the list, and the list fits with about 22px to spare).
+    const q = await runPage(browser, `${base}?s26=place`, 1360, false, 900);
+    console.log('place 1360', JSON.stringify(q));
+    const ql = q.list ?? {};
+    check(!q.failure && ql.shown === true && fits(ql), `DF24: at 1360×900 the line list shows (${q.failure}, ${JSON.stringify(ql)})`);
+    const c1360 = ql.list && ql.fig && ql.svg ? corner(ql) : null;
+    check(c1360?.ok && !c1360.centred, `DF24: at 1360×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1360)})`);
+    check(Math.abs(ql.scale - fullScaleOf(ql)) < 0.002, `DF24: at 1360×900 moving the map does not shrink it (scale ${ql.scale}, without the list ${fullScaleOf(ql).toFixed(3)})`);
+    check(q.scroll?.scrollWidth <= q.scroll?.clientWidth, 'place 1360: no horizontal scroll');
+    check(q.errors?.length === 0, `place 1360: console errors 0 (${q.errors?.slice(0, 3)})`);
 
     const wr = await runPage(browser, `${base}?s26=reduce`, 1840, true, 930);
     console.log('wide reduce', JSON.stringify(wr));

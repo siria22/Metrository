@@ -1,8 +1,9 @@
 // Loaded after src/ui/main.ts by tests/browser/s29.slow.ts only. Waits for the SC2 map that `?repo=` builds (fake
 // GitHub: s18-fake.ts), reads the identity card (Figma 173:4505) in Korean and in English, and posts what it measured
 // to /__s29_result.
+import { lineSet } from './lines';
+
 type Measured = Record<string, unknown>;
-export {};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(fn: () => T | null | undefined | false, ms = 30000): Promise<T> {
@@ -43,6 +44,12 @@ function card(): Measured {
         return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) };
       })(),
     })),
+    // Diff DF27: how the type item's value and gloss lines break, from each character's rect.
+    typeValue: (() => {
+      const v = $('.identity [data-slot="type"] .id-value');
+      return v && lineSet(v);
+    })(),
+    typeLines: [...document.querySelectorAll('.identity [data-slot="type"] .id-gloss')].map(lineSet),
     // DF22: the complexity card's picture is the nearest city's drawing.
     scoreCity: $('.identity [data-slot="complexity"] .pic svg')?.getAttribute('data-city') ?? null,
     gridColumns: (() => {

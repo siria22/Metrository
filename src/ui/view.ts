@@ -10,6 +10,7 @@ import { cityArt } from '../design/city-art';
 import { tokens } from '../design/tokens';
 import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';
+import { keepNodes } from './keep';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom, keepsZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
@@ -585,7 +586,8 @@ function complexityItem(item: CardItem, view: MapView, theme: MapTheme, c: Scree
 
 /**
  * The identity card (DF22): type, city, scale and complexity in a grid (2×2 from 1024px, one column under it), each a
- * picture and its texts, then the comparison card at full width.
+ * picture and its texts, then the comparison card at full width. A gloss line never breaks inside a type name (diff
+ * DF27, `keepNodes`); the value is the name alone, so where it is wider than the column it still breaks inside.
  */
 function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLElement {
   const repo = `${view.owner}/${view.name}`;
@@ -597,7 +599,7 @@ function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLEle
       'div',
       { class: 'id-item', 'data-slot': slot },
       h('div', { class: 'pic-slot' }, pic),
-      h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, g))),
+      h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, ...keepNodes(g)))),
     );
   };
   return h(
