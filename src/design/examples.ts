@@ -2,7 +2,6 @@
 // hand, not made by the engine: stations, lines and station names only. Since diff DF17 the first screen puts four
 // small cards under the map, and since DF23 a list of its lines beside it where there is room; what they say comes
 // from `EXAMPLE_SAMPLES` below.
-import type { Closeness } from './copy';
 // A station keeps its id and name in every example it appears in, so the first screen can move the same element
 // from one example's spot to the next (src/ui/examples.ts). Segments between neighbouring stations run at 0, 45 or
 // 90 degrees like the drawn maps. Names are folder and module names, which stay English in both screen languages.
@@ -140,11 +139,11 @@ export interface ExampleSample {
   /** Line list name of each line by line id: a folder name, English in both screen languages like the station names. */
   readonly lineNames: Readonly<Record<string, string>>;
   /**
-   * The type card. A hand-drawn map has no import graph, so the type classifier has nothing to read: the type and
-   * how close it is are chosen to fit the drawing. City, scale and complexity come from the real rules.
+   * The type card, a classified type. A hand-drawn map has no import graph, so the type classifier has nothing to
+   * read: the type is chosen to fit the drawing. A classified type card writes no closeness line (DF28), so the sample
+   * carries no closeness. City, scale and complexity come from the real rules.
    */
   readonly type: string;
-  readonly closeness: Closeness;
 }
 
 /** The sample behind each example, by example id. */
@@ -153,18 +152,15 @@ export const EXAMPLE_SAMPLES: Readonly<Record<string, ExampleSample>> = {
     files: 140,
     lineNames: { red: 'src', blue: 'middleware', purple: 'adapter', green: 'jsx', orange: 'utils' },
     type: 'Hub City',
-    closeness: 'fairly',
   },
   bundler: {
     files: 420,
     lineNames: { blue: 'cli', red: 'node', green: 'plugins', orange: 'utils', teal: 'hmr' },
     type: 'Grid City',
-    closeness: 'fairly',
   },
   fetcher: {
     files: 36,
     lineNames: { red: 'src', blue: 'hooks', green: 'retry', orange: 'utils', purple: 'timeout' },
     type: 'Loop Network',
-    closeness: 'somewhat',
   },
 };
