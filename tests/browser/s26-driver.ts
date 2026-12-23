@@ -6,6 +6,7 @@
 //  - narrow: 360px wide, the slot inside the width, the line list hidden (DF23).
 //  - wide: 1840px wide, 8.5 s through the first change: the line list beside the map, and the boxes of the map slot,
 //    the map drawing and the list sampled every 50 ms (DF23).
+//  - place: any width, the line list and the map at rest once (DF24: the list's corner, the map centred or moved).
 type Measured = Record<string, unknown>;
 export {};
 
@@ -305,6 +306,16 @@ async function narrow(r: Measured): Promise<void> {
   r.list = listState();
 }
 
+/** DF24 at any width: the line list and the map at rest, once the fonts are in and the list has been placed. */
+async function place(r: Measured): Promise<void> {
+  const fig = await until(() => $('figure.example'));
+  await until(() => $('svg', fig));
+  await document.fonts.ready;
+  await wait(300);
+  r.list = listState();
+  r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+}
+
 async function main(): Promise<void> {
   const mode = new URLSearchParams(location.search).get('s26');
   const r: Measured = { mode };
@@ -312,6 +323,7 @@ async function main(): Promise<void> {
     if (mode === 'move') await move(r);
     else if (mode === 'reduce') await reduce(r);
     else if (mode === 'wide') await wide(r);
+    else if (mode === 'place') await place(r);
     else await narrow(r);
   } catch (e) {
     r.failure = String(e);

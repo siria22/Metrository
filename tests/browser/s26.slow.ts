@@ -15,6 +15,9 @@
  *  - Diff DF23 at 1840×930: the list shows left of the map, one row per line with the map's colour, without touching the
  *    map; through the first change the map slot, the map drawing and the list keep their boxes; with
  *    prefers-reduced-motion no station moves during the first change while the list shows.
+ *  - Diff DF24 at 1280×800, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner, LIST_PAD from
+ *    both edges; the map stays centred (1840) unless that brings it within LIST_GAP of the list, and then moves right
+ *    to LIST_GAP past it (1440) without shrinking.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
  *  - AC1-5: hovering a line thickens it, draws it last, fades the other lines and the stations off it to 0.14 over
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
@@ -54,6 +57,25 @@ const CANDIDATES = [
 ].filter((p): p is string => !!p);
 
 type Report = Record<string, any>;
+
+/** The map's scale without the list: the 480×380 map fitted into the slot inside the layer's inset. */
+const fullScaleOf = (l: Report) => (l.fig ? Math.min((l.fig.width - 2 * l.inset) / 480, (l.fig.height - 2 * l.inset) / 380) : 0);
+
+/**
+ * DF24 from a driver listState: the list LIST_PAD from the map slot's left and bottom edges; the map box centred in the
+ * slot, or, when centred it would come within LIST_GAP of the list, LIST_GAP right of the list. The SVG element spans
+ * its layer and fits the 480×380 map box in its middle: that box is the map's.
+ */
+function corner(l: Report) {
+  const map = 480 * l.scale;
+  const mapLeft = l.svg.left + (l.svg.width - map) / 2;
+  const centre = l.fig.left + (l.fig.width - map) / 2;
+  const clear = l.list.left + l.list.width + LIST_GAP;
+  const pad = [l.list.left - l.fig.left, l.fig.top + l.fig.height - l.list.top - l.list.height].map((v) => Math.round(v * 10) / 10);
+  const centred = centre >= clear - 0.5;
+  const ok = pad.every((v) => Math.abs(v - LIST_PAD) < 0.6) && Math.abs(mapLeft - (centred ? centre : clear)) < 1;
+  return { ok, centred, pad, mapLeft: Math.round(mapLeft * 10) / 10, centre: Math.round(centre * 10) / 10, clear: Math.round(clear * 10) / 10 };
+}
 
 let deliver: (body: string) => void = () => {};
 
@@ -164,6 +186,8 @@ async function main(): Promise<number> {
     check([0, 1, 2, 0].every((ex, i) => sets[i]?.lines === rowsOf(ex)), `DF23: the line list names each example's lines as its station names come in (${sets.map((s) => s.lines)})`);
     const fits = (l: Report) => l.fig && l.list && (l.fig.width - l.list.width - LIST_GAP - 480 * l.scale) / 2 >= LIST_PAD;
     check(sh.list && sh.list.shown === !!fits(sh.list), `DF23: at 1280 the list shows exactly when it fits beside the map (${JSON.stringify(sh.list)})`);
+    const c1280 = sh.list ? corner(sh.list) : null;
+    check(!sh.list?.shown || c1280?.ok, `DF24: at 1280 the list sits in the slot's bottom-left corner and the map is centred or just clears it (${JSON.stringify(c1280)})`);
     check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);
     check(m.githubOnFirst?.length === 0, `the first screen asks GitHub for nothing (${m.githubOnFirst})`);
 
@@ -214,15 +238,9 @@ async function main(): Promise<number> {
     check(!w.failure, `wide: driver finished (${w.failure})`);
     const f = w.first ?? {};
     check(f.shown === true && f.hidden === 'true' && fits(f), `DF23: at 1840×930 the line list shows, hidden from screen readers (${JSON.stringify(f)})`);
-    // The SVG element spans its layer and fits the 480×380 map box in its middle: that box is the map's.
-    const mapLeft = f.svg ? f.svg.left + (f.svg.width - 480 * f.scale) / 2 : 0;
-    const mapRight = mapLeft + 480 * f.scale;
-    check(
-      f.list && f.fig && f.list.left - f.fig.left >= LIST_PAD - 0.5 && Math.abs(f.list.left + f.list.width + LIST_GAP - mapLeft) < 1 && Math.abs(f.fig.left + f.fig.width - mapRight - (f.list.left - f.fig.left)) < 1,
-      `DF23: the list stands left of the map box, LIST_GAP before it, the two centred with LIST_PAD or more outside (map ${mapLeft.toFixed(1)}-${mapRight.toFixed(1)}, ${JSON.stringify(f)})`,
-    );
-    const fullScale = f.fig ? Math.min((f.fig.width - 2 * f.inset) / 480, (f.fig.height - 2 * f.inset) / 380) : 0;
-    check(Math.abs(f.scale - fullScale) < 0.002, `DF23: the list does not shrink the map (scale ${f.scale}, without the list ${fullScale.toFixed(3)})`);
+    const c1840 = f.list && f.fig && f.svg ? corner(f) : null;
+    check(c1840?.ok && c1840.centred, `DF24: at 1840×930 the list sits LIST_PAD from the slot's left and bottom edges and the map stays centred, clear of it (${JSON.stringify(c1840)})`);
+    check(Math.abs(f.scale - fullScaleOf(f)) < 0.002, `DF23: the list does not shrink the map (scale ${f.scale}, without the list ${fullScaleOf(f).toFixed(3)})`);
     const rows: { line: string; name: string; swatch: string }[] = w.rows ?? [];
     const lastShown = EXAMPLE_MAPS[1];
     check(rows.map((row) => row.name).join(',') === exampleLineRows(lastShown).map((row) => row.name).join(',') && rows.every((row) => row.swatch && row.swatch === w.strokes?.[row.line]), `DF23: one row per line of the example shown, each in the colour the map draws it (${JSON.stringify(rows)} / ${JSON.stringify(w.strokes)})`);
@@ -230,6 +248,16 @@ async function main(): Promise<number> {
     check(w.boxes?.fig === 1 && w.boxes?.svg === 1 && w.boxes?.list === 1 && JSON.stringify(w.boxes?.shown) === '["true"]', `DF23: map slot, map box and list keep their boxes through the change (${JSON.stringify(w.boxes)})`);
     check(w.scroll?.scrollWidth <= w.scroll?.clientWidth, 'wide: no horizontal scroll');
     check(w.errors?.length === 0, `wide: console errors 0 (${w.errors?.slice(0, 3)})`);
+
+    const p = await runPage(browser, `${base}?s26=place`, 1440, false, 900);
+    console.log('place 1440', JSON.stringify(p));
+    const pl = p.list ?? {};
+    check(!p.failure && pl.shown === true && pl.hidden === 'true' && fits(pl), `DF24: at 1440×900 the line list shows, hidden from screen readers (${p.failure}, ${JSON.stringify(pl)})`);
+    const c1440 = pl.list && pl.fig && pl.svg ? corner(pl) : null;
+    check(c1440?.ok && !c1440.centred, `DF24: at 1440×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1440)})`);
+    check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: moving the map does not shrink it (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
+    check(p.scroll?.scrollWidth <= p.scroll?.clientWidth, 'place 1440: no horizontal scroll');
+    check(p.errors?.length === 0, `place 1440: console errors 0 (${p.errors?.slice(0, 3)})`);
 
     const wr = await runPage(browser, `${base}?s26=reduce`, 1840, true, 930);
     console.log('wide reduce', JSON.stringify(wr));
