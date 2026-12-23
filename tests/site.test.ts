@@ -1,6 +1,6 @@
 // S6: GitHub Pages build — base path, link-preview tags from VITE_SITE_URL, the 1200x630 preview image and the
 // Actions workflow (PRD R28; SYSTEM §3-1 GitHub Pages and link-preview rows; RISKS K11, K13).
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +89,10 @@ describe('vite config', () => {
 
 describe('built index.html', () => {
   async function buildHtml(site: string | undefined): Promise<string> {
+    return (await buildSite(site)).html;
+  }
+
+  async function buildSite(site: string | undefined): Promise<{ html: string; outDir: string }> {
     const outDir = mkdtempSync(join(tmpdir(), 'metrository-site-'));
     const before = process.env.VITE_SITE_URL;
     if (site === undefined) delete process.env.VITE_SITE_URL;
@@ -99,7 +103,7 @@ describe('built index.html', () => {
       if (before === undefined) delete process.env.VITE_SITE_URL;
       else process.env.VITE_SITE_URL = before;
     }
-    return readFileSync(join(outDir, 'index.html'), 'utf8');
+    return { html: readFileSync(join(outDir, 'index.html'), 'utf8'), outDir };
   }
 
   it('with VITE_SITE_URL: absolute og:url and og:image, relative asset paths', async () => {
@@ -109,7 +113,24 @@ describe('built index.html', () => {
     expect(m.get('og:image')).toBe(`${PLACEHOLDER}og-image.png`);
     const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((r) => r[1]).filter((r) => !r.startsWith('data:'));
     expect(refs.length).toBeGreaterThan(0);
-    for (const r of refs) expect(r).toMatch(/^\.\/assets\//);
+    // Diff DF34: the two icons come from public/ and sit next to index.html; everything else is under assets/.
+    for (const r of refs) expect(r).toMatch(/^\.\/(assets\/|favicon\.svg$|apple-touch-icon\.png$)/);
+  });
+
+  it('links the favicon and the home-screen icon relative to the Pages path, and copies both (diff DF34)', async () => {
+    const { html, outDir } = await buildSite('https://example.github.io/metrository');
+    const link = (rel: string) => html.match(new RegExp(`<link rel="${rel}"[^>]*href="([^"]+)"`))?.[1];
+    expect(link('icon')).toBe('./favicon.svg');
+    expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\.\/favicon\.svg"/);
+    expect(link('apple-touch-icon')).toBe('./apple-touch-icon.png');
+    expect(html).not.toContain('data:image/svg+xml');
+    for (const f of ['favicon.svg', 'apple-touch-icon.png']) expect(existsSync(join(outDir, f)), f).toBe(true);
+    const svg = readFileSync(join(outDir, 'favicon.svg'), 'utf8');
+    expect(svg).toMatch(/^<svg [^>]*viewBox="0 0 256 256"/);
+    // iOS masks the corners itself: a 180x180 PNG of colour type 2 (truecolour, no alpha), so every pixel is opaque.
+    const png = readFileSync(join(outDir, 'apple-touch-icon.png'));
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]).toEqual([180, 180, 8, 2]);
   });
 
   it('without VITE_SITE_URL: the build succeeds and has no og:url or og:image', async () => {

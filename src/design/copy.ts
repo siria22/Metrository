@@ -229,6 +229,9 @@ const clockEn = (ms: number): string => {
   return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
+/** Diff DF33: the version label right of the brand, major.minor of package.json: 「(v1.0)」, the same in both languages. */
+const versionLabel = (version: string) => `(v${version.split('.').slice(0, 2).join('.')})`;
+
 const presetNamesKo: Record<PresetId, string> = { simple: '간단히', normal: '보통', detailed: '자세히' };
 const presetNamesEn: Record<PresetId, string> = { simple: 'Simple', normal: 'Standard', detailed: 'Detailed' };
 
@@ -247,6 +250,7 @@ const ko = {
     locale: '화면 언어',
     /** S27: the top bar button that opens the load panel over SC2 (PRD R9, ia.json SC2.1). */
     load: '다른 저장소 불러오기',
+    version: versionLabel,
   },
 
   form: {
@@ -257,11 +261,13 @@ const ko = {
     supported: `지원 언어: ${SUPPORTED}`,
     generate: '노선도 만들기',
     generating: '노선도 만드는 중',
-    tokenLabel: '비공개 저장소 토큰',
+    /** DF32: the field names the token GitHub issues, with PAT as its gloss (COPY §2). */
+    tokenLabel: 'GitHub 토큰 (PAT)',
     tokenPlaceholder: TOKEN_PLACEHOLDER,
     /** SC1.7 and the token error alert: opens SC6 (PRD R3). */
     guideLink: '토큰은 어떻게 발급받나요?',
-    tokenHelp: '비공개(Private) 저장소의 경우, Contents 읽기 권한을 가진 fine-grained 토큰이 필요해요. 토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.',
+    /** DF32: what a token opens and, for a public repository, the hourly limit it raises (the S31 limits, so the numbers follow them). */
+    tokenHelp: `비공개 저장소는 Contents 읽기 권한이 있는 fine-grained 토큰이 있어야 열려요. 공개 저장소도 토큰을 넣으면 호출 한도가 시간당 ${num(LIMIT_ANONYMOUS)}회에서 ${num(LIMIT_TOKEN)}회로 늘어나요. 토큰은 이 탭에서만 쓰고, 절대 수집하지 않아요.`,
   },
 
   /** The four steps listed on the first screen while a map is being built. */
@@ -479,19 +485,20 @@ const ko = {
   /** SC6 token guide overlay (ia.json SC6, PRD R3). GitHub menu names stay in English (AC1-2). */
   tokenGuide: {
     title: '토큰 발급 안내',
-    intro: '비공개 저장소를 열려면 GitHub의 fine-grained personal access token이 필요해요. 이 화면에서는 줄여서 토큰이라고 불러요.',
+    intro: '비공개 저장소를 열려면 GitHub의 fine-grained personal access token(PAT)이 필요해요.',
     steps: [
       '1. GitHub 오른쪽 위 프로필을 눌러 Settings로 가요.',
-      '2. 맨 아래 Developer settings에서 Personal access tokens, Fine-grained tokens를 고르고 Generate new token을 눌러요.',
-      '3. 만료 기간(Expiration)은 짧게 정해요.',
-      '4. Repository access에서 Only select repositories를 고르고 열 저장소만 골라요.',
-      '5. Permissions에서 Contents를 Read-only로 정해요.',
-      '6. Generate token을 누른 뒤 토큰을 복사해 토큰 칸에 붙여 넣어요. 이 토큰은 GitHub에서 다시 볼 수 없어요.',
+      '2. 왼쪽 메뉴 맨 아래 Developer settings에서 Personal access tokens > Fine-grained tokens를 눌러요.',
+      '3. Generate new token 버튼을 눌러요.',
+      '4. Token name과 Description은 자유롭게 적고, 만료 기간(Expiration)은 되도록 짧게 정해요.',
+      '5. Repository access에서 Only select repositories를 고르고 열 저장소를 골라요. 모든 저장소를 열려면 All repositories를 골라요.',
+      '6. Permissions에서 Add permissions 버튼을 누르고 Contents를 Read-only로 정해요.',
+      '7. Generate token을 누른 뒤 토큰을 복사해 토큰 칸에 붙여 넣어요. 이 토큰은 GitHub에서 다시 볼 수 없어요.',
     ] as string[],
     notes: [
       '조직 저장소는 조직이 fine-grained 토큰을 허용해야 열려요.',
       '다 쓴 토큰은 GitHub에서 지워 주세요.',
-      '토큰은 이 탭에만 있고 api.github.com으로만 가요.',
+      '토큰은 이 탭에만 있고 api.github.com으로만 가요. 절대 수집하지 않아요.',
     ] as string[],
     create: 'GitHub에서 토큰 만들기',
     createUrl: TOKEN_CREATE_URL,
@@ -530,6 +537,7 @@ const en: ScreenCopy = {
   top: {
     locale: 'Screen language',
     load: 'Load another repository',
+    version: versionLabel,
   },
 
   form: {
@@ -539,10 +547,10 @@ const en: ScreenCopy = {
     supported: `Supported languages: ${SUPPORTED}`,
     generate: 'Build map',
     generating: 'Building map',
-    tokenLabel: 'Private repository token',
+    tokenLabel: 'GitHub token (PAT)',
     tokenPlaceholder: TOKEN_PLACEHOLDER,
     guideLink: 'How do I get a token?',
-    tokenHelp: 'A private repository needs a fine-grained token with Contents read access. The token is used only in this tab and is never collected.',
+    tokenHelp: `A private repository needs a fine-grained token with Contents read access. For a public repository, a token raises the rate limit from ${num(LIMIT_ANONYMOUS)} to ${num(LIMIT_TOKEN)} calls an hour. The token is used only in this tab and is never collected.`,
   },
 
   steps: {
@@ -722,19 +730,20 @@ const en: ScreenCopy = {
 
   tokenGuide: {
     title: 'Getting a token',
-    intro: 'To open a private repository, you need a GitHub fine-grained personal access token. This screen calls it a token for short.',
+    intro: 'To open a private repository, you need a GitHub fine-grained personal access token (PAT).',
     steps: [
       '1. Click your profile picture at the top right of GitHub and go to Settings.',
-      '2. At the bottom, open Developer settings, choose Personal access tokens, then Fine-grained tokens, and click Generate new token.',
-      '3. Keep the Expiration short.',
-      '4. Under Repository access, choose Only select repositories and pick only the repositories to open.',
-      '5. Under Permissions, set Contents to Read-only.',
-      '6. Click Generate token, copy the token and paste it into the token field. GitHub does not show this token again.',
+      '2. At the bottom of the left menu, open Developer settings > Personal access tokens > Fine-grained tokens.',
+      '3. Click Generate new token.',
+      '4. Fill in Token name and Description as you like, and keep the Expiration as short as you can.',
+      '5. Under Repository access, choose Only select repositories and pick the repositories to open. To open every repository, choose All repositories.',
+      '6. Under Permissions, click Add permissions and set Contents to Read-only.',
+      '7. Click Generate token, copy the token and paste it into the token field. GitHub does not show this token again.',
     ],
     notes: [
       'An organization repository opens only if the organization allows fine-grained tokens.',
       'Delete the token on GitHub when you are done with it.',
-      'The token stays in this tab and goes only to api.github.com.',
+      'The token stays in this tab, goes only to api.github.com, and is never collected.',
     ],
     create: 'Create a token on GitHub',
     createUrl: TOKEN_CREATE_URL,

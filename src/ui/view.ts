@@ -161,7 +161,14 @@ function topBar(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       h('button', { type: 'button', lang: l, 'aria-pressed': String(s.locale === l), 'data-key': `locale-${l}`, onclick: () => on.locale(l) }, localeNames[l]),
     ),
   );
-  const brand = h('button', { type: 'button', class: 'brand', 'data-key': 'brand', onclick: () => on.home() }, logo(), h('span', {}, c.brand));
+  // Diff DF33: the version in small secondary text right of the name, inside the button (read with the name).
+  const brand = h(
+    'button',
+    { type: 'button', class: 'brand', 'data-key': 'brand', onclick: () => on.home() },
+    logo(),
+    h('span', {}, c.brand),
+    h('span', { class: 'brand-version', 'data-key': 'app-version' }, c.top.version(__APP_VERSION__)),
+  );
   if (s.screen === 'first') return h('header', { class: 'topbar' }, brand, h('div', { class: 'spacer' }), lang);
   // S27 (PRD R9, Figma 상단 바 8:78 불러오기): one button opens the load panel in place; the v2 address field and
   // 「토큰」 button are gone (AC2-2). Under 1024px the button takes a second row of its own (ia.json SC2.1).

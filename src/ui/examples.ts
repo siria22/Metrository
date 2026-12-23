@@ -368,7 +368,9 @@ export function exampleIdentity(ex: ExampleMap): CellIdentity {
     archetype: { primary: sample.type },
     combined: sample.type,
     nearest: sample.type,
-    degree: sample.closeness,
+    // `CellIdentity` needs a degree, but `typeCell` reads it only for Unclassified; an example is always classified,
+    // so no closeness word is ever written from it (DF28, OPEN W6).
+    degree: 'fairly',
     urban: urbanStructure(1, 0, sharedLinePairs(ex), ex.lines.map((l) => l.id), DEFAULT_METROPOLITAN),
     scale: networkScale(sample.files),
     complexity: complexityOf({ stations: ex.stations, lines: ex.lines, transfers: [] }, STRIP_G),

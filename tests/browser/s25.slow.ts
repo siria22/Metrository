@@ -170,7 +170,7 @@ async function main(): Promise<number> {
         check(o.centreX <= 2, `${name}: overlay centred across (${o.centreX})`);
         check(o.centreY <= 2 || width < 1024, `${name}: overlay centred down (${o.centreY})`);
         check(o.role === 'dialog' && o.modal === 'true', `${name}: overlay is a modal dialog`);
-        check(o.hangul > 0 && o.steps === 6, `${name}: Korean guide with six steps (${o.hangul}, ${o.steps})`);
+        check(o.hangul > 0 && o.steps === 7, `${name}: Korean guide with seven steps (${o.hangul}, ${o.steps})`);
         check(o.menus?.length === 0, `${name}: GitHub menu names in English (${o.menus})`);
         check(o.focus === 'guide-close', `${name}: focus moves into the overlay (${o.focus})`);
         check(o.behindInert, `${name}: the screen under the overlay is inert`);

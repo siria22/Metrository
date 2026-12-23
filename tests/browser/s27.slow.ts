@@ -16,6 +16,9 @@
  *    the row text unchanged; touch taps latch and unlatch (SYSTEM §4-13, OPEN YT-20). All four fixture repositories.
  *  - AC2-4: at 360x800 no settings panel under the body; the header's 노선도 설정 opens a sheet whose bottom is the
  *    screen bottom, with 프리셋, 표시할 노선 수, 표시할 역 수, 테마, 비율, the map in view above it.
+ *  - Diff DF33 at 360, 768, 1024, 1280 and 1440, on the map screen and back on the first screen: the brand button
+ *    shows 「(v」 + major.minor of package.json + 「)」 right of the name on its line, smaller and in the secondary
+ *    text colour; brand and screen language stay on one row (64px from 1024px) and nothing passes the screen edge.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +26,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
+
+/** Diff DF33: the label the top bar must show, from package.json's version (major.minor). */
+const VERSION_LABEL = `(v${(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }).version.split('.').slice(0, 2).join('.')})`;
 
 /** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
 function freePort(): Promise<number> {
@@ -155,6 +161,8 @@ async function main(): Promise<number> {
       ['tip-ky', map('sindresorhus/ky', 'tip'), 1280],
       ['tip-hono-360', map('honojs/hono', 'tip'), 360],
       ['sheet-360', map('honojs/hono', 'sheet'), 360],
+      // Diff DF33: the version label at the five widths (two-row top bar under 1024px).
+      ...[360, 768, 1024, 1280, 1440].map((w): [string, string, number] => [`version-${w}`, map('honojs/hono', 'version'), w]),
     ];
     let plusRows = 0;
     // S27_ONLY=load runs the runs whose name has that word (debugging); the suite runs them all.
@@ -180,6 +188,15 @@ async function main(): Promise<number> {
         check(s.y > 0 && near(s.y, s.max), `${name}: scrolled to the bottom (${s.y}/${s.max})`);
         check(near(s.headTop, s.barBottom), `${name}: D-1a header row under the top bar at the bottom (${s.headTop} vs ${s.barBottom})`);
         if (width >= 1024) check(JSON.stringify(r.folded?.keys) === JSON.stringify(['controls-open', 'growth-open', 'download']), `${name}: folded panel puts 노선도 설정 first (${r.folded?.keys})`);
+      } else if (r.mode === 'version') {
+        for (const screen of ['map', 'first'] as const) {
+          const v = r[screen] ?? {};
+          check(v.text === VERSION_LABEL && v.inBrand, `${name} ${screen}: DF33 the brand shows ${VERSION_LABEL} (${v.text}, in brand ${v.inBrand})`);
+          check(v.rightOfName && v.sameLine && v.verLines === 1, `${name} ${screen}: DF33 the version sits right of the name on its line, unwrapped (${v.rightOfName}, ${v.sameLine}, ${v.verLines})`);
+          check(v.smaller && v.colour, `${name} ${screen}: DF33 smaller than the name, in the secondary text colour (${v.smaller}, ${v.colour})`);
+          check(v.brandAndLangRow && (width < 1024 || near(v.barHeight, 64, 0.5)), `${name} ${screen}: DF33 brand and screen language on one row, the bar 64px from 1024px (${v.brandAndLangRow}, ${v.barHeight})`);
+          check(v.insideBar && v.scroll, `${name} ${screen}: DF33 nothing in the top bar past the screen, no horizontal scroll (${v.insideBar}, ${v.scroll})`);
+        }
       } else if (r.mode === 'load') {
         const p = r.panel ?? {};
         check(p.repo === 'load-repo' && p.token === 'load-token' && p.tokenType === 'password', `${name}: C-4 repository and token fields (${p.repo}, ${p.token})`);
