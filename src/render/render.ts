@@ -1,4 +1,4 @@
-import { imageCopy } from '../design/copy';
+import { imageCopy, type ImageCopy } from '../design/copy';
 import { MAP_FONT, textAdvance } from '../design/font';
 import { tokens, type MapTheme } from '../design/tokens';
 import type { RenderConfig } from '../ir/config';
@@ -284,15 +284,18 @@ export function legendNames(net: MetroNetwork, width = LEGEND_TEXT_W, size = LEG
   return shown;
 }
 
-/** Height of the legend of `net` in `cols` columns: title, line rows, then notation rows (0 when there is nothing to list). */
-export function legendHeight(net: MetroNetwork, cols: number): number {
-  if (!net.lines.length) return 0;
+/** Room under the legend's last baseline for its descenders, in legend units (diff DF3: the rule follows close under it). */
+export const LEGEND_DESCENT = 6;
+
+/** Baseline of the legend's last row below its top, in `cols` columns (title at 4, rows from 26, 24 apart). */
+export function legendLastBaseline(net: MetroNetwork, cols: number): number {
+  const rows = Math.ceil(net.lines.length / cols);
   const keys = legendKeys(net).length;
-  return 40 + Math.ceil(net.lines.length / cols) * 24 + (keys ? KEY_GAP + Math.ceil(keys / cols) * 24 : 0);
+  return keys ? 26 + rows * 24 + KEY_GAP + (Math.ceil(keys / cols) - 1) * 24 : 26 + (rows - 1) * 24;
 }
 
 /** One notation row: the mark drawn in the swatch place (26 wide, centred 4 above the baseline y) and its name. */
-function pushKey(out: string[], key: LegendKey, t: MapTheme, x: number, y: number): void {
+function pushKey(out: string[], key: LegendKey, t: MapTheme, x: number, y: number, copy: ImageCopy): void {
   const cy = y - 4;
   out.push(`<g class="lg-key" data-key="${key}">`);
   if (key === 'interchange') {
@@ -306,7 +309,7 @@ function pushKey(out: string[], key: LegendKey, t: MapTheme, x: number, y: numbe
     out.push(`<path d="${d}" fill="none" stroke="${t.rail}" stroke-width="7" stroke-linecap="round"/>`);
     out.push(`<path d="${d}" fill="none" stroke="${t.bg}" stroke-width="2.5" stroke-dasharray="7 6" stroke-linecap="butt"/>`);
   }
-  out.push(`<text x="${x + 36}" y="${y}" font-size="${LEGEND_FONT}" fill="${t.ink}">${esc(imageCopy.keys[key])}</text>`);
+  out.push(`<text x="${x + 36}" y="${y}" font-size="${LEGEND_FONT}" fill="${t.ink}">${esc(copy.keys[key])}</text>`);
   out.push('</g>');
 }
 
@@ -316,8 +319,8 @@ const LEGEND_LEAD = 36;
 const LEGEND_TRAIL = 24;
 
 /** Legend column width that fits the widest row this map shows, at most `LEGEND_COL`. */
-export function legendColumn(net: MetroNetwork): number {
-  const rows = [...legendNames(net).values(), ...legendKeys(net).map((k) => imageCopy.keys[k])];
+export function legendColumn(net: MetroNetwork, copy: ImageCopy = imageCopy): number {
+  const rows = [...legendNames(net).values(), ...legendKeys(net).map((k) => copy.keys[k])];
   const widest = Math.max(0, ...rows.map((r) => textAdvance(r, LEGEND_FONT)));
   return Math.min(LEGEND_COL, Math.ceil(LEGEND_LEAD + widest + LEGEND_TRAIL));
 }
@@ -325,11 +328,22 @@ export function legendColumn(net: MetroNetwork): number {
 /**
  * Pushes the legend: its title at (x, top + 4), one row per line, then one row per notation mark the map draws.
  * `hitAreas` adds the transparent row rectangles the page uses for hover; exported images leave them out (SYSTEM §4-6).
- * Columns are `colW` apart.
+ * Columns are `colW` apart; line names are fitted to `nameW`.
  */
-export function pushLegend(out: string[], net: MetroNetwork, t: MapTheme, x0: number, top: number, cols: number, hitAreas: boolean, colW = LEGEND_COL): void {
-  out.push(`<text x="${x0}" y="${top + 4}" font-size="12" font-weight="700" fill="${t.muted}">${esc(imageCopy.legend)}</text>`);
-  const names = legendNames(net);
+export function pushLegend(
+  out: string[],
+  net: MetroNetwork,
+  t: MapTheme,
+  x0: number,
+  top: number,
+  cols: number,
+  hitAreas: boolean,
+  colW = LEGEND_COL,
+  copy: ImageCopy = imageCopy,
+  nameW = LEGEND_TEXT_W,
+): void {
+  out.push(`<text x="${x0}" y="${top + 4}" font-size="12" font-weight="700" fill="${t.muted}">${esc(copy.legend)}</text>`);
+  const names = legendNames(net, nameW);
   net.lines.forEach((l, i) => {
     const x = x0 + (i % cols) * colW;
     const y = top + 26 + Math.floor(i / cols) * 24;
@@ -340,7 +354,7 @@ export function pushLegend(out: string[], net: MetroNetwork, t: MapTheme, x0: nu
     out.push('</g>');
   });
   const keyTop = top + 26 + Math.ceil(net.lines.length / cols) * 24 + KEY_GAP;
-  legendKeys(net).forEach((key, i) => pushKey(out, key, t, x0 + (i % cols) * colW, keyTop + Math.floor(i / cols) * 24));
+  legendKeys(net).forEach((key, i) => pushKey(out, key, t, x0 + (i % cols) * colW, keyTop + Math.floor(i / cols) * 24, copy));
 }
 
 // ---- image head (PRD R12, R28; SYSTEM §4-6 v3; Figma 152:889 노선도 그림 and 153:2138 포스터) ----
@@ -362,10 +376,17 @@ export interface HeadStyle {
   rowGap: number;
   /** Scale of the legend drawing (title 12, rows 13 in columns of `LEGEND_COL`). */
   legendScale: number;
+  /** Thickness of the solid rules above and below the head (diff DF3, the Seoul metro map head); 0 draws none. */
+  rule: number;
+  /** Between a rule and the head's text. */
+  ruleGap: number;
 }
 
-/** Head of the map image (Figma 152:889): name 14 bold, other lines 12, gaps 2 inside a column, 16 and 6 between. */
-export const MAP_HEAD: HeadStyle = Object.freeze({ repo: 14, meta: 12, brand: 12, slogan: 12, lineGap: 2, colGap: 16, rowGap: 6, legendScale: 1 });
+/**
+ * Head of the map image (Figma 152:889): name 14 bold, other lines 12, gaps 2 inside a column, 16 and 6 between.
+ * Rules 4 thick (map lines are 6 wide with 2.6 station rings, city outlines 1), 6 from the text (diff DF3).
+ */
+export const MAP_HEAD: HeadStyle = Object.freeze({ repo: 14, meta: 12, brand: 12, slogan: 12, lineGap: 2, colGap: 16, rowGap: 6, legendScale: 1, rule: 4, ruleGap: 6 });
 
 /** One line of the head's left column. */
 export interface HeadLine {
@@ -392,31 +413,37 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/i;
  * The left column: the repository name, then the branch, (poster) last commit and stats; empty lines are left out.
  * A growth snapshot's ref is its commit, shown as the short sha.
  */
-export function headLines(net: MetroNetwork, report: ReductionReport, date: string | null = null): HeadLine[] {
+export function headLines(net: MetroNetwork, report: ReductionReport, date: string | null = null, copy: ImageCopy = imageCopy): HeadLine[] {
   const lines: HeadLine[] = [{ cls: 'hd-repo', text: `${net.meta.owner}/${net.meta.name}` }];
   const ref = COMMIT_SHA.test(net.meta.ref) ? net.meta.ref.slice(0, 7) : net.meta.ref;
   if (ref) lines.push({ cls: 'hd-branch', text: ref });
-  if (date) lines.push({ cls: 'hd-date', text: imageCopy.lastCommit(date) });
-  lines.push({ cls: 'hd-stats', text: imageCopy.stats(report.files, report.stations, report.lines) });
+  if (date) lines.push({ cls: 'hd-date', text: copy.lastCommit(date) });
+  lines.push({ cls: 'hd-stats', text: copy.stats(report.files, report.stations, report.lines) });
   return lines;
 }
 
 const sizeOf = (line: HeadLine, s: HeadStyle) => (line.cls === 'hd-repo' ? s.repo : s.meta);
 const columnHeight = (sizes: number[], gap: number) => sizes.reduce((h, z) => h + z * LINE_HEIGHT, 0) + Math.max(0, sizes.length - 1) * gap;
-const rightWidth = (s: HeadStyle) => Math.max(textAdvance(imageCopy.brand, s.brand, true), textAdvance(imageCopy.slogan, s.slogan));
+const rightWidth = (s: HeadStyle, copy: ImageCopy) => Math.max(textAdvance(copy.brand, s.brand, true), textAdvance(copy.slogan, s.slogan));
 const leftWidth = (lines: HeadLine[], s: HeadStyle) => Math.max(...lines.map((l) => textAdvance(l.text, sizeOf(l, s), l.cls === 'hd-repo')));
 
 /** Narrowest head that keeps every line at its size with one legend column between the two text columns (Figma). */
-export function headMinWidth(net: MetroNetwork, lines: HeadLine[], s: HeadStyle, legend: boolean): number {
-  const legendW = legend && net.lines.length ? legendColumn(net) * s.legendScale + s.colGap : 0;
-  return leftWidth(lines, s) + s.colGap + legendW + rightWidth(s);
+export function headMinWidth(net: MetroNetwork, lines: HeadLine[], s: HeadStyle, legend: boolean, copy: ImageCopy = imageCopy): number {
+  const legendW = legend && net.lines.length ? legendColumn(net, copy) * s.legendScale + s.colGap : 0;
+  return leftWidth(lines, s) + s.colGap + legendW + rightWidth(s, copy);
+}
+
+/** A solid rule (diff DF3) across (x, width) from `top` down, in the theme's primary text ink. */
+export function pushRule(out: string[], t: MapTheme, x: number, top: number, width: number, thickness: number): void {
+  out.push(`<rect class="hd-rule" x="${f(x)}" y="${f(top)}" width="${f(width)}" height="${f(thickness)}" fill="${t.ink}"/>`);
 }
 
 /**
- * Pushes an image head into the box (x, top, width) and returns its height. Left: the repository name over the other
- * lines. Right, right-aligned: `Metrository` over the slogan. The legend sits beside the left column: between the two
- * columns when a legend column fits there (Figma), else under the right column out to the right edge, whichever
- * makes the head shorter. Lines too long for the box shrink to fit it.
+ * Pushes an image head into the box (x, top, width) and returns its height. A solid rule runs across the box above and
+ * below the head (diff DF3). Left: the repository name over the other lines. Right, right-aligned: `Metrository` over
+ * the slogan. The legend sits beside the left column: between the two columns when a legend column fits there (Figma),
+ * else under the right column out to the right edge, whichever makes the head shorter. Lines too long for the box
+ * shrink to fit it.
  */
 export function pushHead(
   out: string[],
@@ -429,11 +456,35 @@ export function pushHead(
   width: number,
   legend: boolean,
   hitAreas: boolean,
+  copy: ImageCopy = imageCopy,
+): number {
+  const ruled = s.rule > 0;
+  if (ruled) pushRule(out, t, x, top, width, s.rule);
+  const textTop = ruled ? top + s.rule + s.ruleGap : top;
+  const textH = pushHeadText(out, net, t, lines, s, x, textTop, width, legend, hitAreas, copy);
+  if (!ruled) return textH;
+  pushRule(out, t, x, textTop + textH + s.ruleGap, width, s.rule);
+  return textTop + textH + s.ruleGap + s.rule - top;
+}
+
+/** The head between its rules: both text columns and the legend, from `top`; returns their height. */
+function pushHeadText(
+  out: string[],
+  net: MetroNetwork,
+  t: MapTheme,
+  lines: HeadLine[],
+  s: HeadStyle,
+  x: number,
+  top: number,
+  width: number,
+  legend: boolean,
+  hitAreas: boolean,
+  copy: ImageCopy,
 ): number {
   const showLegend = legend && net.lines.length > 0;
-  const colW = showLegend ? legendColumn(net) : LEGEND_COL;
+  const colW = showLegend ? legendColumn(net, copy) : LEGEND_COL;
   const colPx = colW * s.legendScale;
-  const rightW = rightWidth(s);
+  const rightW = rightWidth(s, copy);
   // The left column leaves room for the right column and, under it, for one legend column.
   const leftMax = Math.max(0, Math.min(width - rightW - s.colGap, showLegend ? width - colPx - s.colGap : Infinity));
   const sizes = lines.map((l) => fitSize(l.text, sizeOf(l, s), leftMax, l.cls === 'hd-repo'));
@@ -448,9 +499,9 @@ export function pushHead(
   const leftH = columnHeight(sizes, s.lineGap);
 
   const right = x + width;
-  out.push(`<text class="hd-brand" x="${f(right)}" y="${f(lineBaseline(top, s.brand))}" font-size="${f(s.brand)}" font-weight="700" text-anchor="end" fill="${t.ink}">${esc(imageCopy.brand)}</text>`);
+  out.push(`<text class="hd-brand" x="${f(right)}" y="${f(lineBaseline(top, s.brand))}" font-size="${f(s.brand)}" font-weight="700" text-anchor="end" fill="${t.ink}">${esc(copy.brand)}</text>`);
   const sloganTop = top + s.brand * LINE_HEIGHT + s.lineGap;
-  out.push(`<text class="hd-slogan" x="${f(right)}" y="${f(lineBaseline(sloganTop, s.slogan))}" font-size="${f(s.slogan)}" text-anchor="end" fill="${t.muted}">${esc(imageCopy.slogan)}</text>`);
+  out.push(`<text class="hd-slogan" x="${f(right)}" y="${f(lineBaseline(sloganTop, s.slogan))}" font-size="${f(s.slogan)}" text-anchor="end" fill="${t.muted}">${esc(copy.slogan)}</text>`);
   const rightH = columnHeight([s.brand, s.slogan], s.lineGap);
   if (!showLegend) return Math.max(leftH, rightH);
 
@@ -463,7 +514,7 @@ export function pushHead(
   const place = (room: number, titleY: number) => {
     const cols = Math.max(1, Math.min(Math.floor(room / colPx), Math.max(net.lines.length, legendKeys(net).length)));
     const at = titleY - LEGEND_TITLE * k;
-    return { cols, at, bottom: at + legendHeight(net, cols) * k };
+    return { cols, at, bottom: at + (legendLastBaseline(net, cols) + LEGEND_DESCENT) * k };
   };
   const options = [
     ...(beside >= colPx ? [place(beside, lineBaseline(top, sizes[0]) + s.lineGap)] : []),
@@ -471,15 +522,15 @@ export function pushHead(
   ];
   const best = options.reduce((a, b) => (b.bottom < a.bottom ? b : a));
   out.push(`<g class="hd-legend" transform="translate(${f(legendX)} ${f(best.at)})${k === 1 ? '' : ` scale(${Math.round(k * 1000) / 1000})`}">`);
-  pushLegend(out, net, t, 0, 0, best.cols, hitAreas, colW);
+  pushLegend(out, net, t, 0, 0, best.cols, hitAreas, colW, copy);
   out.push('</g>');
   return Math.max(leftH, rightH, best.bottom - top);
 }
 
 /** Baseline of the legend title below the top of the legend (`pushLegend` draws it at top + 4). */
-const LEGEND_TITLE = 4;
+export const LEGEND_TITLE = 4;
 /** Room above the legend title's baseline for its 12 px letters. */
-const LEGEND_CAP = 12;
+export const LEGEND_CAP = 12;
 
 /** Canvas size for content of size w x h at the chosen map aspect. Landscape is exactly 3:2, square 1:1. */
 export function aspectCanvas(w: number, h: number, aspect: MapAspect): { width: number; height: number } {
@@ -494,11 +545,32 @@ export function aspectCanvas(w: number, h: number, aspect: MapAspect): { width: 
   return { width: w, height: h };
 }
 
+/**
+ * A repository's reference frame for the map image (diff DF9): the image size at the default line count enlarged by
+ * `FRAME_MARGIN`. A smaller drawing sits in the middle of it; a larger one grows it. M3 makes it once per repository
+ * and settings other than the line count; null keeps the image at its drawing's size (Linear Town, growth snapshots).
+ */
+export interface MapFrame {
+  width: number;
+  height: number;
+}
+
+/**
+ * How much larger than the default-line image the frame is (diff DF9 allows 1.25 to 1.35). Over 4 to 16 lines at 80
+ * stations the four fixtures grow at most 1.318 wide (hono at 4 lines, 1598 against 1212 at 12) and 1.311 high (vite
+ * at 4 lines, 1654 against 1262), so 1.32 keeps every one of them inside its frame.
+ */
+export const FRAME_MARGIN = 1.32;
+
 export interface MapRenderOptions {
   /** Map aspect of the canvas; the content keeps its size and sits in the middle. Default `auto`. */
   aspect?: MapAspect;
   /** Transparent hover rectangles for the page. Default true; exported images pass false. */
   hitAreas?: boolean;
+  /** Reference frame of the repository (diff DF9); absent or null, the image takes the drawing's size. */
+  frame?: MapFrame | null;
+  /** Image copy of the chosen image language (diff DF11); English by default. */
+  copy?: ImageCopy;
 }
 
 // Map image layout (Figma 152:889): padding 16, the head, a gap of 8, then the map with room for its outer labels.
@@ -508,26 +580,49 @@ const MAP_INSET = 24;
 /** Narrowest map image. */
 const MAP_MIN_WIDTH = 720;
 
-/**
- * Stage: the map-only image as a self-contained SVG string — the head (repository, branch, stats and legend on the
- * left, `Metrository` and the slogan on the right, PRD R12) over the map. No type line.
- * The page shows this string; the map-only download is the same drawing at the chosen aspect without hit areas.
- */
-export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, opts: MapRenderOptions = {}): string {
-  const { aspect = 'auto', hitAreas = true } = opts;
+/** Width and height of the map image of `layout` without a frame: the drawing's own size (auto aspect). */
+export function mapImageSize(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, copy: ImageCopy = imageCopy): MapFrame {
   const t = THEMES[cfg.theme] ?? THEMES.paper;
   const net = layout.network;
   const { bounds } = layout;
   const mapW = Math.max(0, bounds.maxX - bounds.minX);
   const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const lines = headLines(net, report);
-  const width = Math.max(Math.ceil(mapW + 2 * (MAP_PAD + MAP_INSET)), MAP_MIN_WIDTH, Math.ceil(2 * MAP_PAD + headMinWidth(net, lines, MAP_HEAD, cfg.showLegend)));
+  const lines = headLines(net, report, null, copy);
+  const width = Math.max(Math.ceil(mapW + 2 * (MAP_PAD + MAP_INSET)), MAP_MIN_WIDTH, Math.ceil(2 * MAP_PAD + headMinWidth(net, lines, MAP_HEAD, cfg.showLegend, copy)));
+  const headH = pushHead([], net, t, lines, MAP_HEAD, MAP_PAD, MAP_PAD, width - 2 * MAP_PAD, cfg.showLegend, false, copy);
+  return { width, height: Math.ceil(MAP_PAD + headH + MAP_HEAD_GAP + MAP_INSET + mapH + MAP_INSET + MAP_PAD) };
+}
+
+/** The reference frame made from the image of the default-line layout (diff DF9). English sizes, so both image languages share it. */
+export function mapFrame(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport): MapFrame {
+  const own = mapImageSize(layout, cfg, report);
+  return { width: Math.ceil(own.width * FRAME_MARGIN), height: Math.ceil(own.height * FRAME_MARGIN) };
+}
+
+/**
+ * Stage: the map-only image as a self-contained SVG string — the head (repository, branch, stats and legend on the
+ * left, `Metrository` and the slogan on the right, PRD R12) between two rules (diff DF3) over the map. No type line.
+ * With a frame (diff DF9) the image is at least the frame's size: the head spans its width and the map sits in the
+ * middle of the room under the head.
+ * The page shows this string; the map-only download is the same drawing at the chosen aspect without hit areas.
+ */
+export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, opts: MapRenderOptions = {}): string {
+  const { aspect = 'auto', hitAreas = true, frame = null, copy = imageCopy } = opts;
+  const t = THEMES[cfg.theme] ?? THEMES.paper;
+  const net = layout.network;
+  const { bounds } = layout;
+  const mapW = Math.max(0, bounds.maxX - bounds.minX);
+  const mapH = Math.max(0, bounds.maxY - bounds.minY);
+  const lines = headLines(net, report, null, copy);
+  const own = Math.max(Math.ceil(mapW + 2 * (MAP_PAD + MAP_INSET)), MAP_MIN_WIDTH, Math.ceil(2 * MAP_PAD + headMinWidth(net, lines, MAP_HEAD, cfg.showLegend, copy)));
+  const width = frame ? Math.max(own, frame.width) : own;
   const head: string[] = [];
-  const headH = pushHead(head, net, t, lines, MAP_HEAD, MAP_PAD, MAP_PAD, width - 2 * MAP_PAD, cfg.showLegend, hitAreas);
+  const headH = pushHead(head, net, t, lines, MAP_HEAD, MAP_PAD, MAP_PAD, width - 2 * MAP_PAD, cfg.showLegend, hitAreas, copy);
   const mapTop = MAP_PAD + headH + MAP_HEAD_GAP + MAP_INSET;
-  const height = Math.ceil(mapTop + mapH + MAP_INSET + MAP_PAD);
+  const need = Math.ceil(mapTop + mapH + MAP_INSET + MAP_PAD);
+  const height = frame ? Math.max(need, frame.height) : need;
   const ox = (width - mapW) / 2 - bounds.minX;
-  const oy = mapTop - bounds.minY;
+  const oy = mapTop + (height - need) / 2 - bounds.minY;
   const canvas = aspectCanvas(width, height, aspect);
   const shifted = canvas.width !== width || canvas.height !== height;
 

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CITY_IDS, imageCopy, screenCopy } from '../src/design/copy';
+import { CITY_IDS, imageCopies, imageCopy, screenCopy } from '../src/design/copy';
 
 const COPY_FILE = readFileSync(fileURLToPath(new URL('../src/design/copy.ts', import.meta.url)), 'utf8');
 const { ko, en } = screenCopy;
@@ -34,7 +34,11 @@ describe('해요체 and the single fixes (AC8-1 part, R32, R34)', () => {
 
   it('writes the two English fixes and drops the old wording', () => {
     expect(en.advanced.defaults).toBe('Default exclusions');
-    expect(en.dialog.englishNote).toContain('regardless of the screen language');
+    // diff DF11: the dialog picks the image language, so the sentence saying images are in English is gone.
+    expect(COPY_FILE).not.toContain('Text in the image is in English');
+    expect(COPY_FILE).not.toContain('화면 언어와 상관없이 영어로');
+    expect([Object.keys(ko.dialog), Object.keys(en.dialog)].flat()).not.toContain('englishNote');
+    expect([ko.dialog.imageLanguage, en.dialog.imageLanguage]).toEqual(['이미지 언어', 'Image language']);
     for (const old of ['Default excludes', 'whatever the screen language']) expect(COPY_FILE, old).not.toContain(old);
   });
 
@@ -82,15 +86,22 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
     expect(ko.identity.compare('sindresorhus/ky', 'hong-kong', 'simpler')).toBe('sindresorhus/ky은(는) 홍콩 지하철보다 단순해요');
     expect(ko.identity.compare('a/b', 'new-york', 'more')).toBe('a/b은(는) 뉴욕 지하철보다 복잡해요');
     expect(en.identity.compare('vitejs/vite', 'osaka', 'like')).toBe('vitejs/vite is as complex as the Osaka Metro');
-    expect(imageCopy.compare('osaka', 'like')).toBe('As complex as the Osaka Metro');
-    expect(imageCopy.compare('hong-kong', 'simpler')).toBe('Simpler than the Hong Kong MTR');
-    expect(imageCopy.compare('new-york', 'more')).toBe('More complex than the New York City Subway');
+    // diff DF5: the poster writes a sign and the metro name, without "the".
+    expect(imageCopy.compare('osaka', '=')).toBe('= Osaka Metro');
+    expect(imageCopy.compare('seoul', '≤')).toBe('≤ Seoul Metro');
+    expect(imageCopy.compare('seoul', '≥')).toBe('≥ Seoul Metro');
+    expect(imageCopy.compare('hong-kong', '<')).toBe('< Hong Kong MTR');
+    expect(imageCopy.compare('new-york', '>')).toBe('> New York City Subway');
+    expect(imageCopies.ko.compare('seoul', '=')).toBe('= 서울 지하철');
+    expect(imageCopies.ko.compare('hong-kong', '<')).toBe('< 홍콩 지하철');
+    expect(imageCopies.ko.compare('new-york', '>')).toBe('> 뉴욕 지하철');
     expect(imageCopy.measuredAgainst).toBe('Measured against 15 real metro maps');
+    expect(imageCopies.ko.measuredAgainst).toBe('실제 지하철 노선도 15곳과 비교했어요');
     expect(ko.identity.stripCaption).toBe('왼쪽일수록 단순하고 오른쪽일수록 복잡해요');
   });
 
   it('names the source, its table, license and data year on screen and on the poster', () => {
-    for (const line of [ko.identity.metroSource, en.identity.metroSource, imageCopy.metroSource])
+    for (const line of [ko.identity.metroSource, en.identity.metroSource, imageCopy.metroSource, imageCopies.ko.metroSource])
       for (const part of ['Gallotti', '2016', 'Science Advances 2:e1500445', 'Table S1', 'CC BY-NC 4.0', '2009']) expect(line, part).toContain(part);
   });
 

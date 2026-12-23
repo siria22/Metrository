@@ -6,8 +6,9 @@
  * Browser: CHROME_PATH, else Chrome or Edge at the usual Windows, macOS or Linux location.
  *
  * Checks, PRD AC6-1 (default settings, screen language Korean): the SVG file and the PNG file are posters, the SVG
- * is 1200x1800 and the PNG 2400x3600 (2:3), the SVG text elements hold no Hangul, the poster QR holds the link the
- * dialog shows, 「링크 복사」 copies that link. Map alone: no QR, size line with the aspect and twice the SVG size.
+ * is 1200x1800 and the PNG 2400x3600 (2:3), the poster QR holds the link the dialog shows, 「링크 복사」 copies that
+ * link. diff DF11: 이미지 언어 starts on 한국어 (the screen language), the preview and the SVG file are Korean; after
+ * English is picked their text elements hold no Hangul, and the pick holds for the next dialog. Map alone: no QR, size line with the aspect and twice the SVG size.
  * PRD AC1-2, the parts a machine can see (the real-token check stays with Sirius): with a fake token the private
  * repository is fetched from api.github.com only with the Authorization header; the token is in no request
  * address, not in the address bar, localStorage, sessionStorage or cookies, not in the downloaded SVG; the dialog
@@ -100,14 +101,19 @@ async function main(): Promise<number> {
   check(same(a.posterSize, [1200, 1800]), `preview is the 1200x1800 poster (got ${a.posterSize})`);
   check(a.linkEndsWithRepo === true && a.linkStartsWithPage === true, 'share link is <page>?repo=sindresorhus/ky');
   check(a.qrIsLink === true, 'preview QR holds the dialog link');
-  check(a.previewHangul === 0, `preview text elements have no Hangul (got ${a.previewHangul})`);
+  check(same(a.imageLangPressed, ['image-lang-ko']), `image language starts on the screen language 한국어 (got ${a.imageLangPressed})`);
+  check((a.previewHangulKo as number) > 5 && a.dateTextKo === '마지막 커밋 2026-12-19', `Korean preview with the Korean date line (got ${a.previewHangulKo}, ${a.dateTextKo})`);
+  check((a.svgFileHangulKo as number) > 5, `Korean SVG file (got ${a.svgFileHangulKo} Hangul texts)`);
+  check(same(a.imageLangPressedAfter, ['image-lang-en']), `English picked (got ${a.imageLangPressedAfter})`);
+  check(a.previewHangul === 0, `English preview text elements have no Hangul (got ${a.previewHangul})`);
   check(a.dateText === 'Last commit 2026-12-19', `poster date line from the one last-commit read (got ${a.dateText})`);
   check(a.sizeText === ko.dialog.posterSize, `size line is the poster size (got ${a.sizeText})`);
   check(a.reasonShownPublic === false, 'no private-repository reason for a public repository');
   check(a.copiedIsLink === true && a.copyStatus === ko.download.copied, `「링크 복사」 copies the link and says so (got ${a.copyStatus})`);
   check(same(a.svgFileSize, [1200, 1800]), `SVG file is the 1200x1800 poster (got ${a.svgFileSize})`);
   check(a.svgFileQrIsLink === true, 'SVG file QR holds the dialog link');
-  check(a.svgFileHangul === 0, `SVG file text elements have no Hangul (got ${a.svgFileHangul})`);
+  check(a.svgFileHangul === 0, `English SVG file text elements have no Hangul (got ${a.svgFileHangul})`);
+  check(same(a.privateImageLang, ['image-lang-en']), `the English pick holds for the next dialog (got ${a.privateImageLang})`);
   check(a.svgFileHasDate === true, 'SVG file has the date line');
   check(same(a.pngSize, [2400, 3600]), `PNG file is 2400x3600, 2:3 (got ${a.pngSize})`);
   // Map alone

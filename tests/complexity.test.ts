@@ -5,11 +5,14 @@ import { presetById } from '../src/design/presets';
 import {
   CITY_ROWS,
   CITY_SOURCES,
+  cityG,
   cityRelation,
   complexityOf,
+  complexitySign,
   complexityParts,
   gScore,
   nearestCity,
+  SAME_G,
   repositoryComplexity,
   stripPosition,
   type CountedNetwork,
@@ -228,6 +231,47 @@ describe('relation and nearest city at the edges of the table (R19)', () => {
     for (const r of CITY_ROWS) expect(nearestCity(r.g).id).toBe(r.id);
     const tie = Math.sqrt(hk * CITY_ROWS.find((r) => r.id === 'osaka')!.g);
     expect(nearestCity(tie).id).toBe('hong-kong');
+  });
+});
+
+describe('the poster Complexity sign (diff DF5)', () => {
+  const sign = (g: number) => complexitySign(g, cityG(nearestCity(g).id), cityRelation(g));
+  const seoul = cityG('seoul');
+  const hk = cityG('hong-kong');
+  const ny = cityG('new-york');
+
+  it('reads G from the table and keeps the margin at 5%', () => {
+    expect(SAME_G).toBe(0.05);
+    for (const r of CITY_ROWS) expect(cityG(r.id)).toBe(r.g);
+    expect(() => cityG('atlantis' as never)).toThrow(RangeError);
+  });
+
+  it('is = at a city and at exactly 5% either side, ≤ and ≥ just past 5%', () => {
+    for (const r of CITY_ROWS) expect(complexitySign(r.g, r.g, 'like'), r.id).toBe('=');
+    expect(complexitySign(seoul * 0.95, seoul, 'like')).toBe('=');
+    expect(complexitySign(seoul * 1.05, seoul, 'like')).toBe('=');
+    expect(complexitySign(seoul * 0.9499, seoul, 'like')).toBe('≤');
+    expect(complexitySign(seoul * 1.0501, seoul, 'like')).toBe('≥');
+  });
+
+  it('at both ends of the table: = at Hong Kong and New York, < below Hong Kong and > above New York even within 5%', () => {
+    expect([sign(hk), sign(ny)]).toEqual(['=', '=']);
+    expect([sign(hk * 1.03), sign(ny * 0.97)]).toEqual(['=', '=']);
+    expect([sign(hk * 0.99), sign(0), sign(ny * 1.01), sign(ny * 10)]).toEqual(['<', '<', '>', '>']);
+    expect([nearestCity(hk * 0.99).id, nearestCity(ny * 1.01).id]).toEqual(['hong-kong', 'new-york']);
+  });
+
+  it('inside the table: a G between two cities and more than 5% off the nearer one gets ≤ or ≥ toward it', () => {
+    const rows = [...CITY_ROWS].sort((a, b) => a.g - b.g);
+    let seen = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const mid = Math.sqrt(rows[i - 1].g * rows[i].g);
+      const near = cityG(nearestCity(mid).id);
+      if (Math.abs(mid - near) <= SAME_G * near) continue;
+      seen++;
+      expect(sign(mid)).toBe(mid < near ? '≤' : '≥');
+    }
+    expect(seen).toBeGreaterThan(3);
   });
 });
 

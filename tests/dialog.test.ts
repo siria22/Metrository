@@ -1,8 +1,9 @@
 // S17: download dialog (SC5) — share link and copy, private repository, last commit date, map-only aspect and
 // theme feeding ArtOptions (PRD R23, R30, AC1-2, AC6-1; SYSTEM §4-6, §4-8, §4-9). DOM checks are in
 // tests/browser/dialog.slow.ts; this file covers the state, the actions and the SVG the dialog hands to M7.
+// diff DF11: the image language, the screen language until one is picked in the dialog.
 import { describe, expect, it } from 'vitest';
-import { screenCopy } from '../src/design/copy';
+import { imageCopies, screenCopy, type Locale } from '../src/design/copy';
 import { pngPlan, svgSize } from '../src/export';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
@@ -21,6 +22,8 @@ import {
   mapConfig,
   openDialog,
   setCopy,
+  setImageLocale,
+  setLocale,
   setPoster,
   shareLink,
   viewOf,
@@ -43,7 +46,7 @@ function viewFor(repo: string, isPrivate = false): MapView {
 const views = new Map(FIXTURE_REPOS.map((r) => [r, viewFor(r)]));
 const ky = views.get('sindresorhus/ky')!;
 const kyPrivate = viewFor('sindresorhus/ky', true);
-const onMap = (view: MapView): AppState => ({ ...initialState('ko'), screen: 'map', view });
+const onMap = (view: MapView, locale: Locale = 'ko'): AppState => ({ ...initialState(locale), screen: 'map', view });
 
 function store(start: AppState): Store {
   let s = start;
@@ -56,8 +59,8 @@ const qrLink = (svg: string) => /<g class="qr" data-link="([^"]*)"/.exec(svg)?.[
 const qrPath = (svg: string) => /<g class="qr"[^>]*>\s*<rect[^>]*\/>\s*<path d="([^"]*)"/.exec(svg)?.[1] ?? null;
 
 /** The dialog of a freshly opened window whose last-commit answer has arrived. */
-async function openedWith(view: MapView, date: string | null): Promise<DialogState> {
-  const st = store(onMap(view));
+async function openedWith(view: MapView, date: string | null, locale: Locale = 'ko'): Promise<DialogState> {
+  const st = store(onMap(view, locale));
   await openDownload(st, async () => (date ? { date } : null));
   return st.get().dialog!;
 }
@@ -67,12 +70,12 @@ describe('dialog defaults (SC5, OPEN D22)', () => {
     expect(DEFAULT_ART).toEqual({ theme: 'paper', aspect: 'auto' });
     expect(chosenArt(onMap(ky))).toEqual(DEFAULT_ART);
     const d = openDialog(onMap(ky)).dialog!;
-    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle', theme: 'paper', aspect: 'auto', copy: 'idle' });
+    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle', theme: 'paper', aspect: 'auto', copy: 'idle', lang: 'ko' });
   });
 
   it('feeds the dialog theme and aspect into ArtOptions for the preview and both downloads', () => {
     const d: DialogState = { ...openDialog(onMap(ky)).dialog!, theme: 'night', aspect: 'square' };
-    expect(artOptions(d, 'L')).toEqual({ theme: 'night', aspect: 'square', poster: true, shareLink: 'L', lastCommit: null });
+    expect(artOptions(d, 'L')).toEqual({ theme: 'night', aspect: 'square', poster: true, shareLink: 'L', lastCommit: null, lang: 'ko' });
     // Map alone at each aspect: the SVG takes that aspect, so the PNG (twice the SVG) does too (R23, M7).
     const ratios: Record<DialogState['aspect'], number | null> = { auto: null, landscape: 3 / 2, square: 1 };
     for (const aspect of ['auto', 'landscape', 'square'] as const) {
@@ -89,10 +92,45 @@ describe('dialog defaults (SC5, OPEN D22)', () => {
   });
 });
 
-describe('AC6-1 default export (poster SVG and PNG, English text, QR = share link)', () => {
+describe('image language (diff DF11)', () => {
+  it('opens on the screen language and follows it until one is picked', () => {
+    expect(openDialog(onMap(ky, 'ko')).dialog!.lang).toBe('ko');
+    expect(openDialog(onMap(ky, 'en')).dialog!.lang).toBe('en');
+    const switched = setLocale(openDialog(onMap(ky, 'ko')), 'en');
+    expect([switched.locale, switched.dialog!.lang, switched.imageLocale]).toEqual(['en', 'en', undefined]);
+    // Closed, the next dialog opens on the screen language of that time.
+    expect(openDialog(setLocale(closeDialog(openDialog(onMap(ky, 'ko'))), 'en')).dialog!.lang).toBe('en');
+  });
+
+  it('keeps a picked language over screen language changes and later dialogs', () => {
+    const picked = setImageLocale(openDialog(onMap(ky, 'ko')), 'en');
+    expect([picked.dialog!.lang, picked.imageLocale]).toEqual(['en', 'en']);
+    const back = setLocale(picked, 'ko');
+    expect([back.locale, back.dialog!.lang]).toEqual(['ko', 'en']);
+    expect(openDialog(closeDialog(back)).dialog!.lang).toBe('en');
+    // A pick needs an open dialog.
+    expect(setImageLocale(onMap(ky, 'ko'), 'en')).toEqual(onMap(ky, 'ko'));
+    // A new pick clears a PNG note, as the other dialog settings do.
+    const failed = { ...openDialog(onMap(ky)), dialog: { ...openDialog(onMap(ky)).dialog!, png: 'error' as const } };
+    expect(setImageLocale(failed, 'en').dialog!.png).toBe('idle');
+  });
+
+  it('writes the image in the dialog language: a Korean screen gives the Korean poster, a pick of English the English one', async () => {
+    const d = await openedWith(ky, '2026-12-19T09:00:00Z', 'ko');
+    const ko = texts(renderArt(artInput(ky), artOptions(d, shareLink(ky, PAGE))));
+    expect(ko).toContain('마지막 커밋 2026-12-19');
+    expect(ko).toContain(imageCopies.ko.scanHint);
+    expect(ko).toContain(imageCopies.ko.slots.type);
+    const en = texts(renderArt(artInput(ky), artOptions({ ...d, lang: 'en' }, shareLink(ky, PAGE))));
+    expect(en).toContain('Last commit 2026-12-19');
+    expect(en.filter((t) => HANGUL.test(t))).toEqual([]);
+  });
+});
+
+describe('AC6-1 default export (poster SVG and PNG, QR = share link), English screen', () => {
   for (const [repo, view] of views) {
     it(`${repo}: default settings give a 2:3 poster whose QR holds the dialog link`, async () => {
-      const d = await openedWith(view, '2026-12-19T09:00:00Z');
+      const d = await openedWith(view, '2026-12-19T09:00:00Z', 'en');
       const link = shareLink(view, PAGE);
       expect(link).toBe(`https://example.github.io/metrository/?repo=${repo}`);
       const svg = renderArt(artInput(view), artOptions(d, link));
@@ -102,7 +140,7 @@ describe('AC6-1 default export (poster SVG and PNG, English text, QR = share lin
       expect(all).toContain('Last commit 2026-12-19');
       expect(['Type', 'City', 'Scale', 'Complexity'].every((slot) => all.includes(slot))).toBe(true);
       expect(svg.match(/<g class="cell" /g)).toHaveLength(4);
-      // Text elements carry no Hangul although the screen language is Korean (R24).
+      // The English image has no Hangul in its text elements (R24 for the English image; diff DF11).
       expect(all.filter((t) => HANGUL.test(t))).toEqual([]);
       // SVG 2:3 and PNG 2400x3600 (M7).
       expect(svgSize(svg)).toEqual({ width: 1200, height: 1800 });
@@ -122,8 +160,8 @@ describe('private repository (AC1-2 dialog part, R23, R30)', () => {
     const svg = renderArt(artInput(kyPrivate), artOptions(d, null));
     expect(svg).not.toContain('class="qr"');
     expect(svg).not.toContain('?repo=');
-    expect(texts(svg)).not.toContain('Scan to open the live map.');
-    expect(texts(svg)).toContain('Last commit 2026-12-19');
+    expect(texts(svg)).not.toContain(imageCopies.ko.scanHint);
+    expect(texts(svg)).toContain('마지막 커밋 2026-12-19');
     expect(screenCopy.ko.download.privateReason).toContain('비공개 저장소');
     expect(screenCopy.ko.download.posterHelpPrivate).not.toContain('QR');
   });
@@ -143,6 +181,7 @@ describe('last commit date (SYSTEM §4-1, §4-6)', () => {
     expect(d.lastCommit).toBeNull();
     const svg = renderArt(artInput(ky), artOptions(d, shareLink(ky, PAGE)));
     expect(svg).not.toContain('Last commit');
+    expect(svg).not.toContain('마지막 커밋');
     expect(svg).not.toContain('class="date"');
   });
 

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { imageCopy, localeNames, screenCopy } from '../src/design/copy';
+import { imageCopies, imageCopy, localeNames, screenCopy } from '../src/design/copy';
 import { DEFAULT_PRESET_ID, PRESETS, presetById } from '../src/design/presets';
 import { cssDeclarations, cssVarName, textStyles, tokens } from '../src/design/tokens';
 import { DEFAULT_CONFIG } from '../src/ir/config';
@@ -101,6 +101,22 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     expect(all.filter(([, s]) => HANGUL.test(s))).toEqual([]);
     expect(imageCopy.lastCommit('2026-12-19')).toBe('Last commit 2026-12-19');
     expect(imageCopy.stats(1, 2, 1500)).toBe('1 file, 2 stations, 1,500 lines');
+    expect(imageCopies.en).toBe(imageCopy);
+  });
+
+  it('writes Korean image copy with the same keys, every sentence in Hangul (diff DF11)', () => {
+    const en = leaves(imageCopies.en);
+    const ko = leaves(imageCopies.ko);
+    expect(ko.map(([p, v]) => [p, shape(v)])).toEqual(en.map(([p, v]) => [p, shape(v)]));
+    // The brand stays Metrository and a line name is a repository path in both languages.
+    const same = new Set(['brand', 'lineName']);
+    const all = texts(imageCopies.ko).filter(([p]) => !same.has(p));
+    expect(all.length).toBeGreaterThan(10);
+    expect(all.filter(([, s]) => !HANGUL.test(s))).toEqual([]);
+    expect(imageCopies.ko.brand).toBe('Metrository');
+    expect(imageCopies.ko.lastCommit('2026-12-19')).toBe('마지막 커밋 2026-12-19');
+    expect(imageCopies.ko.stats(1, 2, 1500)).toBe('파일 1개, 역 2개, 노선 1,500개');
+    expect(imageCopies.ko.keys).toEqual({ interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' });
   });
 
   it('counts English nouns in the singular for one', () => {

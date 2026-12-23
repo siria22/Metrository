@@ -191,8 +191,9 @@ describe('download dialog state (SC5, R23, R30)', () => {
 
   it('opens with the poster on, paper theme and auto aspect (OPEN D22)', () => {
     const d = openDialog(onMap).dialog!;
-    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle', theme: 'paper', aspect: 'auto', copy: 'idle' });
-    expect(artOptions(d, 'L')).toEqual({ theme: 'paper', aspect: 'auto', poster: true, shareLink: 'L', lastCommit: null });
+    // diff DF11: the image language starts as the screen language.
+    expect(d).toEqual({ poster: true, lastCommit: undefined, png: 'idle', theme: 'paper', aspect: 'auto', copy: 'idle', lang: 'ko' });
+    expect(artOptions(d, 'L')).toEqual({ theme: 'paper', aspect: 'auto', poster: true, shareLink: 'L', lastCommit: null, lang: 'ko' });
     expect(openDialog(initialState('ko')).dialog).toBeNull();
   });
 
@@ -214,7 +215,8 @@ describe('download dialog state (SC5, R23, R30)', () => {
     expect(asked).toEqual(['sindresorhus/ky:']);
     const d = store.get().dialog!;
     expect(d.lastCommit).toEqual({ date: '2026-12-19T10:00:00Z' });
-    expect(renderArt(artInput(kyView), artOptions(d, null))).toContain('Last commit 2026-12-19');
+    expect(renderArt(artInput(kyView), artOptions(d, null))).toContain('마지막 커밋 2026-12-19');
+    expect(renderArt(artInput(kyView), artOptions({ ...d, lang: 'en' }, null))).toContain('Last commit 2026-12-19');
   });
 
   it('settles the date as none when the last-commit reader throws', async () => {

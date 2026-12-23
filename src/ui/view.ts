@@ -31,6 +31,8 @@ export interface Handlers extends GrowthHandlers, ControlHandlers {
   openDownload(): void;
   closeDialog(): void;
   poster(on: boolean): void;
+  /** 이미지 언어 picked in the dialog (diff DF11). */
+  imageLocale(locale: Locale): void;
   downloadSvg(): void;
   downloadPng(): void;
   /** 「링크 복사」 in the dialog (S17). */
@@ -628,7 +630,8 @@ function dialog(s: AppState, c: ScreenCopy, on: Handlers, env: ViewEnv): HTMLEle
         toggle,
       ),
       sizeLine(d, c, previewNode(env.art(view, d))),
-      h('p', { class: 'muted' }, c.dialog.englishNote),
+      // diff DF11: the image language, the screen language until one is picked (state `setImageLocale`).
+      labeledSegment(c.dialog.imageLanguage, 'image-lang', (Object.keys(localeNames) as Locale[]).map((l) => [l, localeNames[l]]), d.lang, (l) => on.imageLocale(l)),
       h(
         'div',
         { class: 'btn-row' },

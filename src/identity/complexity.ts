@@ -106,6 +106,31 @@ export function cityRelation(g: number, rows: readonly CityRow[] = CITY_ROWS): C
   return 'like';
 }
 
+/** The poster Complexity cell's sign (diff DF5). M9 copy declares the same union. */
+export type ComplexitySign = '=' | '≤' | '≥' | '<' | '>';
+
+/** Within this share of the nearest city's G the poster says `=` (diff DF5: ±5%). */
+export const SAME_G = 0.05;
+
+/**
+ * The sign of the poster Complexity cell (diff DF5): `<` below the simplest city and `>` above the most complex one
+ * (relation `simpler`, `more`), else `=` when |g − cityG| / cityG ≤ 5%, `≤` when g is smaller and `≥` when larger.
+ */
+export function complexitySign(g: number, cityG: number, relation: CityRelation): ComplexitySign {
+  if (relation === 'simpler') return '<';
+  if (relation === 'more') return '>';
+  // The tiny relative slack keeps a G exactly 5% off on the `=` side despite floating point.
+  if (Math.abs(g - cityG) <= SAME_G * cityG * (1 + 1e-9)) return '=';
+  return g < cityG ? '≤' : '≥';
+}
+
+/** G of a comparison city by id. */
+export function cityG(id: CityId, rows: readonly CityRow[] = CITY_ROWS): number {
+  const r = rows.find((x) => x.id === id);
+  if (!r) throw new RangeError(`no comparison city ${id}`);
+  return r.g;
+}
+
 /**
  * Where `g` sits between the first and the last card of the strip (their G, in strip order), on a log
  * scale and clipped to 0..1.

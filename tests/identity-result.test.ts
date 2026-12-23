@@ -1,11 +1,13 @@
 // S13: nearest type, similarity (formula A), weak match, Metropolitan Area thresholds, and the poster Type cell.
 // SYSTEM §1 IdentityResult, §4-5; PRD R17, R36, AC4-1; OPEN YT-4, W2 (v1-metro-poc MC2); RISKS K6, E4.
 // S23 (v3): the Type cell says the degree word instead of the percent, the Complexity cell the comparison sentence.
+// diff DF5, DF6, DF7: the Complexity value is a sign and a metro name; the Type value is always a type name.
 import { describe, expect, it } from 'vitest';
-import { imageCopy } from '../src/design/copy';
+import { imageCopies, imageCopy } from '../src/design/copy';
+import { pictureFor } from '../src/design/pictures';
 import { textAdvance } from '../src/design/font';
 import { STRIP_G } from '../src/design/strip';
-import { degreeOf, identityResult, repositoryComplexity } from '../src/identity';
+import { cityG, complexitySign, degreeOf, identityResult, repositoryComplexity } from '../src/identity';
 import {
   ARCHETYPES,
   classifyArchetype,
@@ -22,7 +24,7 @@ import { DEFAULT_CONFIG, withConfig } from '../src/ir/config';
 import { createEngine } from '../src/pipeline/engine';
 import { generate, type MetroResult } from '../src/pipeline/generate';
 import { complexityReport, representationMetrics } from '../src/pipeline/metrics';
-import { renderArt, type ArtOptions } from '../src/render/poster';
+import { renderArt, typeCell, type ArtOptions } from '../src/render/poster';
 import { loadFixture } from './fixtures';
 
 const settings = { prototypes: PROTOTYPES, weights: {}, secondaryRatio: 1.2, unclassifiedDistance: UNCLASSIFIED_DISTANCE };
@@ -41,9 +43,9 @@ const RESULTS = new Map<Repo, MetroResult>(REPOS.map((r) => [r, generate(loadFix
 const ART: ArtOptions = { theme: 'paper', aspect: 'auto', poster: true, shareLink: 'https://example.github.io/metrository/?repo=a/b', lastCommit: { date: '2026-12-19' } };
 const ENGINE = createEngine();
 const idOf = (repo: Repo) => identityResult(RESULTS.get(repo)!, repositoryComplexity(ENGINE, loadFixture(repo), STRIP_G));
-const posterOf = (repo: Repo) => {
+const posterOf = (repo: Repo, lang: 'en' | 'ko' = 'en') => {
   const res = RESULTS.get(repo)!;
-  return renderArt({ layout: res.layout, report: res.reduced.report, identity: idOf(repo) }, ART);
+  return renderArt({ layout: res.layout, report: res.reduced.report, identity: idOf(repo) }, { ...ART, lang });
 };
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 /** Text elements that carry a class (slot, value, note). */
@@ -136,7 +138,8 @@ describe('IdentityResult carries the complexity score, the degree word and G (SY
       expect(id.ncs).toBe(representationMetrics(res.network).ncs);
       expect(id.ncs).toBe(complexityReport(res).representation.ncs);
       expect(id.degree).toBe(degreeOf(id.similarity));
-      expect(cells(posterOf(repo))[3].value).toBe(imageCopy.compare(id.complexity.nearest, id.complexity.relation));
+      const c = id.complexity;
+      expect(cells(posterOf(repo))[3].value).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
     }
   });
 });
@@ -181,7 +184,7 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
   });
 
   for (const repo of ['sindresorhus/ky', 'honojs/hono', 'vitejs/vite'] as Repo[]) {
-    it(`${repo}: four cells with values, and the Type cell says Unclassified with the degree word and the nearest type`, () => {
+    it(`${repo}: four cells with values, and the Type cell names the nearest type, says the shape is its own, then the degree word (diff DF6, DF7)`, () => {
       const id = idOf(repo);
       const svg = posterOf(repo);
       const c = cells(svg);
@@ -192,11 +195,16 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
         expect(cell.value.trim().length).toBeGreaterThan(0);
         expect(cell.value).not.toBe('-');
       });
-      expect(c[0].value).toBe(imageCopy.unclassified);
-      // The degree word replaces the percent (SYSTEM §4-5 v3); a weak match names the second type too (ROADMAP §3, RISKS E4 우회).
-      const weak = id.weak ? [imageCopy.weakMatch(id.second)] : [];
-      expect(c[0].notes).toBe([imageCopy.closeTo(id.nearest, id.degree), ...weak].join(' '));
+      expect(c[0].value).toBe(id.nearest);
+      expect(texts(svg)).not.toContain('Unclassified');
+      // The degree word replaces the percent (SYSTEM §4-5 v3); no next-type line, weak match or not (diff DF7).
+      expect(c[0].notes).toBe(`${imageCopy.uniqueShape} ${imageCopy.closeTo(id.nearest, id.degree)}`);
+      expect(c[0].notes).not.toContain(id.second);
       expect(texts(svg).filter((t) => /\d%/.test(t))).toEqual([]);
+      // The picture is the nearest type's, not the Unclassified one (diff DF6).
+      const type = cellBlocks(svg)[0];
+      expect(type).toContain(pictureFor('type', id.nearest).lines[0].d);
+      expect(type).not.toContain(pictureFor('type', null).lines[0].d);
     });
   }
 
@@ -207,9 +215,36 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
     expect(id.weak).toBe(false);
   });
 
+  it('typeCell: a classified type names itself with the closeness; an unclassified one the nearest, its own shape, then the closeness, in both languages', () => {
+    const archetype = (primary: string | null) => ({ primary, secondary: null }) as never;
+    for (const lang of ['en', 'ko'] as const) {
+      const copy = imageCopies[lang];
+      const classified = typeCell({ archetype: archetype('Branching City'), combined: 'Branching City', nearest: 'Branching City', degree: 'very' } as never, copy);
+      expect(classified).toEqual({ slot: copy.slots.type, value: 'Branching City', notes: [copy.closeTo('Branching City', 'very')] });
+      const open = typeCell({ archetype: archetype(null), combined: 'Unclassified', nearest: 'Grid City', degree: 'somewhat' } as never, copy);
+      expect(open).toEqual({ slot: copy.slots.type, value: 'Grid City', notes: [copy.uniqueShape, copy.closeTo('Grid City', 'somewhat')] });
+    }
+    expect([imageCopies.en.uniqueShape, imageCopies.ko.uniqueShape]).toEqual(['A shape all its own', '독특한 모습을 띠고 있어요']);
+  });
+
   it('every text line of every cell fits inside its cell box, across and down (textAdvance widths, OPEN YT-10)', () => {
-    for (const repo of REPOS) {
-      for (const block of cellBlocks(posterOf(repo))) {
+    // Every city layout and scale sentence, both image languages, on the hono poster (diff DF6, DF7, DF11).
+    const URBAN = ['Single City', 'Metropolitan Area', 'Intercity Network', 'Archipelago'];
+    const SCALE = ['Village', 'Town', 'City', 'Metropolis'];
+    const res = RESULTS.get('honojs/hono')!;
+    const every = URBAN.flatMap((urban, i) =>
+      (['en', 'ko'] as const).map((lang) =>
+        renderArt({ layout: res.layout, report: res.reduced.report, identity: { ...idOf('honojs/hono'), urban, scale: SCALE[i] } as never }, { ...ART, lang }),
+      ),
+    );
+    const posters = [...REPOS.flatMap((repo) => [posterOf(repo), posterOf(repo, 'ko')]), ...every];
+    for (const [k, svg] of posters.entries()) {
+      const repo = `poster ${k}`;
+      // The cells end above the scan line.
+      const scan = /<text class="scan" x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/.exec(svg)!;
+      const bottoms = cellBlocks(svg).map((b) => /^data-slot="\w+">\n<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/.exec(b)!.slice(1).map(Number));
+      expect(Math.max(...bottoms.map(([y, hgt]) => y + hgt)), repo).toBeLessThan(Number(scan[1]) - Number(scan[2]));
+      for (const block of cellBlocks(svg)) {
         const cell = /^data-slot="\w+">\n<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(block)!.slice(1).map(Number);
         const lines = [...block.matchAll(/<text class="(\w+)" x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"( font-weight="700")?[^>]*>([^<]*)<\/text>/g)];
         expect(lines.length).toBeGreaterThanOrEqual(3);

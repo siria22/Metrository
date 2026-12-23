@@ -153,7 +153,7 @@ export function mapViewOf(collection: Collection, draw: MapDraw, controls: Contr
   const shaped =
     controls.aspect === 'auto'
       ? draw
-      : { ...draw, result: { ...r, svg: renderSvg(r.layout, draw.config.render, r.reduced.report, { aspect: controls.aspect }) } };
+      : { ...draw, result: { ...r, svg: renderSvg(r.layout, draw.config.render, r.reduced.report, { aspect: controls.aspect, frame: r.frame }) } };
   const view = viewOf(collection, shaped);
   const note = controls.compression;
   return note ? { ...view, identity: { ...view.identity, ncs: note.ncsBefore } } : view;

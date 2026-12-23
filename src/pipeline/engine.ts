@@ -1,7 +1,7 @@
 import { graphStructure } from './metrics';
 import { identify, structureOf } from '../identity';
 import { placementFor } from '../identity/archetypes';
-import type { MetroConfig } from '../ir/config';
+import { DEFAULT_CONFIG, type MetroConfig } from '../ir/config';
 import type { RawGraph } from '../ir/types';
 import { normalizePath } from '../ir/util';
 import { aggregateModules } from './aggregate';
@@ -11,7 +11,8 @@ import { layoutNetwork } from './layout';
 import { buildNetwork } from './network';
 import { preprocess } from './preprocess';
 import { reduceDependencies } from './reduce';
-import { renderSvg } from '../render/render';
+import { mapFrame, renderSvg, type MapFrame } from '../render/render';
+import { applyPreset, presetOf } from './preset';
 import { graphCentrality, scoreFiles } from './score';
 import { selectStations } from './select';
 import type { WarmStart } from './warm';
@@ -63,11 +64,24 @@ export interface Engine {
 
 const zero = () => Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<StageName, number>;
 
+export interface EngineOptions {
+  /**
+   * Map image frames (diff DF9): each run's image keeps the size of the repository's default-line map, enlarged by
+   * `FRAME_MARGIN`. Default on; the growth series turns it off, so snapshots keep their own size.
+   */
+  frames?: boolean;
+}
+
+/** Frames kept per engine, most recent last; older ones are made again when needed. */
+const FRAME_CACHE = 16;
+
 /**
  * Runs the pipeline and remembers each stage's last result under a key made of its input keys and
  * its own config section (input doc §36). A changed setting reruns only that stage and what follows.
  */
-export function createEngine(): Engine {
+export function createEngine(options: EngineOptions = {}): Engine {
+  const frames = options.frames ?? true;
+  const frameCache = new Map<string, MapFrame>();
   const memo = new Map<string, { key: string; value: unknown }>();
   const counts = zero();
   const timings = zero();
@@ -89,7 +103,9 @@ export function createEngine(): Engine {
 
   const j = JSON.stringify;
 
-  const front = (raw: RawGraph, config: MetroConfig, warm?: WarmStart) => {
+  // `slot` prefixes the slots of the stages a line count changes (cluster on), so a frame's default-line run (diff DF9)
+  // keeps its own results and leaves the drawn map's cache warm; the stages before clustering share theirs.
+  const front = (raw: RawGraph, config: MetroConfig, warm?: WarmStart, slot = '') => {
     if (!rawIds.has(raw)) rawIds.set(raw, nextRaw++);
     const k0 = `${rawIds.get(raw)}|${j(config.preprocess)}`;
     const base = stage('preprocess', 'preprocess', k0, () => preprocess(raw, config.preprocess));
@@ -109,20 +125,20 @@ export function createEngine(): Engine {
     if (warm && !warmIds.has(warm)) warmIds.set(warm, nextWarm++);
     // A warm start changes cities, then selection and layout: everything from clustering on.
     const kCluster = `${kAgg}|${j(config.clustering)}${warm ? `|warm:${warmIds.get(warm)}` : ''}`;
-    const clustered = stage('cluster', 'cluster', kCluster, () => clusterCities(modules, clean, config.clustering, warm?.cities));
+    const clustered = stage('cluster', `${slot}cluster`, kCluster, () => clusterCities(modules, clean, config.clustering, warm?.cities));
     const kScore = `${kCluster}|${kCentral}|${j(sc)}`;
-    const scored = stage('score', 'score', kScore, () => scoreFiles(clean, clustered, sc, centrality));
+    const scored = stage('score', `${slot}score`, kScore, () => scoreFiles(clean, clustered, sc, centrality));
     return { kStructure, kCluster, kScore, clean, centrality, structure, modules, clustered, scored };
   };
 
-  const middle = (f: ReturnType<typeof front>, config: MetroConfig, warm?: WarmStart) => {
+  const middle = (f: ReturnType<typeof front>, config: MetroConfig, warm?: WarmStart, slot = '') => {
     const { clean, modules, clustered, scored } = f;
     const kSelect = `${f.kScore}|${j(config.selection)}`;
-    const selected = stage('select', 'select', kSelect, () => selectStations(clean, clustered, scored, config.selection, warm && new Set(warm.selected)));
+    const selected = stage('select', `${slot}select`, kSelect, () => selectStations(clean, clustered, scored, config.selection, warm && new Set(warm.selected)));
     const kReduce = `${kSelect}|${j(config.reduction)}`;
-    const reduced = stage('reduce', 'reduce', kReduce, () => reduceDependencies(clean, modules, clustered, selected, config.reduction));
+    const reduced = stage('reduce', `${slot}reduce`, kReduce, () => reduceDependencies(clean, modules, clustered, selected, config.reduction));
     const kNet = `${kReduce}|${j(config.network)}`;
-    const network = stage('network', 'network', kNet, () => buildNetwork(clean, clustered, scored, selected, reduced, config.network));
+    const network = stage('network', `${slot}network`, kNet, () => buildNetwork(clean, clustered, scored, selected, reduced, config.network));
     return { kNet, selected, reduced, network };
   };
 
@@ -137,6 +153,39 @@ export function createEngine(): Engine {
     return { ...scope(raw, config), selected, reduced, network };
   };
 
+  /**
+   * The map image frame of a run (diff DF9): made from the layout the same settings give at the default line count
+   * (and the default city cap), once per repository and those settings, and kept in `frameCache`. The run's own
+   * layout serves when its line count is the default; otherwise the default-line layout runs once more in its own
+   * slots. Linear Town keeps the image at its drawing's size (null), and so does a settings mix that cannot draw.
+   */
+  const frameOf = (raw: RawGraph, config: MetroConfig, layoutCfg: MetroConfig['layout'], own: () => MapFrame): MapFrame | null => {
+    if (!frames || layoutCfg.strategy === 'linear') return null;
+    const d = DEFAULT_CONFIG.clustering;
+    const fcfg = applyPreset(config, { ...presetOf(config), maxLines: d.maxLines, maxCities: d.maxCities });
+    const { render, compression: _compression, ...stages } = fcfg;
+    const key = `${rawIds.get(raw)}|${j(stages)}|${j(layoutCfg)}|${render.showLabels}|${render.showLegend}`;
+    const hit = frameCache.get(key);
+    if (hit) return hit;
+    const same = j(presetOf(fcfg)) === j(presetOf(config));
+    let frame: MapFrame;
+    try {
+      if (same) frame = own();
+      else {
+        const f = front(raw, fcfg, undefined, 'frame:');
+        const { kNet, reduced, network } = middle(f, fcfg, undefined, 'frame:');
+        const kLayout = `${kNet}|${j(layoutCfg)}|${render.showLabels}`;
+        const layout = stage('layout', 'frame:layout', kLayout, () => layoutNetwork(network, layoutCfg, render.showLabels));
+        frame = mapFrame(layout, render, reduced.report);
+      }
+    } catch {
+      return null;
+    }
+    frameCache.set(key, frame);
+    if (frameCache.size > FRAME_CACHE) frameCache.delete(frameCache.keys().next().value!);
+    return frame;
+  };
+
   const run = (raw: RawGraph, config: MetroConfig, warm?: WarmStart): MetroResult => {
     const f = front(raw, config, warm);
     const { kStructure, kCluster, clean, centrality, structure, modules, clustered, scored } = f;
@@ -147,8 +196,12 @@ export function createEngine(): Engine {
     const layoutCfg = config.layout.strategy === 'auto' ? { ...config.layout, strategy: placementFor(identity.archetype.primary) } : config.layout;
     const kLayout = `${kNet}|${j(layoutCfg)}|${config.render.showLabels}`;
     const layout = stage('layout', 'layout', kLayout, () => layoutNetwork(network, layoutCfg, config.render.showLabels, warm?.positions));
-    const kRender = `${kLayout}|${j(config.render)}`;
-    const svg = stage('render', 'render', kRender, () => renderSvg(layout, config.render, reduced.report));
+    // A growth snapshot (warm start) keeps its own size; so do the stage timings of the drawn map.
+    const kept = { ...timings };
+    const frame = warm ? null : frameOf(raw, config, layoutCfg, () => mapFrame(layout, config.render, reduced.report));
+    Object.assign(timings, kept);
+    const kRender = `${kLayout}|${j(config.render)}|${frame ? `${frame.width}x${frame.height}` : '-'}`;
+    const svg = stage('render', 'render', kRender, () => renderSvg(layout, config.render, reduced.report, { frame }));
     return {
       clean,
       centrality,
@@ -161,6 +214,7 @@ export function createEngine(): Engine {
       network,
       identity,
       layout,
+      frame,
       svg,
       timings: { ...timings },
     };

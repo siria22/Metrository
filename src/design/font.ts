@@ -18,8 +18,17 @@ const BOLD =
 const table = (s: string) => s.split(' ').map((n) => Number(n) / 100);
 const ASCII = { regular: table(REGULAR), bold: table(BOLD) };
 
-/** Hangul, kana, CJK ideographs and full-width forms draw about one em wide. */
-const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+// Hangul (diff DF11, the Korean image). The stack names no Korean font, so Hangul falls back to the system's:
+// Malgun Gothic on Windows, Apple SD Gothic Neo on macOS, Noto Sans KR (Noto Sans CJK) on Android and Linux.
+// Measured 2026-12-23 in headless Chrome on Windows with canvas measureText at 1000px over 302 syllables spread
+// across U+AC00 to U+D7A3: the stack and Malgun Gothic 1.000 em for every syllable, regular and bold, compatibility
+// jamo too; Noto Sans KR 0.920 em. Apple SD Gothic Neo is not installed here. The widest, 1 em, is the estimate.
+/** Width of a Hangul syllable or jamo, in em, regular and bold alike. */
+export const HANGUL_EM = 1;
+/** Hangul jamo, compatibility jamo and syllables. */
+const HANGUL = /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7af\ud7b0-\ud7ff]/;
+/** Kana, CJK ideographs and full-width forms draw about one em wide. */
+const WIDE = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
 /** Other non-ASCII letters (accented Latin, Greek, Cyrillic) are taken as wide as a capital. */
 const OTHER = { regular: 0.78, bold: 0.8 };
 
@@ -31,6 +40,7 @@ export function textAdvance(text: string, size: number, bold = false): number {
     const code = ch.codePointAt(0)!;
     if (code >= 0x20 && code <= 0x7e) em += ascii[code - 0x20];
     else if (ch === '\u2026') em += 1;
+    else if (HANGUL.test(ch)) em += HANGUL_EM;
     else if (WIDE.test(ch)) em += 1;
     else em += bold ? OTHER.bold : OTHER.regular;
   }
