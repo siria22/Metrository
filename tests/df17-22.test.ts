@@ -5,6 +5,8 @@
 //  - DF22: the identity card is a 2×2 grid from 1024px with the comparison card under it.
 //  - DF23 (revises DF17): no map image head over the example; a list of the example's lines (colour and folder name)
 //    stands at the map's left only where the width the map leaves holds it, and never shrinks the map.
+//  - DF24 (revises DF23): the list sits in the paper's bottom-left corner; the map stays centred unless that brings it
+//    within LIST_GAP of the list, and then moves right only that far.
 // The DOM, the heights at 1280 and 360, the list at 1840 and the swap with the example are measured by
 // tests/browser/s26.slow.ts, the identity card by tests/browser/s29.slow.ts.
 import { readFileSync } from 'node:fs';
@@ -56,19 +58,28 @@ describe('DF23: the map alone on the paper, its lines listed beside it where the
     expect(listPlace(1116, 411, INSET, 0).show).toBe(false);
   });
 
-  it('shows it at 1440 and 1840 slot sizes (716×411, 1116×411) left of the map, centred with it', () => {
-    for (const w of [716, 1116]) {
-      const at = listPlace(w, 411, INSET, 110);
-      expect(at.show, String(w)).toBe(true);
-      const map = EXAMPLE_VIEW.width * scaleOf(w - 2 * INSET, 411 - 2 * INSET);
-      expect(at.left).toBeCloseTo((w - 110 - LIST_GAP - map) / 2, 6);
-      expect(at.shift).toBe(110 + LIST_GAP);
-    }
+  // DF24: the map box once the layer's left inset grows by `shift` (the SVG fits the map in the layer and centres it).
+  const mapLeftOf = (w: number, h: number, shift: number) => {
+    const map = EXAMPLE_VIEW.width * scaleOf(w - 2 * INSET, h - 2 * INSET);
+    return INSET + shift + (w - 2 * INSET - shift - map) / 2;
+  };
+
+  it('DF24: puts the list in the bottom-left corner; at 1840 (1116×411) the map stays centred, at 1440 (716×411) it moves right to clear the list', () => {
+    const wide = listPlace(1116, 411, INSET, 110);
+    expect(wide).toEqual({ show: true, left: LIST_PAD, bottom: LIST_PAD, shift: 0 });
+    const map = EXAMPLE_VIEW.width * scaleOf(716 - 2 * INSET, 411 - 2 * INSET);
+    const mid = listPlace(716, 411, INSET, 110);
+    expect(mid.show).toBe(true);
+    expect([mid.left, mid.bottom]).toEqual([LIST_PAD, LIST_PAD]);
+    // Centred, the map would start at (716 − map) / 2 ≈ 108, inside the list (16 to 126): it moves to 126 + 8.
+    expect((716 - map) / 2).toBeLessThan(LIST_PAD + 110 + LIST_GAP);
+    expect(mapLeftOf(716, 411, mid.shift)).toBeCloseTo(LIST_PAD + 110 + LIST_GAP, 6);
   });
 
-  it('shows the list exactly when it fits, never shrinks the map, and keeps LIST_PAD outside and LIST_GAP before the map', () => {
-    let shown = 0;
+  it('shows the list exactly when it fits, never shrinks the map, centres the map unless that brings it within LIST_GAP of the list, then moves it only that far', () => {
     let hidden = 0;
+    let centred = 0;
+    let moved = 0;
     for (let w = 200; w <= 1600; w += 7)
       for (const h of [260, 300, 411, 520])
         for (const list of [60, 110, 180]) {
@@ -81,22 +92,34 @@ describe('DF23: the map alone on the paper, its lines listed beside it where the
             hidden++;
             continue;
           }
-          shown++;
-          // The map in the room the shift leaves (the SVG fits it there and centres it) keeps its full-width scale.
-          const room = w - 2 * INSET - at.shift;
-          expect(scaleOf(room, h - 2 * INSET)).toBeCloseTo(full, 9);
-          const mapLeft = INSET + at.shift + (room - map) / 2;
-          expect(at.left).toBeGreaterThanOrEqual(LIST_PAD);
-          expect(at.left + list + LIST_GAP).toBeCloseTo(mapLeft, 6);
-          expect(w - (mapLeft + map)).toBeCloseTo(at.left, 6);
+          expect([at.left, at.bottom]).toEqual([LIST_PAD, LIST_PAD]);
+          // The map in the room the shift leaves keeps its full-width scale.
+          expect(scaleOf(w - 2 * INSET - at.shift, h - 2 * INSET)).toBeCloseTo(full, 9);
+          // The map fills the slot's height whenever the list shows, so the map box reaches below the list's top
+          // in the bottom corner: the two share rows and only the left-right distance decides.
+          expect((h + EXAMPLE_VIEW.height * full) / 2).toBeGreaterThan(h - LIST_PAD);
+          const mapLeft = mapLeftOf(w, h, at.shift);
+          const clear = LIST_PAD + list + LIST_GAP;
+          if ((w - map) / 2 >= clear) {
+            centred++;
+            expect(at.shift).toBe(0);
+            expect(mapLeft).toBeCloseTo((w - map) / 2, 6);
+          } else {
+            moved++;
+            expect(mapLeft).toBeCloseTo(clear, 6);
+          }
+          expect(w - (mapLeft + map)).toBeGreaterThanOrEqual(LIST_PAD - 1e-9);
         }
-    expect(shown).toBeGreaterThan(100);
     expect(hidden).toBeGreaterThan(100);
+    expect(centred).toBeGreaterThan(50);
+    expect(moved).toBeGreaterThan(50);
   });
 
-  it('takes no room from the map: the list lies over the paper, and the map layer moves over by --example-shift', () => {
+  it('takes no room from the map: the list lies over the paper in its corner, and the map layer moves over by --example-shift', () => {
     expect(css).toMatch(/\.example-paper \{[^}]*position: relative;/);
     expect(css).toMatch(/\.example-lines \{[^}]*position: absolute;/);
+    // DF24: no longer centred on the paper's height (JS sets left and bottom).
+    expect(css).not.toMatch(/\.example-lines \{[^}]*(top|transform):/);
     expect(css).toMatch(/\.example-layer \{[^}]*left: calc\(var\(--space-2\) \+ var\(--example-shift, 0px\)\);/);
     // One grid cell for the three lists: the list keeps the largest list's size while the examples change.
     expect(css).toMatch(/\.example-line-set \{[^}]*grid-area: 1 \/ 1;/);

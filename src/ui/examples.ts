@@ -9,7 +9,7 @@
 // Diff DF17: four small cards with the poster cells' texts sit under the map; they describe the example shown and
 // follow the screen language. From 1024px the block is as tall as the column of text beside it. Diff DF23 took the
 // map image head off the top: where the map leaves room beside it, a list of the example's lines (colour and folder
-// name) stands at its left instead.
+// name) stands at its left instead. Diff DF24 put that list in the paper's bottom-left corner.
 import { cityArt } from '../design/city-art';
 import { imageCopies, type Locale } from '../design/copy';
 import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_SAMPLES, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
@@ -323,25 +323,36 @@ export function exampleLineRows(ex: ExampleMap): ExampleLineRow[] {
 export const LIST_PAD = 16;
 export const LIST_GAP = 8;
 
-/** Where the line list goes (DF23): `left` of the list from the slot's left edge, `shift` added to the map's left inset. */
+/**
+ * Where the line list goes (DF23, DF24): `left` and `bottom` of the list from the slot's left and bottom edges, `shift`
+ * added to the map's left inset.
+ */
 export interface ListPlace {
   readonly show: boolean;
   readonly left: number;
+  readonly bottom: number;
   readonly shift: number;
 }
 
 /**
- * Whether the line list fits beside the map and where it goes (DF23). `width` and `height` are the map slot's, `inset`
- * the room the map keeps on every side of the slot, `list` the list's width. The map is as large as the slot lets it
- * be (the SVG's own fit). The list shows only when the width the map leaves holds it, LIST_GAP before the map and
- * LIST_PAD outside both, so it never shrinks the map; list and map are then centred together. The list's width is
- * that of the widest example's list, so nothing here changes while the examples change.
+ * Whether the line list fits beside the map and where it goes. `width` and `height` are the map slot's, `inset` the
+ * room the map keeps on every side of the slot, `list` the list's width. The map is as large as the slot lets it be
+ * (the SVG's own fit). The list shows only when the width the map leaves holds it, LIST_GAP before the map and
+ * LIST_PAD outside both, so it never shrinks the map (DF23). It then sits in the slot's bottom-left corner, LIST_PAD
+ * from both edges, and the map stays centred unless that brings it within LIST_GAP of the list; then the map moves
+ * right just far enough to keep LIST_GAP (DF24). With the list shown the map always fills the slot's height (a map
+ * fitted to the width leaves no room beside it), so the map box reaches below the list's top and only the left-right
+ * distance decides. The list's width is that of the widest example's list, so nothing here changes while the
+ * examples change.
  */
 export function listPlace(width: number, height: number, inset: number, list: number): ListPlace {
   const scale = Math.min((width - 2 * inset) / EXAMPLE_VIEW.width, (height - 2 * inset) / EXAMPLE_VIEW.height);
-  const left = (width - list - LIST_GAP - EXAMPLE_VIEW.width * scale) / 2;
-  if (!(list > 0 && scale > 0 && left >= LIST_PAD)) return { show: false, left: 0, shift: 0 };
-  return { show: true, left, shift: list + LIST_GAP };
+  const map = EXAMPLE_VIEW.width * scale;
+  if (!(list > 0 && scale > 0 && (width - list - LIST_GAP - map) / 2 >= LIST_PAD)) return { show: false, left: 0, bottom: 0, shift: 0 };
+  // How far the centred map must move right to stay LIST_GAP clear of the list.
+  const move = Math.max(0, LIST_PAD + list + LIST_GAP - (width - map) / 2);
+  // The SVG centres the map in its layer, and the shift narrows the layer from the left: the map moves half the shift.
+  return { show: true, left: LIST_PAD, bottom: LIST_PAD, shift: 2 * move };
 }
 
 /**
@@ -618,14 +629,16 @@ export function exampleSlot(): ExampleSlot {
     if (redraw || !cards.firstChild) drawCards();
     showSets();
   };
-  // DF23: the list shows only where the map leaves it room (listPlace), and moves the map over by its width. The slot's
-  // and the list's sizes never depend on that, so this does not feed back; it runs again when either size changes.
+  // DF23, DF24: the list shows only where the map leaves it room (listPlace), in the paper's bottom-left corner, and
+  // moves the map over only if the centred map would come too close. The slot's and the list's sizes never depend on
+  // that, so this does not feed back; it runs again when either size changes.
   const place = () => {
     const layer = el.firstElementChild;
     const inset = layer ? parseFloat(getComputedStyle(layer).bottom) || 0 : 0;
     const at = listPlace(el.clientWidth, el.clientHeight, inset, lines.offsetWidth);
     lines.classList.toggle('example-lines-off', !at.show);
     lines.style.left = `${at.left}px`;
+    lines.style.bottom = `${at.bottom}px`;
     if (at.show) el.style.setProperty('--example-shift', `${at.shift}px`);
     else el.style.removeProperty('--example-shift');
   };

@@ -529,10 +529,11 @@ input {
 }
 
 /*
- * DF17, DF23: the example block. One paper sheet holds the map alone; four small cards with the poster cells' texts
- * sit under it. From 1024px the block stretches to the height of the text column beside it and the map takes what the
- * cards leave. Where the map leaves room beside it, the example's lines stand in a column at its left (src/ui/examples.ts
- * `listPlace` decides and sets `--example-shift`, which moves the map over by the list's width).
+ * DF17, DF23, DF24: the example block. One paper sheet holds the map alone; four small cards with the poster cells'
+ * texts sit under it. From 1024px the block stretches to the height of the text column beside it and the map takes what
+ * the cards leave. Where the map leaves room beside it, the example's lines stand in a column in the paper's bottom-left
+ * corner (src/ui/examples.ts `listPlace` decides, sets the list's left and bottom, and sets `--example-shift`, which
+ * moves the map over only when the centred map would come too close to the list).
  */
 .example-sheet {
   display: flex;
@@ -554,13 +555,14 @@ input {
   border-radius: var(--radius-control);
 }
 
-/* The three examples' line lists share one cell, so the list keeps the size of the largest while the examples change. */
+/*
+ * The three examples' line lists share one cell, so the list keeps the size of the largest while the examples change.
+ * Its left and bottom come from listPlace (DF24: the bottom-left corner).
+ */
 .example-lines {
   position: absolute;
-  top: 50%;
   display: grid;
   width: max-content;
-  transform: translateY(-50%);
   pointer-events: none;
 }
 
