@@ -85,6 +85,7 @@ export async function build(store: Store, deps: BuildDeps): Promise<unknown> {
     });
     store.set(progressed(store.get(), { phase: 'draw' }));
     await deps.frame();
+    // A new repository (or ref): no frame yet, the first map sets it (diff DF18).
     const draw = drawMap(deps.engine, collection.raw, controlsConfig(controls, true));
     const after = settled(controls, draw, draw.compression.applied ? draw.compression : null);
     store.set(withControls(mapReady(store.get(), mapViewOf(collection, draw, after)), after));
@@ -223,7 +224,8 @@ export function redraw(store: Store, engine: Engine, next: ControlsState): unkno
   // While a scope toggle fetches, the map is about to change under the controls: they wait (see toggleScope).
   if (!view || s.busy || controlsOf(s).scope) return null;
   try {
-    const draw = drawMap(engine, view.collection.raw, controlsConfig(next, false), next.tree);
+    // The same repository: its frame carries over and only grows (diff DF18).
+    const draw = drawMap(engine, view.collection.raw, controlsConfig(next, false), next.tree, view.draw.frameBasis);
     const after = settled(next, draw, next.compression);
     store.set(withControls({ ...s, view: mapViewOf(view.collection, draw, after), failure: null }, after));
     return null;
@@ -299,7 +301,7 @@ export async function toggleScope(store: Store, deps: ScopeDeps, patch: { includ
     }
     // Panel and tree folding may have moved during the fetch; counts and checks could not (redraw waits).
     const next: ControlsState = { ...controlsOf(store.get()), ...patch, error: null };
-    const draw = drawMap(deps.engine, collection.raw, controlsConfig(next, false), next.tree);
+    const draw = drawMap(deps.engine, collection.raw, controlsConfig(next, false), next.tree, view.draw.frameBasis);
     const after = settled(next, draw, next.compression);
     store.set(withControls({ ...store.get(), view: mapViewOf(collection, draw, after), failure: null }, after));
     return null;

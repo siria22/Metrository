@@ -577,9 +577,10 @@ export function aspectCanvas(w: number, h: number, aspect: MapAspect): { width: 
 }
 
 /**
- * A repository's reference frame for the map image (diff DF9): the image size at the default line count enlarged by
- * `FRAME_MARGIN`. A smaller drawing sits in the middle of it; a larger one grows it. M3 makes it once per repository
- * and settings other than the line count; null keeps the image at its drawing's size (Linear Town, growth snapshots).
+ * A repository's reference frame for the map image (diff DF18 over DF9): the size of the first map drawn for the
+ * repository, with whatever settings that draw used (automatic compression included), enlarged by `FRAME_MARGIN`. A
+ * smaller drawing sits in the middle of it; a larger one grows it, and the grown frame is the next draw's basis, so it
+ * never shrinks. null keeps the image at its drawing's size (Linear Town, growth snapshots).
  */
 export interface MapFrame {
   width: number;
@@ -587,18 +588,18 @@ export interface MapFrame {
 }
 
 /**
- * How much larger than the default-line image the frame is (diff DF9 allows 1.25 to 1.35). Over 4 to 16 lines at 80
- * stations the four fixtures grow at most 1.318 wide (hono at 4 lines, 1598 against 1212 at 12) and 1.311 high (vite
- * at 4 lines, 1654 against 1262), so 1.32 keeps every one of them inside its frame.
+ * How much larger than the first map's image the frame is (diff DF18: a small margin, so the first map nearly fills
+ * it). hono's first map (compressed to 7 lines) keeps 8 and 9 lines inside 1.05 (796 and 874 wide against 846, 858
+ * and 872 high against 1034); 10 lines and more grow the frame.
  */
-export const FRAME_MARGIN = 1.32;
+export const FRAME_MARGIN = 1.05;
 
 export interface MapRenderOptions {
   /** Map aspect of the canvas; the content keeps its size and sits in the middle. Default `auto`. */
   aspect?: MapAspect;
   /** Transparent hover rectangles for the page. Default true; exported images pass false. */
   hitAreas?: boolean;
-  /** Reference frame of the repository (diff DF9); absent or null, the image takes the drawing's size. */
+  /** Reference frame of the repository (diff DF18); absent or null, the image takes the drawing's size. */
   frame?: MapFrame | null;
   /** Image copy of the chosen image language (diff DF11); English by default. */
   copy?: ImageCopy;
@@ -624,16 +625,21 @@ export function mapImageSize(layout: MetroLayout, cfg: RenderConfig, report: Red
   return { width, height: Math.ceil(MAP_PAD + headH + MAP_HEAD_GAP + MAP_INSET + mapH + MAP_INSET + MAP_PAD) };
 }
 
-/** The reference frame made from the image of the default-line layout (diff DF9). English sizes, so both image languages share it. */
-export function mapFrame(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport): MapFrame {
+/**
+ * The reference frame of a map image (diff DF18). Without a basis (the repository's first draw) it is the image of
+ * `layout` times `FRAME_MARGIN`; with the frame the repository has so far it is that frame, grown on each axis just
+ * enough to hold this image, never smaller. English sizes, so both image languages share it.
+ */
+export function mapFrame(layout: MetroLayout, cfg: RenderConfig, report: ReductionReport, basis: MapFrame | null = null): MapFrame {
   const own = mapImageSize(layout, cfg, report);
+  if (basis) return { width: Math.max(basis.width, own.width), height: Math.max(basis.height, own.height) };
   return { width: Math.ceil(own.width * FRAME_MARGIN), height: Math.ceil(own.height * FRAME_MARGIN) };
 }
 
 /**
  * Stage: the map-only image as a self-contained SVG string — the head (repository, branch, stats and legend on the
  * left, `Metrository` and the slogan on the right, PRD R12) between two rules (diff DF3) over the map. No type line.
- * With a frame (diff DF9) the image is at least the frame's size: the head spans its width and the map sits in the
+ * With a frame (diff DF18) the image is at least the frame's size: the head spans its width and the map sits in the
  * middle of the room under the head.
  * The page shows this string, drawn again with the screen language's copy for a Korean screen (diff DF13, `screenSvg`);
  * the map-only download is the same drawing at the chosen aspect without hit areas, in the image language.

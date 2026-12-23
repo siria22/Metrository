@@ -13,11 +13,11 @@ import { exampleSlot } from './examples';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom, keepsZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
-import { excludedFiles, mapNotices, screenSvg, type MapNotice } from './controls';
+import { excludedFiles, mapNotices, screenSvg, snapshotSvg, type MapNotice } from './controls';
 import type { PresetId } from '../design/presets';
 import type { MapAspect } from '../render/render';
 import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, snapshotLine, type GrowthModel, type GrowthState } from './state';
-import { SNAPSHOT_CAP } from '../growth';
+import { SNAPSHOT_CAP, type Snapshot } from '../growth';
 import { isLocked } from './state';
 import { noticeLimit } from './state';
 import { deviceShareReady, facebookShareUrl, shareText, xShareUrl } from './share';
@@ -615,6 +615,8 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   const ctl = controlsOf(s);
   const area = h('div', { class: s.busy || ctl.scope ? 'map-area dim' : 'map-area', role: 'img', 'aria-label': c.map.label(repo) });
   const svg = mapNode(view, s.locale);
+  // DF20: under 1024px the box takes the map's proportions at the full width (style.css `--map-ratio`).
+  area.style.setProperty('--map-ratio', String(Number(svg.getAttribute('height')) / Number(svg.getAttribute('width')) || 0.75));
   area.append(svg, mapTips.get(svg)!);
   const zoom = mapZooms.get(svg)!;
   zoom.refresh();
@@ -839,6 +841,9 @@ let topbarResize = false;
 function syncTopbar(root: HTMLElement): void {
   const bar = root.querySelector<HTMLElement>('.topbar');
   if (bar) document.documentElement.style.setProperty('--topbar-h', `${bar.getBoundingClientRect().height}px`);
+  // DF20: where the SC2 map box starts in the page, which its height leaves out of the window height (style.css).
+  const box = root.querySelector<HTMLElement>('.map-card .map-area');
+  if (box) document.documentElement.style.setProperty('--map-top', `${box.getBoundingClientRect().top + window.scrollY}px`);
   if (!topbarResize && typeof window !== 'undefined') {
     topbarResize = true;
     window.addEventListener('resize', () => syncTopbar(root));
@@ -1065,14 +1070,18 @@ export interface GrowthHandlers {
   growthToken(): void;
 }
 
-/** Snapshot maps, parsed once each and moved between redraws like the main map. */
-const snapshotNodes = new WeakMap<object, SVGSVGElement>();
-function snapshotNode(snapshot: { svg: string }): SVGSVGElement {
-  let svg = snapshotNodes.get(snapshot);
+/**
+ * Snapshot maps in the screen language (diff DF19, `snapshotSvg`), parsed once each per language and moved between
+ * redraws like the main map. A language switch draws the snapshot again from its layout; the series stays.
+ */
+const snapshotNodes = new WeakMap<Snapshot, Partial<Record<Locale, SVGSVGElement>>>();
+function snapshotNode(snapshot: Snapshot, locale: Locale): SVGSVGElement {
+  let byLocale = snapshotNodes.get(snapshot);
+  if (!byLocale) snapshotNodes.set(snapshot, (byLocale = {}));
+  let svg = byLocale[locale];
   if (!svg) {
-    svg = svgElement(snapshot.svg);
+    svg = byLocale[locale] = svgElement(snapshotSvg(snapshot, locale));
     attachHover(svg);
-    snapshotNodes.set(snapshot, svg);
   }
   return svg;
 }
@@ -1194,7 +1203,7 @@ function growthInfo(m: GrowthModel, c: ScreenCopy): HTMLElement | null {
 }
 
 /** The growth card (Figma 성장 카드 189:564): the empty text, or the map of the selected snapshot with its slider. */
-function growthCard(g: GrowthState, m: GrowthModel, c: ScreenCopy, on: Handlers): HTMLElement {
+function growthCard(g: GrowthState, m: GrowthModel, c: ScreenCopy, on: Handlers, locale: Locale): HTMLElement {
   const head = h(
     'div',
     { class: 'panel-head' },
@@ -1211,7 +1220,7 @@ function growthCard(g: GrowthState, m: GrowthModel, c: ScreenCopy, on: Handlers)
     const stop = m.stops[m.index];
     const area = h('div', { class: 'map-area growth-map', role: 'img', 'aria-label': stop ? c.growth.map(stop.label) : c.growth.title });
     // The first build has no snapshot to show yet: the box keeps its place until the series lands.
-    if (stop) area.append(snapshotNode(stop));
+    if (stop) area.append(snapshotNode(stop, locale));
     const caption = [c.growth.auto, m.skipped.length ? c.growth.skipped(m.skipped) : ''].filter(Boolean).join(' ');
     body = h(
       'div',
@@ -1304,7 +1313,7 @@ function growthScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   return h(
     'main',
     { class: 'growth-page' },
-    h('div', { class: 'growth-main' }, growthNotice(s, m, c, on), growthCard(g, m, c, on)),
+    h('div', { class: 'growth-main' }, growthNotice(s, m, c, on), growthCard(g, m, c, on, s.locale)),
     commitPicker(g, m, c, on),
   );
 }

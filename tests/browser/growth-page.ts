@@ -175,9 +175,18 @@ async function pickerCase(): Promise<void> {
   click('growth-open');
   await wait(0);
   check('reopening fetches nothing and keeps the picks', !!q('.growth-page') && gh.calls.length === calls && picked() === '고른 커밋 3개', { calls: gh.calls.length - calls });
+  // diff DF19: the snapshot map's head follows the screen language; switching it keeps the series and fetches nothing.
+  const legendTitle = () => q('.growth-map svg .hd-legend text')?.textContent ?? '';
+  const series = ui.store.get().growth?.series;
+  check('DF19: a Korean screen shows the snapshot head in Korean (노선)', legendTitle() === '노선', { title: legendTitle() });
   ui.locale('en');
+  check('DF19: an English screen shows it in English (Lines)', legendTitle() === 'Lines', { title: legendTitle() });
   const hangul = /[\u3131-\u318E\uAC00-\uD7A3]/;
   check('English SC4 has no Hangul', !hangul.test(q('.growth-page')!.textContent ?? ''), { text: q('.growth-page')?.textContent?.slice(0, 200) });
+  ui.locale('ko');
+  check('DF19: back to Korean, 노선 again', legendTitle() === '노선', { title: legendTitle() });
+  check('DF19: the language switches kept the series and fetched nothing', ui.store.get().growth?.series === series && gh.calls.length === calls, { calls: gh.calls.length - calls });
+  ui.locale('en');
 }
 
 const FAKE_TOKEN = 'github_pat_FAKE_FOR_QA_ONLY';

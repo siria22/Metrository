@@ -248,7 +248,7 @@ export function fileBase(view: MapView): string {
   return `${view.owner}-${view.name}`.replace(/[^\w.-]+/g, '-');
 }
 
-/** What the renderer needs for the dialog preview and the downloads, the map image frame included (diff DF9). */
+/** What the renderer needs for the dialog preview and the downloads, with the screen's map image frame (diff DF18). */
 export function artInput(view: MapView): ArtInput {
   const r = view.draw.result;
   return { layout: r.layout, report: r.reduced.report, identity: view.identity, frame: r.frame };

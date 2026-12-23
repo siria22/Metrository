@@ -78,7 +78,10 @@ export interface ArtInput {
   layout: MetroLayout;
   report: ReductionReport;
   identity: PosterIdentity;
-  /** The repository's map image frame (diff DF9, M3 `MetroResult.frame`); the map-only image keeps its size. */
+  /**
+   * The repository's map image frame, the screen's (diff DF18, M3 `MetroResult.frame`): the map-only image keeps its
+   * size; the poster fits the map to its own map area.
+   */
   frame?: MapFrame | null;
 }
 
@@ -435,7 +438,8 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 
 /**
  * The downloaded image: the poster when `art.poster` is on, else the map image alone (head and map) at `art.aspect`
- * in the repository's frame (diff DF9). Both leave out the page's hover hit areas and write their text in `art.lang`.
+ * in the repository's frame, the one the screen shows (diff DF18). Both leave out the page's hover hit areas and
+ * write their text in `art.lang`.
  */
 export function renderArt(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
   if (art.poster) return renderPoster(input, art, cfg);

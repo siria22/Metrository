@@ -662,11 +662,18 @@ input {
   text-overflow: ellipsis;
 }
 
+/*
+ * DF20: the box is the window's height less what stands above it on the first screen (`--map-top`: the top bar, a
+ * notice if any, the header row and the paddings, measured by view.ts like `--topbar-h`) and the card's bottom edge, so
+ * the map and its zoom buttons fill the first screen and the cards come by scrolling; never under 480px. svh keeps the
+ * box still while a phone's address bar comes and goes.
+ */
 .map-area {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 480px;
+  height: max(480px, calc(100vh - var(--map-top, 150px) - var(--space-4) - 1px));
+  height: max(480px, calc(100svh - var(--map-top, 150px) - var(--space-4) - 1px));
   padding: var(--space-2);
   overflow: hidden;
   border-radius: var(--radius-card);
@@ -1759,8 +1766,17 @@ figure.example {
     padding: var(--space-1) var(--space-3) var(--space-3);
   }
 
+  /*
+   * DF20 under 1024px: the box takes the map's own proportions at the full width (`--map-ratio`, height over width,
+   * set by view.ts), so the map spans the card; at most the window less what stands above it, never under 260px.
+   */
+  .map-frame {
+    container-type: inline-size;
+  }
+
   .map-area {
-    height: 260px;
+    height: clamp(260px, calc((100cqw - 2 * var(--space-2)) * var(--map-ratio, 0.75) + 2 * var(--space-2)), calc(100vh - var(--map-top, 240px) - var(--space-3) - 1px));
+    height: clamp(260px, calc((100cqw - 2 * var(--space-2)) * var(--map-ratio, 0.75) + 2 * var(--space-2)), calc(100svh - var(--map-top, 240px) - var(--space-3) - 1px));
   }
 
   /* Korean card text breaks between words (S25, SYSTEM §4-13): break-word from body, not anywhere. */

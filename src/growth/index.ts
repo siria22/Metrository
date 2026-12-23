@@ -3,8 +3,8 @@
 // rule), and laid out from the latest snapshot back to the oldest, each starting from its newer neighbour (OPEN YT-5).
 // No tags, releases or monthly commits are read. Imports M1 and M2 (only M6 and M8 may join them) and M3; never M7,
 // M8 or M10 (SYSTEM §3-2).
-import type { MetroConfig } from '../ir/config';
-import type { MetroLayout, RawGraph } from '../ir/types';
+import type { MetroConfig, RenderConfig } from '../ir/config';
+import type { MetroLayout, RawGraph, ReductionReport } from '../ir/types';
 import { normalizePath } from '../ir/util';
 import { buildRawGraph } from '../lang/build';
 import { createEngine, type Engine } from '../pipeline/engine';
@@ -46,8 +46,14 @@ export interface SnapshotPoint {
 export interface Snapshot extends SnapshotPoint {
   graph: RawGraph;
   layout: MetroLayout;
-  /** The map drawn from `layout`, for the slider. */
+  /** The map drawn from `layout` with the English image copy (the engine's string), for the slider. */
   svg: string;
+  /**
+   * What the render stage read besides the layout (diff DF19): the head's counts and the render settings. With them
+   * the screen draws the snapshot again in another screen language (`snapshotSvg`) without rebuilding the series.
+   */
+  report: ReductionReport;
+  render: RenderConfig;
 }
 
 export interface GrowthStop {
@@ -173,7 +179,7 @@ export function layoutSeries(items: readonly (SnapshotPoint & { graph: RawGraph 
   const out: Snapshot[] = [];
   for (const item of [...items].reverse()) {
     const res = step(item.graph);
-    if (res) out.push({ ...item, layout: res.layout, svg: res.svg });
+    if (res) out.push({ ...item, layout: res.layout, svg: res.svg, report: res.reduced.report, render: config.render });
   }
   return out.reverse();
 }
@@ -237,7 +243,7 @@ export async function buildGrowthSeries(input: string | RepoRef, opts: GrowthOpt
       continue;
     }
     const res = step(graph);
-    if (res) made.push({ ...point, graph, layout: res.layout, svg: res.svg });
+    if (res) made.push({ ...point, graph, layout: res.layout, svg: res.svg, report: res.reduced.report, render: opts.config.render });
     else skipped.push(point.label);
     opts.onSnapshot?.(made.length + skipped.length, newestFirst.length);
   }

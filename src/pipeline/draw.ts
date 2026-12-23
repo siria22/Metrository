@@ -5,6 +5,7 @@ import type { MetroConfig } from '../ir/config';
 import type { RawGraph } from '../ir/types';
 import type { Engine, EnginePlan } from './engine';
 import type { MetroResult } from './generate';
+import type { MapFrame } from '../render/render';
 import { representationMetrics } from './metrics';
 import { applyPreset, compressPreset, presetOf, type PresetValues } from './preset';
 import { EMPTY_TREE, resolveTree, TreeCheckError, type TreeResolution, type TreeSelection } from './tree';
@@ -39,6 +40,11 @@ export interface MapDraw {
    * tree separately instead.
    */
   config: MetroConfig;
+  /**
+   * The repository's map image frame after this draw (diff DF18): the one the map was drawn in, or, for a map drawn
+   * without a frame (Linear Town), the basis it was given. The next draw of the same repository passes it back.
+   */
+  frameBasis: MapFrame | null;
 }
 
 interface Settled {
@@ -60,9 +66,10 @@ function settle(engine: Engine, raw: RawGraph, config: MetroConfig, tree: TreeSe
  * With `config.compression.auto` on and the map's NCS above the threshold, all three values are cut
  * to the ratio and the map is drawn once more; that happens once per call and never again on the
  * result. Throws TreeCheckError when the checks do not fit the cap, EmptyMapError for a map
- * without stations.
+ * without stations. `basis` is the repository's frame so far (the previous draw's `frameBasis`, diff DF18); a new
+ * repository passes none, and its first map sets the frame.
  */
-export function drawMap(engine: Engine, raw: RawGraph, config: MetroConfig, tree: TreeSelection = EMPTY_TREE): MapDraw {
+export function drawMap(engine: Engine, raw: RawGraph, config: MetroConfig, tree: TreeSelection = EMPTY_TREE, basis: MapFrame | null = null): MapDraw {
   const asked = applyPreset(config, presetOf(config));
   const from = presetOf(asked);
   const first = settle(engine, raw, asked, tree);
@@ -78,10 +85,12 @@ export function drawMap(engine: Engine, raw: RawGraph, config: MetroConfig, tree
     }
   }
   const to = presetOf(chosen.config);
+  const result = engine.run(raw, chosen.config, undefined, basis);
   return {
-    result: engine.run(raw, chosen.config),
+    result,
     compression: { applied: chosen !== first, from, to, ncsBefore },
     tree: chosen.tree,
     config: chosen.config,
+    frameBasis: result.frame ?? basis,
   };
 }

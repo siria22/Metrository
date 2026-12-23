@@ -21,6 +21,11 @@
  *    one, on the same layout, and the language switch keeps the zoom both ways.
  *  - DF10: segment choices min-width 64px with centred text, text buttons 80px, icon buttons 44px; at 1440 and 360,
  *    ko and en, no horizontal scroll and no button text wrapping or spilling out of its box.
+ *  - DF20: at 1440 the map box is the window height less what stands above it (the top bar, a notice if any, the
+ *    header row, the paddings) and the card's bottom edge, at least 480px: the card ends at the window's bottom, the
+ *    zoom buttons are on the first screen and the identity cards start below it; once the header row sticks the whole
+ *    card is still in view. At 360 the map spans the box's full width (the box takes the map's proportions, at least
+ *    260px). The station label size on screen (12 units times the fitted scale) is printed.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -271,12 +276,47 @@ async function main(): Promise<number> {
       check(Math.abs(r.headOffset - (r.padTop + r.h + r.gap)) < 0.5, `${where}: the header row moves down by the notice height plus the gap (${r.headOffset} = ${r.padTop} + ${r.h} + ${r.gap})`);
     };
 
+    /** DF20 at the current width: the map box's height, and where the card and the identity cards fall. */
+    const mapBox = async (where: string, notice: boolean) => {
+      const read = () =>
+        ev<any>(`(() => {
+          const q = (s) => document.querySelector(s).getBoundingClientRect(); const area = q('.map-area'); const card = q('.map-card'); const head = q('.map-head');
+          const svg = document.querySelector('.map-area svg'); const b = svg.getBoundingClientRect(); const w = Number(svg.getAttribute('width')), h = Number(svg.getAttribute('height'));
+          const k = Math.min(b.width / w, b.height / h);
+          return { h: area.height, top: area.top, cardBottom: card.bottom, zoomBottom: q('.map-zoom').bottom, idsTop: q('.identity').top, headTop: head.top, headBottom: head.bottom, headH: head.height, barH: q('.topbar').height,
+            boxW: b.width, drawnW: k * w, label: 12 * k, inner: innerHeight, wide: innerWidth >= 1024 };
+        })()`);
+      const r = await read();
+      console.log(`DF20 ${where}: map box ${r.h.toFixed(1)}px high, station labels ${r.label.toFixed(2)}px`);
+      if (r.wide) {
+        check(r.h >= 479.5, `${where}: DF20 map box at least 480px (${r.h})`);
+        check(Math.abs(r.cardBottom - r.inner) < 1, `${where}: DF20 the map card ends at the window bottom (${r.cardBottom} vs ${r.inner})`);
+        check(r.zoomBottom <= r.inner, `${where}: DF20 the zoom buttons are on the first screen (${r.zoomBottom})`);
+        check(r.idsTop >= r.inner, `${where}: DF20 the identity cards start below the first screen (${r.idsTop})`);
+        if (notice) {
+          // Scroll until the header row sticks under the top bar: the whole card is then in view.
+          await ev(`window.scrollTo(0, scrollY + ${r.headTop - r.barH}), true`);
+          await wait(150);
+          const s = await read();
+          check(Math.abs(s.headTop - s.barH) < 1 && s.cardBottom <= s.inner + 0.5, `${where}: DF20 with the header row stuck the whole map card is in view (${s.headTop}, ${s.cardBottom} vs ${s.inner})`);
+          await ev(`window.scrollTo(0, 0), true`);
+          await wait(150);
+        }
+      } else {
+        check(r.h >= 259.5, `${where}: DF20 map box at least 260px (${r.h})`);
+        const cap = r.inner - r.barH - r.headH;
+        check(Math.abs(r.drawnW - r.boxW) < 1 || r.h >= cap - 60, `${where}: DF20 the map spans the box's full width (${r.drawnW} of ${r.boxW})`);
+      }
+    };
+
     // ---- 1440, Korean: DF1, DF2, DF10. hono carries the automatic compression notice; ky has none. ----
     await open(1440, 'ko', 'sindresorhus/ky');
     await emptySlot('1440 ko ky');
+    await mapBox('1440 ko ky', false);
     await shot('sc2-1440-ko-ky-no-notice');
     await open(1440, 'ko');
     await shownSlot('1440 ko hono');
+    await mapBox('1440 ko hono', true);
     await shot('sc2-1440-ko');
     await widths('1440 ko', false);
 
@@ -522,8 +562,10 @@ async function main(): Promise<number> {
     for (const locale of ['ko', 'en'] as const) {
       await open(360, locale, 'sindresorhus/ky');
       await emptySlot(`360 ${locale} ky`);
+      await mapBox(`360 ${locale} ky`, false);
       await open(360, locale);
       await shownSlot(`360 ${locale} hono`);
+      await mapBox(`360 ${locale} hono`, true);
       await shot(`sc2-360-${locale}`);
       await widths(`360 ${locale}`, true);
       const inBox = await ev<any>(`(() => { const a = document.querySelector('.map-area').getBoundingClientRect(); const z = document.querySelector('.map-zoom').getBoundingClientRect(); return z.left >= a.left && z.right <= a.right && z.top >= a.top && z.bottom <= a.bottom; })()`);
