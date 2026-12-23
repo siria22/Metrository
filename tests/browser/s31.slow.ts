@@ -8,7 +8,7 @@
  *
  * Checks at 1280px: after 노선도 만들기 the alert 「현재 환경에서의 호출 한도를 모두 소모했어요.」 stands under the button,
  * the panel 20px under it and as wide as the form, its title, the 60 and 5,000 lines, the refill time (x-ratelimit-reset
- * in local 「오전/오후 h:mm」), two links; 토큰 넣기 focuses the 비공개 저장소 토큰 field; the guide link opens SC6 and
+ * in local 「오전/오후 h:mm」), two links; 토큰 넣기 focuses the GitHub 토큰 (PAT) field; the guide link opens SC6 and
  * focus comes back on close; English has no Hangul; a secondary limit (retry-after) gives the line without a time.
  */
 import { spawn } from 'node:child_process';

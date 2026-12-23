@@ -257,11 +257,13 @@ const ko = {
     supported: `지원 언어: ${SUPPORTED}`,
     generate: '노선도 만들기',
     generating: '노선도 만드는 중',
-    tokenLabel: '비공개 저장소 토큰',
+    /** DF32: the field names the token GitHub issues, with PAT as its gloss (COPY §2). */
+    tokenLabel: 'GitHub 토큰 (PAT)',
     tokenPlaceholder: TOKEN_PLACEHOLDER,
     /** SC1.7 and the token error alert: opens SC6 (PRD R3). */
     guideLink: '토큰은 어떻게 발급받나요?',
-    tokenHelp: '비공개(Private) 저장소의 경우, Contents 읽기 권한을 가진 fine-grained 토큰이 필요해요. 토큰은 이 탭에서만 사용하고, 절대 수집하지 않아요.',
+    /** DF32: what a token opens and, for a public repository, the hourly limit it raises (the S31 limits, so the numbers follow them). */
+    tokenHelp: `비공개 저장소는 Contents 읽기 권한이 있는 fine-grained 토큰이 있어야 열려요. 공개 저장소도 토큰을 넣으면 호출 한도가 시간당 ${num(LIMIT_ANONYMOUS)}회에서 ${num(LIMIT_TOKEN)}회로 늘어나요. 토큰은 이 탭에서만 쓰고, 절대 수집하지 않아요.`,
   },
 
   /** The four steps listed on the first screen while a map is being built. */
@@ -540,10 +542,10 @@ const en: ScreenCopy = {
     supported: `Supported languages: ${SUPPORTED}`,
     generate: 'Build map',
     generating: 'Building map',
-    tokenLabel: 'Private repository token',
+    tokenLabel: 'GitHub token (PAT)',
     tokenPlaceholder: TOKEN_PLACEHOLDER,
     guideLink: 'How do I get a token?',
-    tokenHelp: 'A private repository needs a fine-grained token with Contents read access. The token is used only in this tab and is never collected.',
+    tokenHelp: `A private repository needs a fine-grained token with Contents read access. For a public repository, a token raises the rate limit from ${num(LIMIT_ANONYMOUS)} to ${num(LIMIT_TOKEN)} calls an hour. The token is used only in this tab and is never collected.`,
   },
 
   steps: {

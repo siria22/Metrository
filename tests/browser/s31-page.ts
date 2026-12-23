@@ -112,7 +112,7 @@ async function primary(): Promise<void> {
   check('the panel keeps every line inside the screen', document.documentElement.scrollWidth <= document.documentElement.clientWidth, { scroll: document.documentElement.scrollWidth });
   // H-2a: 토큰 넣기 moves focus to the always shown token field.
   click('limit-token-open');
-  check('H-2a: focus is on the 비공개 저장소 토큰 field', activeKey() === 'token' && q('label[for="token"]')?.textContent === '비공개 저장소 토큰', { active: activeKey() });
+  check('H-2a: focus is on the GitHub 토큰 (PAT) field', activeKey() === 'token' && q('label[for="token"]')?.textContent === 'GitHub 토큰 (PAT)', { active: activeKey() });
   check('SC1 opens no second token field', !q('[data-key="limit-token"]'));
   // H-3a: the guide link opens SC6; closing it gives focus back.
   click('guide-open-limit');

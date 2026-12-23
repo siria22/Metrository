@@ -105,8 +105,8 @@ async function load(r: Measured): Promise<void> {
   const hit = document.elementFromPoint(8, midY);
   r.panel = {
     repo: byLabel('GitHub 저장소')?.dataset.key,
-    token: byLabel('비공개 저장소 토큰')?.dataset.key,
-    tokenType: byLabel('비공개 저장소 토큰')?.type,
+    token: byLabel('GitHub 토큰 (PAT)')?.dataset.key,
+    tokenType: byLabel('GitHub 토큰 (PAT)')?.type,
     link: buttonNamed(panel, '토큰은 어떻게 발급받나요?').length,
     build: buttonNamed(panel, '노선도 만들기').length,
     box: box(panel),

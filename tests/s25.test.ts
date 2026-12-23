@@ -72,6 +72,21 @@ describe('SC1 copy (PRD R1, ia.json SC1, OPEN YT-23)', () => {
     expect(ko.form.guideLink).toBe('토큰은 어떻게 발급받나요?');
   });
 
+  it('names the token field GitHub 토큰 (PAT) and says what a token opens and raises (diff DF32)', () => {
+    expect(ko.form.tokenLabel).toBe('GitHub 토큰 (PAT)');
+    expect(screenCopy.en.form.tokenLabel).toBe('GitHub token (PAT)');
+    expect(ko.form.tokenHelp).toBe(
+      '비공개 저장소는 Contents 읽기 권한이 있는 fine-grained 토큰이 있어야 열려요. 공개 저장소도 토큰을 넣으면 호출 한도가 시간당 60회에서 5,000회로 늘어나요. 토큰은 이 탭에서만 쓰고, 절대 수집하지 않아요.',
+    );
+    expect(screenCopy.en.form.tokenHelp).toBe(
+      'A private repository needs a fine-grained token with Contents read access. For a public repository, a token raises the rate limit from 60 to 5,000 calls an hour. The token is used only in this tab and is never collected.',
+    );
+    // The two limits are the 호출 한도 패널's (S31), so the help line cannot drift from the panel.
+    expect(ko.form.tokenHelp).toContain(`시간당 ${ko.rateLimit.anonymous.match(/시간당 ([\d,]+)회/)![1]}회에서 ${ko.rateLimit.token.match(/시간당 ([\d,]+)회/)![1]}회로`);
+    // The panel's own field keeps its short label (DF32 changes the form field only).
+    expect([ko.rateLimit.tokenLabel, screenCopy.en.rateLimit.tokenLabel]).toEqual(['토큰', 'Token']);
+  });
+
   it('keeps three intro paragraphs in English too', () => {
     expect(screenCopy.en.intro).toHaveLength(3);
     for (const p of screenCopy.en.intro) expect(p).not.toMatch(/[\uAC00-\uD7A3]/);
