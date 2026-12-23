@@ -152,7 +152,7 @@ async function main(): Promise<number> {
     const head: string[] = sh.head ?? [];
     check(head.some((x) => /^user\//.test(x)) && head.includes('main') && head.includes('노선') && head.includes('Metrository') && head.includes('Every repository has its own world.'), `DF17: the head has the sample repository, branch, 노선, brand and English slogan (${head.slice(0, 8)})`);
     check(sh.headHidden === 'true' && sh.cardsHidden === 'true', 'DF17: head and cards are hidden from screen readers (the slot name speaks for the block)');
-    check(JSON.stringify(sh.cardSlots) === JSON.stringify(['유형', '도시 구성', '규모', '복잡도']) && sh.cardPictures === 4, `DF17: four cards with a picture each (${sh.cardSlots}, ${sh.cardPictures})`);
+    check(JSON.stringify(sh.cardSlots) === JSON.stringify(['유형', '도시 구성', '규모', '복잡도']) && sh.cardPictures === 4 && sh.cardSets === 3, `DF17: four cards with a picture each, one set per example (${sh.cardSlots}, ${sh.cardPictures}, ${sh.cardSets})`);
     check(sh.cardValues?.[3]?.startsWith('<'), `DF17: the complexity card signs the example simpler than every city (${sh.cardValues})`);
     check(new Set(sets.slice(0, 3).map((s) => s.repo)).size === 3 && sets[3]?.repo === sets[0]?.repo, `DF17: the head names each example's sample as its names come in (${sets.map((s) => s.repo)})`);
     check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);

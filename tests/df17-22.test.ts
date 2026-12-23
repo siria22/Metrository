@@ -53,6 +53,14 @@ describe('DF17: the map image head over the example', () => {
     expect(width(exampleHeadSvg(ex, 'ko', narrow))).toBe(narrow);
   });
 
+  it('gives the three heads one box at every width, so the map under them keeps its size while the examples change', () => {
+    for (const locale of ['ko', 'en'] as const)
+      for (const w of [312, 648, 1048]) {
+        const boxes = EXAMPLE_MAPS.map((ex) => /viewBox="([^"]+)"/.exec(exampleHeadSvg(ex, locale, w))![1]);
+        expect(new Set(boxes).size, `${locale} ${w}: ${boxes}`).toBe(1);
+      }
+  });
+
   it('keeps a sample for every example: owner user as in the repository field placeholder, every line named', () => {
     expect(EXAMPLE_OWNER).toBe('user');
     for (const ex of EXAMPLE_MAPS) {

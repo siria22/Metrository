@@ -565,14 +565,24 @@ input {
   overflow: hidden;
 }
 
+/* The three examples' card sets share one cell; the hidden ones keep the cell as tall as the tallest set. */
 .example-cards {
   display: grid;
+}
+
+.example-card-set {
+  display: grid;
+  grid-area: 1 / 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
+.example-card-set-off {
+  visibility: hidden;
+}
+
 @container (min-width: 560px) {
-  .example-cards {
+  .example-card-set {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

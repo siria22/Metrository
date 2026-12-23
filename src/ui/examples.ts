@@ -347,20 +347,31 @@ export function exampleIdentity(ex: ExampleMap): CellIdentity {
 const HEAD_PAD = 16;
 const HEAD_GAP = 4;
 
+/** What the head of an example reads: the example as a network and its head lines in image copy `copy`. */
+function headInput(ex: ExampleMap, copy: (typeof imageCopies)[Locale]) {
+  const net = exampleNetwork(ex);
+  const sample = EXAMPLE_SAMPLES[ex.id];
+  return { net, lines: headLines(net, { files: sample.files, stations: ex.stations.length, lines: ex.lines.length }, null, copy) };
+}
+
 /**
  * The map image head over an example (DF17): the map image's own `pushHead` with its rules, the sample repository,
  * branch and stats, the Lines legend, `Metrository` and the slogan, in the screen language's image copy (as the
  * screen map, diff DF13) on paper. `width` is the slot's width in pixels: drawn that wide, so its text keeps the map
- * image's sizes, or as wide as the head needs when the slot is narrower, and then scaled down with the slot.
+ * image's sizes, or as wide as the widest head needs when the slot is narrower, and then scaled down with the slot.
+ * Every example's head gets the same box (that width, the tallest head's height), so the map under it keeps its size
+ * while the examples change and its stations stay put during the fade.
  */
 export function exampleHeadSvg(ex: ExampleMap, locale: Locale, width: number): string {
   const copy = imageCopies[locale];
-  const net = exampleNetwork(ex);
-  const sample = EXAMPLE_SAMPLES[ex.id];
-  const lines = headLines(net, { files: sample.files, stations: ex.stations.length, lines: ex.lines.length }, null, copy);
-  const w = Math.max(Math.round(width), Math.ceil(2 * HEAD_PAD + headMinWidth(net, lines, MAP_HEAD, true, copy)));
+  const all = EXAMPLE_MAPS.includes(ex) ? EXAMPLE_MAPS : [...EXAMPLE_MAPS, ex];
+  const inputs = new Map(all.map((e) => [e, headInput(e, copy)]));
+  const need = Math.max(...all.map((e) => headMinWidth(inputs.get(e)!.net, inputs.get(e)!.lines, MAP_HEAD, true, copy)));
+  const w = Math.max(Math.round(width), Math.ceil(2 * HEAD_PAD + need));
+  const draw = (e: ExampleMap, out: string[]) => pushHead(out, inputs.get(e)!.net, paper, inputs.get(e)!.lines, MAP_HEAD, HEAD_PAD, HEAD_PAD, w - 2 * HEAD_PAD, true, false, copy);
   const out: string[] = [];
-  const headH = pushHead(out, net, paper, lines, MAP_HEAD, HEAD_PAD, HEAD_PAD, w - 2 * HEAD_PAD, true, false, copy);
+  draw(ex, out);
+  const headH = Math.max(...all.map((e) => draw(e, [])));
   const h = Math.ceil(HEAD_PAD + headH + HEAD_GAP);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}" focusable="false"><rect width="${w}" height="${h}" fill="${paper.bg}"/>${out.join('')}</svg>`;
 }
@@ -576,13 +587,25 @@ export function exampleSlot(): ExampleSlot {
   let locale: Locale = 'en';
   let headWidth = 0;
   const drawHead = () => head.replaceChildren(svgNode(exampleHeadSvg(EXAMPLE_MAPS[described], locale, headWidth || EXAMPLE_VIEW.width)));
-  const drawCards = () => cards.replaceChildren(...exampleCards(EXAMPLE_MAPS[described], locale).map(cardNode));
+  // The three examples' cards lie in one grid cell and only the current set shows, so the cards keep the height of
+  // the tallest set and the map above them keeps its size while the examples change.
+  const drawCards = () =>
+    cards.replaceChildren(
+      ...EXAMPLE_MAPS.map((ex) => {
+        const set = document.createElement('div');
+        set.className = 'example-card-set';
+        set.append(...exampleCards(ex, locale).map(cardNode));
+        return set;
+      }),
+    );
+  const showCards = () => [...cards.children].forEach((set, i) => set.classList.toggle('example-card-set-off', i !== described));
   /** Head and cards for example `i`; a change of example swaps them when the station names swap (halfway). */
-  const describe = (i: number, force = false) => {
-    if (i === described && !force) return;
+  const describe = (i: number, redraw = false) => {
+    if (i === described && !redraw) return;
     described = i;
     drawHead();
-    drawCards();
+    if (redraw || !cards.firstChild) drawCards();
+    showCards();
   };
   // The head is drawn at the slot's pixel width so its text keeps the map image's sizes; it is drawn again when the
   // width changes. Its height changes the map's room only, so this never feeds back into the width.

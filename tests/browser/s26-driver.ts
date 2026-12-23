@@ -31,6 +31,8 @@ function opacity(el: Element | null): number {
   return Math.round(o * 1000) / 1000;
 }
 const nameSet = (fig: Element) => $$('text', fig).map((t) => t.textContent).sort().join(',');
+/** DF17: the cards of the example shown (the other two sets keep their room, hidden). */
+const SHOWN = '.example-card-set:not(.example-card-set-off) .example-card';
 /** DF17: the sample repository the head above the map names. */
 const headRepo = () => $$('.example-head text').map((t) => t.textContent ?? '').find((t) => t.startsWith('user/')) ?? '';
 
@@ -132,9 +134,10 @@ async function move(r: Measured): Promise<void> {
   r.sheet = {
     head: $$('.example-head text').map((t) => t.textContent),
     headHidden: $('.example-head')?.getAttribute('aria-hidden'),
-    cardSlots: $$('.example-card .example-slot').map((t) => t.textContent),
-    cardValues: $$('.example-card .example-value').map((t) => t.textContent),
-    cardPictures: $$('.example-card .example-pic svg').length,
+    cardSlots: $$(`${SHOWN} .example-slot`).map((t) => t.textContent),
+    cardValues: $$(`${SHOWN} .example-value`).map((t) => t.textContent),
+    cardPictures: $$(`${SHOWN} .example-pic svg`).length,
+    cardSets: $$('.example-card-set').length,
     cardsHidden: $('.example-cards')?.getAttribute('aria-hidden'),
     col: height('.first-col'),
     block: height('.example-sheet'),
