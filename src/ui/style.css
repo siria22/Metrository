@@ -37,6 +37,13 @@ body {
   overflow-wrap: break-word;
 }
 
+/* Diff DF27: a type name in a card line (src/ui/keep.ts) stays on one line; the line breaks before it instead. The
+   longest, 「Modular Metropolis에」 at 12px (about 120px), is narrower than the narrowest card line (141px, an example
+   card's note at 360; the screen card's gloss is 151px there). */
+.keep {
+  white-space: nowrap;
+}
+
 h1,
 h2,
 p,

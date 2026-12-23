@@ -7,8 +7,10 @@
 //  - wide: 1840px wide, 8.5 s through the first change: the line list beside the map, and the boxes of the map slot,
 //    the map drawing and the list sampled every 50 ms (DF23).
 //  - place: any width, the line list and the map at rest once (DF24: the list's corner, the map centred or moved).
+// narrow and place also read the type cards' note lines in Korean, then in English (DF27).
+import { lineSet, type LineSet } from './lines';
+
 type Measured = Record<string, unknown>;
-export {};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until<T>(fn: () => T | null | undefined | false, ms = 30000): Promise<T> {
@@ -294,6 +296,20 @@ async function wide(r: Measured): Promise<void> {
   r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
 }
 
+/**
+ * Diff DF27: the note lines of the type card in each of the three example sets (the two hidden sets keep their layout),
+ * in Korean, then again after switching the screen to English.
+ */
+async function typeNotes(): Promise<Record<'ko' | 'en', LineSet[][]>> {
+  const read = () => $$('.example-card-set').map((set) => $$('.example-card[data-slot="type"] .example-note', set).map(lineSet));
+  await document.fonts.ready;
+  const ko = read();
+  $<HTMLButtonElement>('[data-key="locale-en"]')!.click();
+  await until(() => $('.example-card .example-slot')?.textContent === 'Type');
+  await wait(100);
+  return { ko, en: read() };
+}
+
 async function narrow(r: Measured): Promise<void> {
   const fig = await until(() => $('figure.example'));
   await until(() => $('svg', fig));
@@ -304,6 +320,7 @@ async function narrow(r: Measured): Promise<void> {
   r.svg = { width: svg.width, height: svg.height };
   r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
   r.list = listState();
+  r.typeNotes = await typeNotes();
 }
 
 /** DF24 at any width: the line list and the map at rest, once the fonts are in and the list has been placed. */
@@ -314,6 +331,7 @@ async function place(r: Measured): Promise<void> {
   await wait(300);
   r.list = listState();
   r.scroll = { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+  r.typeNotes = await typeNotes();
 }
 
 async function main(): Promise<void> {

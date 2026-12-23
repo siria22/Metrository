@@ -23,6 +23,7 @@ import { LABEL_FONT } from '../pipeline/layout';
 import { cellTexts, type CellIdentity, type CellText } from '../render/poster';
 import { FONT, INTERCHANGE_R, LINE_WIDTH, RING, STATION_R, THEMES, lineColor } from '../render/render';
 import { lineFocus, lineKeyAt, touchLatch, type LineFocus } from './highlight';
+import { keepNodes } from './keep';
 import { pictureSvg } from './picture';
 
 /** Six seconds per example (PRD R6, AC1-4). */
@@ -559,13 +560,14 @@ function cardNode(card: ExampleCard): HTMLElement {
   pic.append(svgNode(card.picture));
   const text = document.createElement('div');
   text.className = 'example-text';
-  const line = (cls: string, value: string) => {
+  const line = (cls: string, ...parts: (string | Node)[]) => {
     const p = document.createElement('p');
     p.className = cls;
-    p.textContent = value;
+    p.append(...parts);
     return p;
   };
-  text.append(line('example-slot', card.text.slot), line('example-value', card.text.value), ...card.text.notes.map((n) => line('example-note', n)));
+  // DF27: a note never breaks inside a type name, as the screen card's gloss lines.
+  text.append(line('example-slot', card.text.slot), line('example-value', card.text.value), ...card.text.notes.map((n) => line('example-note', ...keepNodes(n))));
   node.append(pic, text);
   return node;
 }
