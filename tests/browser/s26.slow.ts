@@ -15,16 +15,18 @@
  *  - Diff DF23 at 1840×930: the list shows left of the map, one row per line with the map's colour, without touching the
  *    map; through the first change the map slot, the map drawing and the list keep their boxes; with
  *    prefers-reduced-motion no station moves during the first change while the list shows.
- *  - Diff DF24 at 1280×800, 1360×900, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner,
+ *  - Diff DF24 at 1280×800, 1380×900, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner,
  *    LIST_PAD from both edges; the map stays centred unless that brings it within LIST_GAP of the list, and then
  *    moves right to LIST_GAP past it, without shrinking. Whether a width centres or moves follows from the card
  *    heights (the paper is the text column's height less the cards), so only the rule is held at every width, plus
- *    one width where the move really happens (1360×900, about 43px short of LIST_GAP when centred) and one where it
+ *    one width where the move really happens (1380×900, about 45px short of LIST_GAP when centred) and one where it
  *    stays centred (1840×930). Diff DF25 made the type card two lines, the paper shorter and the map smaller, and
  *    1440×900 stopped moving (scale 1.050 → 0.950). Diff DF28 took the examples' type card back to one line (they are
  *    classified, so no closeness line): the scales went back to 0.670 at 1280×800, 1.002 at 1360×900 and 1.050 at
- *    1440×900 and 1840×930, and 1280 and 1440 move again (4px, 15px). If 1360 stops moving after a card change, pick a
- *    new width by measurement.
+ *    1440×900 and 1840×930, and 1280 and 1440 move again (4px, 15px). Diff DF32's longer token help made the text
+ *    column, so the paper, 18px taller: 1360×900 reached scale 1.050 and its list no longer fit (5px short), so the
+ *    moving width became 1380×900 (list fits with about 7px to spare; 1440×900 scale 1.097). If that width stops
+ *    moving after a card or form change, pick a new width by measurement.
  *  - Every run pins prefers-color-scheme to dark: the dark set (style B) has tighter spacing, so the scheme changes
  *    the text column, the cards, the paper and the map scale, and an unpinned run follows the machine's setting.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
@@ -298,17 +300,17 @@ async function main(): Promise<number> {
     check(p.errors?.length === 0, `place 1440: console errors 0 (${p.errors?.slice(0, 3)})`);
     checkTypeNotes('1440', p.typeNotes);
 
-    // A width where the move really happens (measured after DF28: centred, the map would sit about 43px short of
-    // LIST_GAP from the list, and the list fits with about 9px to spare).
-    const q = await runPage(browser, `${base}?s26=place`, 1360, false, 900);
-    console.log('place 1360', JSON.stringify(q));
+    // A width where the move really happens (measured after DF32: centred, the map would sit about 45px short of
+    // LIST_GAP from the list, and the list fits with about 7px to spare; 1360 no longer fits the list).
+    const q = await runPage(browser, `${base}?s26=place`, 1380, false, 900);
+    console.log('place 1380', JSON.stringify(q));
     const ql = q.list ?? {};
-    check(!q.failure && ql.shown === true && fits(ql), `DF24: at 1360×900 the line list shows (${q.failure}, ${JSON.stringify(ql)})`);
-    const c1360 = ql.list && ql.fig && ql.svg ? corner(ql) : null;
-    check(c1360?.ok && !c1360.centred, `DF24: at 1360×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1360)})`);
-    check(Math.abs(ql.scale - fullScaleOf(ql)) < 0.002, `DF24: at 1360×900 moving the map does not shrink it (scale ${ql.scale}, without the list ${fullScaleOf(ql).toFixed(3)})`);
-    check(q.scroll?.scrollWidth <= q.scroll?.clientWidth, 'place 1360: no horizontal scroll');
-    check(q.errors?.length === 0, `place 1360: console errors 0 (${q.errors?.slice(0, 3)})`);
+    check(!q.failure && ql.shown === true && fits(ql), `DF24: at 1380×900 the line list shows (${q.failure}, ${JSON.stringify(ql)})`);
+    const c1380 = ql.list && ql.fig && ql.svg ? corner(ql) : null;
+    check(c1380?.ok && !c1380.centred, `DF24: at 1380×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1380)})`);
+    check(Math.abs(ql.scale - fullScaleOf(ql)) < 0.002, `DF24: at 1380×900 moving the map does not shrink it (scale ${ql.scale}, without the list ${fullScaleOf(ql).toFixed(3)})`);
+    check(q.scroll?.scrollWidth <= q.scroll?.clientWidth, 'place 1380: no horizontal scroll');
+    check(q.errors?.length === 0, `place 1380: console errors 0 (${q.errors?.slice(0, 3)})`);
 
     const wr = await runPage(browser, `${base}?s26=reduce`, 1840, true, 930);
     console.log('wide reduce', JSON.stringify(wr));
