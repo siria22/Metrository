@@ -32,10 +32,10 @@
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
  *    Touch taps (synthetic touch pointer events) latch, toggle off on the same line, off on a tap outside.
  *  - 360px: the slot is inside the width and 260px tall (Figma 폭 360 참고 189:710); the line list is hidden (DF23).
- *  - Diff DF27 at 360px and 1440×900, in Korean and in English: in each of the three examples the type card's note
- *    lines break before a type name and never inside it (lines read from each character's rect with a Range,
- *    tests/browser/lines.ts), each name is one `span.keep`, and no note reaches past its own box. Since DF28 the
- *    examples' type card has one note, the structure sentence, which names no type.
+ *  - Diff DF27, DF28 at 360px and 1440×900, in Korean and in English: each of the three examples' type card has one
+ *    note, the structure sentence, and it does not reach past its own box (lines read from each character's rect with
+ *    a Range, tests/browser/lines.ts). The sentence names no type since DF28, so the type-name line-break checks DF27
+ *    added here measured nothing and are gone (OPEN W7); s29.slow.ts keeps them for the screen identity card.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -44,9 +44,8 @@ import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
 import { EXAMPLE_MAPS } from '../../src/design/examples';
-import { ARCHETYPES } from '../../src/identity/archetypes';
 import { LIST_GAP, LIST_PAD, exampleLineRows } from '../../src/ui/examples';
-import { nameCount, overflow, splitNames, type LineSet } from './lines';
+import { overflow, type LineSet } from './lines';
 
 /** A free port picked by the OS. Vite reads port 0 as its default 5173, which another dev server may hold. */
 function freePort(): Promise<number> {
@@ -175,7 +174,7 @@ async function main(): Promise<number> {
     asserts++;
     if (!cond) failures.push(what);
   };
-  /** Diff DF27: the type cards' note lines of one run, both languages, all three examples. */
+  /** Diff DF27, DF28: the type cards' note lines of one run, both languages, all three examples. */
   const checkTypeNotes = (run: string, notes: Partial<Record<'ko' | 'en', LineSet[][]>> = {}) => {
     for (const lang of ['ko', 'en'] as const) {
       const sets = notes[lang] ?? [];
@@ -183,9 +182,6 @@ async function main(): Promise<number> {
       check(sets.length === 3 && sets.every((set) => set.length === 1), `DF28 ${run} ${lang}: one type note in each of the three examples (${sets.map((set) => set.length)})`);
       sets.forEach((set, i) =>
         set.forEach((s, j) => {
-          const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');
-          check(splitNames(s.lines, ARCHETYPES).length === 0, `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} breaks before a type name, never inside (${shown})`);
-          check(s.keeps === nameCount(s.lines.join(''), ARCHETYPES), `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} has one span.keep per type name (${s.keeps})`);
           check(overflow(s) === 0, `DF27 ${run} ${lang}: example ${i + 1} type note ${j + 1} stays inside its box (text to ${s.textRight}, box to ${s.boxRight})`);
         }),
       );

@@ -1,15 +1,14 @@
-// v3 morning review row DF27 (docs/v3-screen-polish/ledger/diff.md, OPEN W5): the screen identity card and the
-// first-screen example cards never break a line inside a type name; the line breaks before the name instead, in both
-// screen languages, as the poster's Type cell does (DF26). The copy strings stay as they are: at render time each type
-// name of a line becomes a `span.keep` (src/ui/keep.ts) that the style sheet keeps on one line. The browser side is
-// measured by s29.slow.ts (card) and s26.slow.ts (examples); here, every type line those cards can write is cut into
-// runs that join back to the line and keep exactly its type names, and the slow tests' line checker
-// (tests/browser/lines.ts) is held to the line sets measured in headless Chrome before and after the change.
+// v3 morning review row DF27 (docs/v3-screen-polish/ledger/diff.md, OPEN W5): the screen identity card never breaks a
+// line inside a type name; the line breaks before the name instead, in both screen languages, as the poster's Type
+// cell does (DF26). The copy strings stay as they are: at render time each type name of a line becomes a `span.keep`
+// (src/ui/keep.ts) that the style sheet keeps on one line. The browser side is measured by s29.slow.ts; here, every
+// type line the card can write is cut into runs that join back to the line and keep exactly its type names, and the
+// slow test's line checker (tests/browser/lines.ts) is held to the line sets measured in headless Chrome before and
+// after the change. The first-screen example cards were measured too until DF28 left their one note, the structure
+// sentence, with no type name in it (OPEN W7); their note count stays in df17-22.test.ts.
 import { describe, expect, it } from 'vitest';
 import { screenCopy, type Closeness, type Locale } from '../src/design/copy';
-import { EXAMPLE_MAPS } from '../src/design/examples';
 import { ARCHETYPES } from '../src/identity/archetypes';
-import { exampleCards } from '../src/ui/examples';
 import { keepRuns } from '../src/ui/keep';
 import { nameCount, overflow, splitNames } from './browser/lines';
 
@@ -54,14 +53,6 @@ describe('DF27: type names kept whole in the card lines', () => {
       expect(kept.reduce((a, b) => a + b, 0)).toBe(18 + 30 * 2);
       expect(kept.filter((k) => k === 2)).toHaveLength(30);
     });
-
-    it(`${lang}: the example cards' notes keep their type names`, () => {
-      for (const ex of EXAMPLE_MAPS) {
-        // DF28: the examples are classified, so the one note is the structure sentence, which names no type.
-        const notes = exampleCards(ex, lang)[0].text.notes;
-        expect(notes.map(checkLine), ex.id).toEqual([0]);
-      }
-    });
   }
 
   it('cuts at the earliest phrase, the longer of two at one place, and leaves a line without one whole', () => {
@@ -87,7 +78,6 @@ describe('DF27: the slow tests line checker', () => {
     ['honojs/hono ko 360', ['연결이 고르게 퍼진 Grid ', 'City에 조금 가까워요'], 'Grid City'],
     ['sindresorhus/ky ko 1440', ['단단히 묶인 부분 여러 개로 나뉜 Modular ', 'Metropolis에 조금 가까워요'], 'Modular Metropolis'],
     ['sindresorhus/ky en 1280', ['Somewhat close to Modular ', 'Metropolis, where stations form ', 'several close-knit groups'], 'Modular Metropolis'],
-    ['example Loop Network en 360', ['Somewhat close to Loop ', 'Network'], 'Loop Network'],
   ];
   for (const [name, lines, cut] of before) it(`sees the split of ${name}`, () => expect(splitNames(lines, ARCHETYPES)).toEqual([cut]));
 
@@ -96,7 +86,6 @@ describe('DF27: the slow tests line checker', () => {
     ['honojs/hono ko 360', ['연결이 고르게 퍼진 ', 'Grid City에 조금 가까워요']],
     ['sindresorhus/ky ko 1440', ['단단히 묶인 부분 여러 개로 나뉜 ', 'Modular Metropolis에 조금 가까워요']],
     ['sindresorhus/ky en 1280', ['Somewhat close to ', 'Modular Metropolis, where stations ', 'form several close-knit groups']],
-    ['example Loop Network en 360', ['Somewhat close to ', 'Loop Network']],
     // No fixture reads the mixed form; a set the checker must pass, written by hand.
     ['mixed form', ['Grid City에 Hub City ', '성격이 섞인 구조예요']],
   ];
