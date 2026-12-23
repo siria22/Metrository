@@ -196,12 +196,12 @@ export const setPng = (s: AppState, png: PngState): AppState => withDialog(s, { 
 
 // ---- derived values ----
 
-/** An engine of its own for G, so counting the base network leaves the drawn map's stage cache alone (SYSTEM §4-10). */
+/** An engine of its own for G, so counting the uncapped network leaves the drawn map's stage cache alone (SYSTEM §4-10). */
 let basePlanner: NetworkPlanner | null = null;
 
 /**
- * G of a collected repository on its base network, placed on the strip of imaginary maps (decision ledger RC20,
- * RC22). If the base settings leave nothing to draw, G is counted on the drawn map instead.
+ * G of a collected repository on its uncapped network (diff DF30), placed on the strip of imaginary maps (decision
+ * ledger RC20, RC22). If those settings leave nothing to draw, G is counted on the drawn map instead.
  */
 function complexityOfView(collection: Collection, draw: MapDraw): ComplexityResult {
   try {

@@ -86,22 +86,24 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
     expect([simplest, largest]).toEqual(['hong-kong', 'new-york']);
   });
 
-  it('puts the vite card text: Osaka, G 24, between cards 3 and 4 of the old strip', () => {
+  // diff DF30: G counts the network without drawing budgets, so vite moves from Osaka (24.448, 80 stations) to Beijing
+  // (28.120, all 140 files) and hono from Beijing (29.110) to Berlin (49.578); ky and express keep theirs.
+  it('puts the vite card text: Beijing, G 28, between cards 3 and 4 of the old strip', () => {
     const vite = views.get('vitejs/vite')!.identity;
-    expect(identityCard(vite, ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    expect(identityCard(vite, ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "베이징 지하철"만큼 복잡해요');
     // DF22: the G and its sign line are the complexity card's (the fourth); the comparison card is the fifth.
-    expect(identityCard(vite, ko, 'vitejs/vite')[3]).toEqual({ slot: 'complexity', name: '복잡도', value: '24', glosses: ['= 오사카 지하철'] });
+    expect(identityCard(vite, ko, 'vitejs/vite')[3]).toEqual({ slot: 'complexity', name: '복잡도', value: '28', glosses: ['= 베이징 지하철'] });
     expect(identityCard(vite, ko, 'vitejs/vite')[4].glosses).toEqual([]);
     expect(stripBefore(vite.complexity.g, STRIP_G)).toBe(3);
   });
 
-  it('DF4: rows the four fixtures as their G reads (ky and express under Hong Kong, vite one city in, hono in the middle)', () => {
+  it('DF4: rows the four fixtures as their G reads (ky and express under Hong Kong, vite two cities in, hono past Berlin)', () => {
     const express = viewFor('expressjs/express').identity.complexity.g;
     const rows = [views.get('sindresorhus/ky')!, views.get('vitejs/vite')!, views.get('honojs/hono')!].map((v) => complexityRow(v.identity.complexity.g));
     expect([...rows, complexityRow(express)]).toEqual([
       { simpler: [], more: ['hong-kong', 'osaka', 'beijing', 'mexico-city'] },
-      { simpler: ['hong-kong'], more: ['osaka', 'beijing', 'mexico-city'] },
-      { simpler: ['osaka', 'beijing'], more: ['mexico-city', 'moscow'] },
+      { simpler: ['hong-kong', 'osaka'], more: ['beijing', 'mexico-city'] },
+      { simpler: ['madrid', 'berlin'], more: ['london', 'tokyo'] },
       { simpler: [], more: ['hong-kong', 'osaka', 'beijing', 'mexico-city'] },
     ]);
   });
@@ -124,11 +126,11 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
     for (const [g, before] of cases) expect([g, stripBefore(g, STRIP_G)]).toEqual([g, before]);
   });
 
-  it('places the four fixtures as their G reads: ky after card 1, vite and hono after card 3, express before all', () => {
+  it('places the four fixtures as their G reads: ky after card 1, vite after card 3, hono after card 4, express before all', () => {
     const express = viewFor('expressjs/express').identity.complexity.g;
     const got = [views.get('sindresorhus/ky')!, views.get('vitejs/vite')!, views.get('honojs/hono')!].map((v) => stripBefore(v.identity.complexity.g, STRIP_G));
-    expect([...got, stripBefore(express, STRIP_G)]).toEqual([1, 3, 3, 0]);
-    // The poster's continuous position agrees on the side of each card centre (SYSTEM §4-6 v3: ky 0.154, vite 0.572, hono 0.635, express 0).
+    expect([...got, stripBefore(express, STRIP_G)]).toEqual([1, 3, 4, 0]);
+    // The poster's continuous position agrees on the side of each card centre (diff DF30: ky 0.154, vite 0.623, hono 0.827, express 0).
     expect(stripPosition(express, STRIP_G)).toBe(0);
   });
 });

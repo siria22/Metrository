@@ -1,5 +1,5 @@
 // S20: the comparison score G, the 15 comparison metros, the nearest city and relation, the strip position.
-// PRD R17, R18, R19, AC3-2 (S20 part); SYSTEM §1 CityRow, ComplexityResult, §4-10; RISKS K3, K4, E1; OPEN YT-18.
+// PRD R17, R18, R19, AC3-2 (S20 part); SYSTEM §1 CityRow, ComplexityResult, §4-10; RISKS K3, K4, E1; OPEN YT-18; diff DF30.
 import { describe, expect, it } from 'vitest';
 import { presetById } from '../src/design/presets';
 import {
@@ -15,6 +15,7 @@ import {
   SAME_G,
   repositoryComplexity,
   stripPosition,
+  uncappedConfig,
   type CountedNetwork,
 } from '../src/identity';
 import { withConfig } from '../src/ir/config';
@@ -294,25 +295,56 @@ describe('place on the strip of imaginary maps (SYSTEM §4-10, OPEN YT-17)', () 
   });
 });
 
-describe('G of a repository counts the base network, before compression and settings (RISKS K4, ROADMAP §3)', () => {
+describe('G of a repository counts the uncapped network, before compression and settings (RISKS K4, diff DF30)', () => {
   // Measured on the fixtures with K counting transfer links too (SYSTEM §4-10); RISKS E1 counted shared stations only.
-  const BASE = {
+  // diff DF30: the four drawing budgets are lifted. ky and express sit below them and keep their G; vite was clipped to
+  // 80 stations (24.448, Osaka) and hono to 80 stations and 12 lines (29.110, Beijing).
+  const UNCAPPED = {
     'sindresorhus/ky': { g: '7.676', nearest: 'hong-kong', relation: 'simpler' },
-    'honojs/hono': { g: '29.110', nearest: 'beijing', relation: 'like' },
-    'vitejs/vite': { g: '24.448', nearest: 'osaka', relation: 'like' },
+    'honojs/hono': { g: '49.578', nearest: 'berlin', relation: 'like' },
+    'vitejs/vite': { g: '28.120', nearest: 'beijing', relation: 'like' },
     'expressjs/express': { g: '3.275', nearest: 'hong-kong', relation: 'simpler' },
   } as const;
+  /** The rule written out again, apart from the code under test: the engine defaults with the drawing budgets lifted. */
+  const LIFTED = withConfig({
+    clustering: { maxLines: Number.POSITIVE_INFINITY, maxCities: Number.POSITIVE_INFINITY },
+    selection: { maxStations: Number.POSITIVE_INFINITY, maxTransferPairs: Number.POSITIVE_INFINITY },
+  });
 
-  for (const [repo, want] of Object.entries(BASE)) {
-    it(`${repo}: G, nearest city and relation of the engine-default network`, () => {
+  for (const [repo, want] of Object.entries(UNCAPPED)) {
+    it(`${repo}: G, nearest city and relation of the network without drawing budgets`, () => {
       const raw = loadFixture(repo);
       const r = repositoryComplexity(createEngine(), raw, STRIP);
       expect({ g: three(r.g), nearest: r.nearest, relation: r.relation }).toEqual(want);
-      expect(r.parts).toEqual(complexityParts(generate(raw, withConfig({})).network));
+      expect(r.parts).toEqual(complexityParts(createEngine().plan(raw, LIFTED).network));
     });
   }
 
-  it('hono: the drawn map is compressed and scores lower, the repository G stays on the base network', () => {
+  it('lifts only the four drawing budgets; the structural rules and the default excludes stay', () => {
+    const cfg = uncappedConfig();
+    const def = withConfig({});
+    expect(cfg).toEqual(LIFTED);
+    expect([cfg.clustering.maxLines, cfg.clustering.maxCities, cfg.selection.maxStations, cfg.selection.maxTransferPairs]).toEqual(Array(4).fill(Number.POSITIVE_INFINITY));
+    expect(cfg.clustering.minLineFiles).toBe(def.clustering.minLineFiles);
+    expect(cfg.selection.minStationsPerLine).toBe(def.selection.minStationsPerLine);
+    expect(cfg.network).toEqual(def.network);
+    expect(cfg.preprocess).toEqual(def.preprocess);
+    expect([cfg.selection.pinned, cfg.selection.excluded]).toEqual([[], []]);
+  });
+
+  it('vite and hono: every eligible file is a station, and hono keeps more lines than a drawn map may hold', () => {
+    for (const repo of ['vitejs/vite', 'honojs/hono']) {
+      const raw = loadFixture(repo);
+      const plan = createEngine().plan(raw, uncappedConfig());
+      const r = repositoryComplexity(createEngine(), raw, STRIP);
+      expect(r.parts.S, repo).toBe(plan.clean.files.length);
+      expect(r.parts.S, repo).toBeGreaterThan(withConfig({}).selection.maxStations);
+    }
+    const hono = repositoryComplexity(createEngine(), loadFixture('honojs/hono'), STRIP);
+    expect(hono.parts.L).toBeGreaterThan(withConfig({}).clustering.maxLines);
+  });
+
+  it('hono: the drawn map is compressed and scores lower, the repository G stays on the uncapped network', () => {
     const raw = loadFixture('honojs/hono');
     const engine = createEngine();
     const drawn = drawMap(engine, raw, applyPreset(withConfig({}), presetById('detailed')));
@@ -320,7 +352,7 @@ describe('G of a repository counts the base network, before compression and sett
     const drawnG = gScore(complexityParts(drawn.result.network));
     const r = repositoryComplexity(engine, raw, STRIP);
     expect(drawnG).toBeLessThan(r.g - 1);
-    expect(three(r.g)).toBe(BASE['honojs/hono'].g);
+    expect(three(r.g)).toBe(UNCAPPED['honojs/hono'].g);
   });
 
   it('gives the same G and sentence whatever preset, line or station count and tree checks drew the map before', () => {

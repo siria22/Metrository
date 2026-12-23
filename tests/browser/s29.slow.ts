@@ -10,7 +10,7 @@
  *  - AC3-1: title 「아이덴티티 카드」, five cards in order (diff DF22), type named by the nearest type (DF6) over the
  *    unique-shape line (DF7) and the closeness line with the nearest type's shape (DF25) and one degree word (조금, 꽤,
  *    상당히), city and scale with their D5 sentence, no `%` and no digit in those three, one picture each.
- *  - DF22: the complexity card 「복잡도」 with the G as its value, the sign line 「= 오사카 지하철」 and the nearest city's
+ *  - DF22: the complexity card 「복잡도」 with the G as its value, the sign line 「= 베이징 지하철」 and the nearest city's
  *    drawing; type, city, scale and complexity two by two at 1280 with equal heights per row, one column at 360, the
  *    comparison card under them at full width.
  *  - AC3-2 (screen) with ledger diff DF4: the comparison card's heading 「이 저장소는 …」 the engine's G gives for that
@@ -235,10 +235,14 @@ async function main(): Promise<number> {
       }
       // AC3-2 screen part.
       const c = k.complexity ?? {};
-      // The fake GitHub serves bodies of import lines only, so line counts differ from the fixture's. For hono that
-      // moves the base network's G from Beijing (Node, fixture line counts) to Osaka (browser); the other three read
-      // the same G. hono is held to a well-formed sentence, the rest to the Node reading.
-      const sameAsNode = repo !== 'honojs/hono';
+      // The fake GitHub serves a tree without package manifests and bodies of import lines only, so the browser finds
+      // no workspace package and fewer modules than the fixture's. With the drawing budgets lifted (diff DF30) G counts
+      // every module as a line: hono moves from Berlin (Node 49.6, 19 lines) to Mexico City (browser 32, 11 lines), vite
+      // from Beijing (Node 28.1) to Osaka (browser 27.0), across the two cities' log midpoint but inside the same row.
+      // ky and express read the same G. Their sentence is held to the Node reading; vite to Node's G within 2 and
+      // Node's row; hono to a well-formed sentence.
+      const sameAsNode = repo === 'sindresorhus/ky' || repo === 'expressjs/express';
+      const nearNode = repo !== 'honojs/hono';
       const forms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => ko.identity.compare(city, rel)));
       const cmp = items.comparison ?? {};
       check(cmp.names === 0 && forms.includes(cmp.value) && cmp.glosses?.length === 0, `${name}: comparison card is the sentence alone, no name and no G line (${cmp.names}, ${cmp.value}, ${cmp.glosses})`);
@@ -249,16 +253,16 @@ async function main(): Promise<number> {
       check(score.name === '복잡도' && /^\d+$/.test(score.value ?? ''), `${name}: complexity card 복잡도 / G (${score.name} / ${score.value})`);
       check(score.pictures === 1 && k.scoreCity && score.glosses?.length === 1 && score.glosses[0] === ko.identity.sign(k.scoreCity, sign), `${name}: sign line against the drawn city (${k.scoreCity}: ${score.glosses})`);
       check(k.scoreCity === CITY_IDS.find((id) => cmp.value === ko.identity.compare(id, 'like') || cmp.value === ko.identity.compare(id, 'simpler') || cmp.value === ko.identity.compare(id, 'more')), `${name}: the card draws the city the heading names (${k.scoreCity})`);
-      // The fake bodies move G a little (vite 24.4 in Node, 23.x here) without changing the sentence or the row.
+      // The fake tree moves vite's G a little (28.1 in Node, 27.0 here) without changing the row.
       const shownG = Number(score.value);
-      if (sameAsNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${score.value})`);
+      if (nearNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${score.value})`);
       check(c.pics === 0 && c.strips === 0, `${name}: complexity item has no bar picture and no strip (${c.pics}, ${c.strips})`);
       check(c.pictures === 5 && c.svgs === 5 && c.cities?.length === 4, `${name}: five pictures, four of them cities (${c.pictures}, ${c.svgs}, ${c.cities})`);
       // Four distinct cities in ascending G, the repository's map between the simpler and the more complex ones.
       const gOf = (id: string) => CITY_ROWS.find((row) => row.id === id)?.g ?? Number.NaN;
       const gs = (c.cities ?? []).map(gOf);
       check(new Set(c.cities).size === 4 && gs.every((g: number, i: number) => i === 0 || g > gs[i - 1]), `${name}: cities in ascending G (${c.cities})`);
-      if (sameAsNode)
+      if (nearNode)
         check(
           JSON.stringify(c.cities) === JSON.stringify([...want.row.simpler, ...want.row.more]) && c.hereIndex === want.row.simpler.length,
           `${name}: row ${want.row.simpler} | map | ${want.row.more} (got ${c.cities}, map at ${c.hereIndex})`,

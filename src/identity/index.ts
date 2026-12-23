@@ -22,8 +22,6 @@ import { PROTOTYPES } from './prototypes';
 // v3 (SYSTEM §4-5, §4-10): the degree word of the Type cell, and the comparison score G against real metros.
 export { CITY_ROWS, CITY_SOURCES, type CityId, type CityRow, type CitySource, type CitySourceId } from './cities';
 export {
-  baseConfig,
-  baseNetwork,
   cityG,
   cityRelation,
   complexitySign,
@@ -34,6 +32,8 @@ export {
   nearestCity,
   repositoryComplexity,
   stripPosition,
+  uncappedConfig,
+  uncappedNetwork,
   type CityRelation,
   type ComplexityResult,
   type CountedNetwork,
@@ -70,13 +70,14 @@ export interface IdentityResult extends RepositoryIdentity {
   ncs: number;
   /** How close the nearest type is, from `similarity` (SYSTEM §4-5 v3). */
   degree: Degree;
-  /** G of the base network, its nearest city and relation, and its place on the strip (SYSTEM §4-10). */
+  /** G of the uncapped network (diff DF30), its nearest city and relation, and its place on the strip (SYSTEM §4-10). */
   complexity: ComplexityResult;
 }
 
 /**
  * The IdentityResult of one engine run (`MetroResult` fits the first argument). `complexity` is counted apart, on
- * the base network with the strip's G (`repositoryComplexity`), because the drawn map's settings must not change it.
+ * the uncapped network with the strip's G (`repositoryComplexity`, diff DF30), because the drawn map's settings and
+ * drawing budgets must not change it.
  */
 export function identityResult(res: { identity: RepositoryIdentity; network: MetroNetwork }, complexity: ComplexityResult): IdentityResult {
   return { ...res.identity, ncs: representationMetrics(res.network).ncs, degree: degreeOf(res.identity.similarity), complexity };

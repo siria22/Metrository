@@ -361,10 +361,13 @@ describe('DF11 Korean image text (image language 한국어)', () => {
 // ---- the IdentityResult contract (SYSTEM §1, §4-5 v3, §4-10; decision ledger RC22) ----
 
 describe('IdentityResult carries the degree word and ComplexityResult (RC22)', () => {
-  /** SYSTEM §4-6 지은 것(S22): the fixtures' places on the strip. */
-  const PLACES: Record<string, number> = { 'sindresorhus/ky': 0.154, 'vitejs/vite': 0.572, 'honojs/hono': 0.635, 'expressjs/express': 0 };
+  /**
+   * The fixtures' places on the strip, measured at the DF30 build (G on the network without drawing budgets). Before
+   * DF30 (SYSTEM §4-6 지은 것(S22)) vite sat at 0.572 and hono at 0.635; ky and express sit below the budgets and stay.
+   */
+  const PLACES: Record<string, number> = { 'sindresorhus/ky': 0.154, 'vitejs/vite': 0.623, 'honojs/hono': 0.827, 'expressjs/express': 0 };
 
-  it('viewOf sets the degree from the similarity and G from the base network with the strip G', () => {
+  it('viewOf sets the degree from the similarity and G from the uncapped network with the strip G', () => {
     for (const repo of FIXTURE_REPOS) {
       const id = VIEWS.get(repo)!.identity;
       expect(id.degree, repo).toBe(degreeOf(id.similarity));

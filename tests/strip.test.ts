@@ -153,13 +153,14 @@ describe('STRIP_G places a repository on the strip (SYSTEM §4-10, S20 RC21)', (
   it('puts the fixtures between the cards their G falls between', () => {
     const engine = createEngine();
     const at = (repo: string) => repositoryComplexity(engine, loadFixture(repo), STRIP_G);
-    // ky 7.676 between the 5 and the 10 card; hono 29.110 between the 20 and the 40 card; express 3.275 below the first.
+    // ky 7.676 between the 5 and the 10 card; hono 49.578 (diff DF30, uncapped) between the 40 and the 80 card;
+    // express 3.275 below the first.
     const ky = at('sindresorhus/ky');
     expect(ky.position).toBeGreaterThan(0);
     expect(ky.position).toBeLessThan(0.25);
     const hono = at('honojs/hono');
-    expect(hono.position).toBeGreaterThan(0.5);
-    expect(hono.position).toBeLessThan(0.75);
+    expect(hono.position).toBeGreaterThan(0.75);
+    expect(hono.position).toBeLessThan(1);
     expect(at('expressjs/express').position).toBe(0);
   });
 });

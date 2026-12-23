@@ -1,6 +1,6 @@
 // Repository complexity against real metros (PRD R17, R19, R20, SYSTEM §4-10, RISKS K4).
-// G is counted on the engine's base network, before automatic compression and every user setting, so
-// switching presets, line or station counts, or tree checks never changes G or the sentence.
+// G is counted on the engine's network with the drawing budgets lifted (diff DF30), before automatic compression
+// and every user setting, so switching presets, line or station counts, or tree checks never changes G or the sentence.
 import { withConfig, type MetroConfig } from '../ir/config';
 import type { MetroNetwork, RawGraph } from '../ir/types';
 import { pairKey } from '../ir/util';
@@ -153,9 +153,23 @@ export function complexityOf(network: CountedNetwork, strip: readonly number[], 
   return { g, parts, nearest: nearestCity(g, rows).id, relation: cityRelation(g, rows), position: stripPosition(g, strip) };
 }
 
-/** Engine config for G: the engine defaults, none of the user's settings, no compression (`plan` never compresses). */
-export function baseConfig(): MetroConfig {
-  return withConfig({});
+/**
+ * Engine config for G (diff DF30): the engine defaults with the four drawing budgets lifted, none of the user's
+ * settings, no compression (`plan` never compresses). The comparison metros count their whole networks, so the
+ * repository's must not be clipped to what a map can draw: every eligible file is a station, every module a line,
+ * every loosely coupled part a city and every related line pair keeps a transfer. The structural rules stay:
+ * `clustering.minLineFiles`, `selection.minStationsPerLine`, `network.maxLinesPerStation`, the default excludes.
+ *
+ * Infinity, not a large number: no stage allocates by these caps. Clustering skips its Louvain pass and merge loop
+ * (both run only while there are more groups than `maxLines`), the station budget gives each line all its eligible
+ * files (`allocate` stops at each line's cap), `slice(0, Infinity)` keeps every pair, and the stage cache keys the
+ * config as JSON (`null`), which no finite budget matches.
+ */
+export function uncappedConfig(): MetroConfig {
+  return withConfig({
+    clustering: { maxLines: Infinity, maxCities: Infinity },
+    selection: { maxStations: Infinity, maxTransferPairs: Infinity },
+  });
 }
 
 /** Anything that runs the engine up to the metro network; `Engine` fits it. */
@@ -164,14 +178,14 @@ export interface NetworkPlanner {
 }
 
 /**
- * The engine's base network of a repository (RISKS K4, ROADMAP §3). An engine of its own keeps the
- * drawn map's stage cache warm; the app's engine works too and gives the same network.
+ * The network G counts for a repository (RISKS K4, diff DF30): planned with `uncappedConfig`. An engine of its own
+ * keeps the drawn map's stage cache warm; the app's engine works too and gives the same network.
  */
-export function baseNetwork(planner: NetworkPlanner, raw: RawGraph): MetroNetwork {
-  return planner.plan(raw, baseConfig()).network;
+export function uncappedNetwork(planner: NetworkPlanner, raw: RawGraph): MetroNetwork {
+  return planner.plan(raw, uncappedConfig()).network;
 }
 
-/** ComplexityResult of a repository, counted on its base network. */
+/** ComplexityResult of a repository, counted on its uncapped network. */
 export function repositoryComplexity(planner: NetworkPlanner, raw: RawGraph, strip: readonly number[]): ComplexityResult {
-  return complexityOf(baseNetwork(planner, raw), strip);
+  return complexityOf(uncappedNetwork(planner, raw), strip);
 }
