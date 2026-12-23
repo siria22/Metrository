@@ -15,9 +15,16 @@
  *  - Diff DF23 at 1840×930: the list shows left of the map, one row per line with the map's colour, without touching the
  *    map; through the first change the map slot, the map drawing and the list keep their boxes; with
  *    prefers-reduced-motion no station moves during the first change while the list shows.
- *  - Diff DF24 at 1280×800, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner, LIST_PAD from
- *    both edges; the map stays centred (1840) unless that brings it within LIST_GAP of the list, and then moves right
- *    to LIST_GAP past it (1440) without shrinking.
+ *  - Diff DF24 at 1280×800, 1360×900, 1440×900 and 1840×930: the list sits in the map slot's bottom-left corner,
+ *    LIST_PAD from both edges; the map stays centred unless that brings it within LIST_GAP of the list, and then
+ *    moves right to LIST_GAP past it, without shrinking. Whether a width centres or moves follows from the card
+ *    heights (the paper is the text column's height less the cards), so only the rule is held at every width, plus
+ *    one width where the move really happens (1360×900, about 31px short of LIST_GAP when centred) and one where it
+ *    stays centred (1840×930). Diff DF25 made the type card two lines, the paper shorter and the map smaller, and
+ *    1440×900 stopped moving (scale 1.050 → 0.950). If 1360 stops moving after a card change, pick a new width by
+ *    measurement.
+ *  - Every run pins prefers-color-scheme to dark: the dark set (style B) has tighter spacing, so the scheme changes
+ *    the text column, the cards, the paper and the map scale, and an unpinned run follows the machine's setting.
  *  - AC1-4 with prefers-reduced-motion: no station moves during the first change, both pictures are seen half faded.
  *  - AC1-5: hovering a line thickens it, draws it last, fades the other lines and the stations off it to 0.14 over
  *    0.14 s, adds the same classes as hovering a line of the honojs/hono map; the rotation waits while it lasts.
@@ -135,7 +142,14 @@ async function runPage(browser: string, url: string, width: number, reduced: boo
         ws.send(JSON.stringify({ id, method, params }));
       });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 1024 });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
+    // The colour scheme is pinned (dark, the scheme every earlier run of this test had on its machine): style B's
+    // spacing moves the paper and the map scale, which the DF24 widths depend on.
+    await send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' },
+        { name: 'prefers-color-scheme', value: 'dark' },
+      ],
+    });
     await send('Page.navigate', { url });
     const body = await result;
     ws.close();
@@ -209,6 +223,7 @@ async function main(): Promise<number> {
     check(sh.list && sh.list.shown === !!fits(sh.list), `DF23: at 1280 the list shows exactly when it fits beside the map (${JSON.stringify(sh.list)})`);
     const c1280 = sh.list ? corner(sh.list) : null;
     check(!sh.list?.shown || c1280?.ok, `DF24: at 1280 the list sits in the slot's bottom-left corner and the map is centred or just clears it (${JSON.stringify(c1280)})`);
+    check(!sh.list?.shown || Math.abs(sh.list.scale - fullScaleOf(sh.list)) < 0.002, `DF24: at 1280 the list does not shrink the map (scale ${sh.list?.scale}, without the list ${sh.list ? fullScaleOf(sh.list).toFixed(3) : '-'})`);
     check(sh.col && sh.block && sh.block.top === sh.col.top && Math.abs(sh.block.bottom - sh.col.bottom) <= 1, `DF17: the block is as tall as the text column (${JSON.stringify(sh.col)} / ${JSON.stringify(sh.block)})`);
     check(m.githubOnFirst?.length === 0, `the first screen asks GitHub for nothing (${m.githubOnFirst})`);
 
@@ -275,12 +290,25 @@ async function main(): Promise<number> {
     console.log('place 1440', JSON.stringify(p));
     const pl = p.list ?? {};
     check(!p.failure && pl.shown === true && pl.hidden === 'true' && fits(pl), `DF24: at 1440×900 the line list shows, hidden from screen readers (${p.failure}, ${JSON.stringify(pl)})`);
+    // The rule only: since DF25's two-line type card the map is small enough here to stay centred (it moved before).
     const c1440 = pl.list && pl.fig && pl.svg ? corner(pl) : null;
-    check(c1440?.ok && !c1440.centred, `DF24: at 1440×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1440)})`);
-    check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: moving the map does not shrink it (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
+    check(c1440?.ok, `DF24: at 1440×900 the list sits in the slot's bottom-left corner and the map is centred, or LIST_GAP right of the list when centring would come closer (${JSON.stringify(c1440)})`);
+    check(Math.abs(pl.scale - fullScaleOf(pl)) < 0.002, `DF24: at 1440×900 the list does not shrink the map (scale ${pl.scale}, without the list ${fullScaleOf(pl).toFixed(3)})`);
     check(p.scroll?.scrollWidth <= p.scroll?.clientWidth, 'place 1440: no horizontal scroll');
     check(p.errors?.length === 0, `place 1440: console errors 0 (${p.errors?.slice(0, 3)})`);
     checkTypeNotes('1440', p.typeNotes);
+
+    // A width where the move really happens (measured after DF25: centred, the map would sit about 31px short of
+    // LIST_GAP from the list, and the list fits with about 22px to spare).
+    const q = await runPage(browser, `${base}?s26=place`, 1360, false, 900);
+    console.log('place 1360', JSON.stringify(q));
+    const ql = q.list ?? {};
+    check(!q.failure && ql.shown === true && fits(ql), `DF24: at 1360×900 the line list shows (${q.failure}, ${JSON.stringify(ql)})`);
+    const c1360 = ql.list && ql.fig && ql.svg ? corner(ql) : null;
+    check(c1360?.ok && !c1360.centred, `DF24: at 1360×900 the centred map would come within LIST_GAP of the corner list, so it moves right to LIST_GAP past it (${JSON.stringify(c1360)})`);
+    check(Math.abs(ql.scale - fullScaleOf(ql)) < 0.002, `DF24: at 1360×900 moving the map does not shrink it (scale ${ql.scale}, without the list ${fullScaleOf(ql).toFixed(3)})`);
+    check(q.scroll?.scrollWidth <= q.scroll?.clientWidth, 'place 1360: no horizontal scroll');
+    check(q.errors?.length === 0, `place 1360: console errors 0 (${q.errors?.slice(0, 3)})`);
 
     const wr = await runPage(browser, `${base}?s26=reduce`, 1840, true, 930);
     console.log('wide reduce', JSON.stringify(wr));
