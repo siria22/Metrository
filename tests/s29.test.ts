@@ -36,14 +36,16 @@ describe('AC3-1: type, city and scale cells of the unclassified fixtures (Korean
       const [type, urban, scale, complexity] = identityCard(id, ko, repo);
       expect(ko.identity.title).toBe('아이덴티티 카드');
       expect([type.name, urban.name, scale.name, complexity.name]).toEqual(['유형', '도시 구성', '규모', '복잡도']);
-      // DF6, DF7: the value is the nearest type, the first line the unique-shape sentence, the second the closeness.
+      // DF6, DF7: the value is the nearest type, the first line the unique-shape sentence, the second the closeness;
+      // DF25: the closeness line puts the nearest type's shape before its name.
       expect(type.value).toBe(id.nearest);
       expect(type.glosses).toHaveLength(2);
       expect(type.glosses[0]).toBe(ko.identity.unique);
       const closeness = type.glosses[1];
-      expect(closeness.startsWith(`${id.nearest}에 `)).toBe(true);
+      expect(closeness.endsWith(` ${id.nearest}에 ${ko.identity.closeness[degreeOf(id.similarity)]} 가까워요`)).toBe(true);
+      expect(closeness.startsWith(`${id.nearest}에 `)).toBe(false);
       expect(DEGREE_WORDS.filter((w) => closeness.includes(` ${w} `))).toHaveLength(1);
-      expect(closeness).toBe(ko.identity.closeTo(id.nearest, degreeOf(id.similarity)));
+      expect(closeness).toBe(ko.identity.closeToShape(id.nearest, degreeOf(id.similarity)));
       // D5: one sentence per value, the same one the copy file holds for that value.
       expect(urban.glosses).toEqual([ko.identity.urbanGloss(id.urban)]);
       expect(scale.glosses).toEqual([ko.identity.scaleGloss(id.scale)]);

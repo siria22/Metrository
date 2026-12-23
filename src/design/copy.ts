@@ -80,6 +80,41 @@ export const CITY_IDS = [
 export type CityId = (typeof CITY_IDS)[number];
 const closenessKo: Record<Closeness, string> = { somewhat: '조금', fairly: '꽤', very: '상당히' };
 const closenessEn: Record<Closeness, string> = { somewhat: 'Somewhat', fairly: 'Fairly', very: 'Very' };
+
+// Diff DF25: the screen card, the first screen's example cards and the poster Type cell write the same two type lines.
+// Classified: the type's structure sentence, then the plain closeness line. Unclassified: the unique-shape line, then
+// a closeness line that carries the nearest type's shape.
+
+/** Each type's shape as a modifier before its name, cut from the `ARCHETYPE_KO` sentences (Sirius 2026-12-23, DF25). */
+const ARCHETYPE_SHAPE_KO: Record<string, string> = {
+  'Hub City': '노선들이 허브 하나에 몰린',
+  'Linear Town': '한 줄로 길게 이어진',
+  'Loop Network': '되돌아오는 순환 노선이 많은',
+  'Grid City': '연결이 고르게 퍼진',
+  'Modular Metropolis': '단단히 묶인 부분 여러 개로 나뉜',
+  'Branching City': '분기 지점마다 갈라지는',
+};
+/**
+ * The same shapes in English, a where-clause after the type's name, worded after `ARCHETYPE_EN` (DF25). Grid City
+ * says links and Modular Metropolis says form, so the poster Type cell takes a line less at the 25 note size.
+ */
+const ARCHETYPE_SHAPE_EN: Record<string, string> = {
+  'Hub City': 'lines gather at one hub',
+  'Linear Town': 'stations run in one long chain',
+  'Loop Network': 'many lines loop back around',
+  'Grid City': 'links spread evenly',
+  'Modular Metropolis': 'stations form several close-knit groups',
+  'Branching City': 'lines split at every junction',
+};
+/** The type's structure sentence, or the mixed form when a second type shows (S29, OPEN YT-24). */
+const typeGlossKo = (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? ''));
+const typeGlossEn = (primary: string, secondary: string | null) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? ''));
+/** The nearest type and how close it is, no number (PRD R14, ia.json SC2.7): 「Hub City에 꽤 가까워요」. */
+const closeToKo = (type: string, closeness: Closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`;
+const closeToEn = (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`;
+/** DF25: the closeness line with the nearest type's shape: 「연결이 고르게 퍼진 Grid City에 조금 가까워요」. */
+const closeToShapeKo = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_KO[type] ? `${ARCHETYPE_SHAPE_KO[type]} ${closeToKo(type, closeness)}` : closeToKo(type, closeness));
+const closeToShapeEn = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_EN[type] ? `${closeToEn(type, closeness)}, where ${ARCHETYPE_SHAPE_EN[type]}` : closeToEn(type, closeness));
 /** Each city's metro by its screen name. Korean says 지하철 for every one (COPY §2 `metroRef`). */
 const metroKo: Record<CityId, string> = {
   'new-york': '뉴욕 지하철',
@@ -333,13 +368,16 @@ const ko = {
     complexity: '복잡도',
     /** DF7: the type item's first line when no type fits; the value is then the nearest type (DF6). */
     unique: '이 저장소는 독특한 모습을 띠고 있어요',
-    typeGloss: (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? '')),
+    /** A classified type item's first line (DF25: the poster's `typeLine` is the same sentence). */
+    typeGloss: typeGlossKo,
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
     /** S21 (v3): closeness words, the comparison sentence, the metro names and the data source (PRD R14, R16, R18, R19). */
     closeness: closenessKo,
-    /** Type cell: the nearest type and how close it is, no number (PRD R14, ia.json SC2.7). */
-    closeTo: (type: string, closeness: Closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`,
+    /** Type cell: the nearest type and how close it is, no number (PRD R14, ia.json SC2.7). A classified type's second line. */
+    closeTo: closeToKo,
+    /** DF25: an Unclassified type's second line, the closeness with the nearest type's shape. */
+    closeToShape: closeToShapeKo,
     metros: metroKo,
     /** Complexity cell heading: this repository against the nearest comparison city (PRD R16, R19, ledger diff DF4). */
     compare: (city: CityId, relation: MetroRelation) =>
@@ -600,11 +638,12 @@ const en: ScreenCopy = {
     scale: 'Scale',
     complexity: 'Complexity',
     unique: 'This repository has a shape all its own',
-    typeGloss: (primary, secondary) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? '')),
+    typeGloss: typeGlossEn,
     urbanGloss: (urban) => URBAN_EN[urban] ?? '',
     scaleGloss: (scale) => SCALE_EN[scale] ?? '',
     closeness: closenessEn,
-    closeTo: (type, closeness) => `${closenessEn[closeness]} close to ${type}`,
+    closeTo: closeToEn,
+    closeToShape: closeToShapeEn,
     metros: metroEn,
     compare: (city, relation) =>
       `This repository is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
@@ -748,7 +787,10 @@ export const imageCopy = {
   uniqueShape: 'A shape all its own',
   scanHint: 'Scan to open the live map.',
   /** S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). */
-  closeTo: (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`,
+  closeTo: closeToEn,
+  /** DF25: the Type cell's lines, as the screen card writes them (`identity.typeGloss`, `identity.closeToShape`). */
+  typeLine: typeGlossEn,
+  closeToShape: closeToShapeEn,
   /** Note line of the City and Scale cells, by value id (OPEN D5). */
   urbanLine: (urban: string) => URBAN_EN[urban] ?? '',
   scaleLine: (scale: string) => SCALE_EN[scale] ?? '',
@@ -777,7 +819,9 @@ const imageCopyKo: ImageCopy = {
   slots: { type: '유형', urban: '도시 구성', scale: '규모', complexity: '복잡도' },
   uniqueShape: '독특한 모습을 띠고 있어요',
   scanHint: '스캔하면 이 저장소의 노선도를 열 수 있어요.',
-  closeTo: (type, closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`,
+  closeTo: closeToKo,
+  typeLine: typeGlossKo,
+  closeToShape: closeToShapeKo,
   urbanLine: (urban) => URBAN_KO[urban] ?? '',
   scaleLine: (scale) => SCALE_KO[scale] ?? '',
   compare: (city, sign) => `${sign} ${metroKo[city]}`,

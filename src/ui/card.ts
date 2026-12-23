@@ -22,16 +22,19 @@ export const typePicture = (id: IdentityResult): string => id.archetype.primary 
 /**
  * Type, city, scale, complexity and comparison, in screen order (DF22). `_repo` (`owner/name`) is no longer read:
  * since DF4 the comparison heading says 「이 저장소는」 (This repository).
- * The type item's value is a type name, the nearest one when none fits (DF6). Its first line is the type's Korean
- * gloss (COPY §6), or the unique-shape sentence when none fits (DF7); the second names the nearest type with a degree
- * word (조금, 꽤, 상당히) and no similarity percent. There is no next-type line (DF7).
+ * The type item's value is a type name, the nearest one when none fits (DF6). Its two lines follow the poster Type
+ * cell's rule (diff DF25): a classified type's structure sentence (COPY §6), then the nearest type with a degree word
+ * (조금, 꽤, 상당히) and no similarity percent; when none fits, the unique-shape sentence (DF7), then the same closeness
+ * line carrying the nearest type's shape. There is no next-type line (DF7).
  * The complexity item is the poster's Complexity cell on screen (DF22): its value is the G as a whole number and its
  * gloss the sign line against the nearest metro (`complexitySign`, diff DF5). The comparison item's value is the
  * heading against the nearest city; it has no gloss, and the view draws its row of drawings and source line.
  */
 export function identityCard(id: IdentityResult, c: ScreenCopy, _repo?: string): CardItem[] {
   const primary = id.archetype.primary;
-  const typeGlosses = [primary ? c.identity.typeGloss(primary, id.archetype.secondary) : c.identity.unique, c.identity.closeTo(id.nearest, id.degree)];
+  const typeGlosses = primary
+    ? [c.identity.typeGloss(primary, id.archetype.secondary), c.identity.closeTo(id.nearest, id.degree)]
+    : [c.identity.unique, c.identity.closeToShape(id.nearest, id.degree)];
   const cx = id.complexity;
   return [
     { slot: 'type', name: c.identity.type, value: primary ? id.combined : id.nearest, glosses: typeGlosses.filter(Boolean) },

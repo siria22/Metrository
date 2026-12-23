@@ -8,8 +8,8 @@
  * Builds the three unclassified fixtures (ky, hono, vite) and express from `?repo=` with the fake GitHub of
  * s18-fake.ts, at 1280 and 360 wide, and reads the card (Figma 아이덴티티 카드 173:4505, 복잡도 항목 153:1876):
  *  - AC3-1: title 「아이덴티티 카드」, five cards in order (diff DF22), type named by the nearest type (DF6) over the
- *    unique-shape line (DF7) and the closeness line with one degree word (조금, 꽤, 상당히), city and scale with their
- *    D5 sentence, no `%` and no digit in those three, one picture each.
+ *    unique-shape line (DF7) and the closeness line with the nearest type's shape (DF25) and one degree word (조금, 꽤,
+ *    상당히), city and scale with their D5 sentence, no `%` and no digit in those three, one picture each.
  *  - DF22: the complexity card 「복잡도」 with the G as its value, the sign line 「= 오사카 지하철」 and the nearest city's
  *    drawing; type, city, scale and complexity two by two at 1280 with equal heights per row, one column at 360, the
  *    comparison card under them at full width.
@@ -201,7 +201,7 @@ async function main(): Promise<number> {
         check(t.name === '유형' && t.value === want.id.nearest, `${name}: type 유형 / ${want.id.nearest} (${t.name} / ${t.value})`);
         check(t.glosses?.[0] === ko.identity.unique, `${name}: unique-shape line first (${t.glosses?.[0]})`);
         const words = ['조금', '꽤', '상당히'].filter((w) => (t.glosses?.[1] ?? '').includes(` ${w} `));
-        check(words.length === 1 && t.glosses?.[1]?.startsWith(`${want.id.nearest}에 `), `${name}: nearest type with one degree word (${t.glosses?.[1]})`);
+        check(words.length === 1 && t.glosses?.[1] === ko.identity.closeToShape(want.id.nearest, want.id.degree), `${name}: nearest type with its shape and one degree word (${t.glosses?.[1]})`);
         check(JSON.stringify(t.glosses) === JSON.stringify(want.koCard[0].glosses), `${name}: type glosses as the engine reads (${t.glosses})`);
         for (const slot of ['urban', 'scale']) {
           const it = items[slot] ?? {};

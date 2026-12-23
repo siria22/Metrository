@@ -272,7 +272,7 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
   it('shows the frame texts for an unclassified, weak repository (DF6, DF7, DF8)', () => {
     const card = identityCard(unclassified(17, true), screenCopy.ko, 'vitejs/vite');
     expect(card.map((i) => [i.name, i.value, ...i.glosses])).toEqual([
-      ['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', 'Modular Metropolis에 조금 가까워요'],
+      ['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', '단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 조금 가까워요'],
       ['도시 구성', 'Single City', '모든 길이 도심으로 모이는 도시예요'],
       ['규모', 'Town', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요'],
       // DF22: the G and its sign line on the complexity card, then the comparison card with the heading alone.
@@ -284,7 +284,7 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
 
   it('writes the same two lines when the match is not weak (DF7: no next-type line either way)', () => {
     const [type] = identityCard(unclassified(62, false, 'fairly'), screenCopy.ko, 'a/b');
-    expect(type.glosses).toEqual(['이 저장소는 독특한 모습을 띠고 있어요', 'Modular Metropolis에 꽤 가까워요']);
+    expect(type.glosses).toEqual(['이 저장소는 독특한 모습을 띠고 있어요', '단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 꽤 가까워요']);
   });
 
   it('shows a classified type by name with its gloss sentence and the degree word, no similarity', () => {
@@ -297,7 +297,7 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
     const [type, urban, scale, , comparison] = identityCard(kyView.identity, screenCopy.en, 'sindresorhus/ky');
     const id = kyView.identity;
     expect(type.value).toBe(id.archetype.primary ? id.combined : id.nearest);
-    expect(type.glosses).toContain(screenCopy.en.identity.closeTo(id.nearest, id.degree));
+    expect(type.glosses).toContain(id.archetype.primary ? screenCopy.en.identity.closeTo(id.nearest, id.degree) : screenCopy.en.identity.closeToShape(id.nearest, id.degree));
     expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
     expect(comparison.value).toBe(screenCopy.en.identity.compare(id.complexity.nearest, id.complexity.relation));
   });

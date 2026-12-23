@@ -230,6 +230,21 @@ function bandOf(svg: string): Band {
   };
 }
 
+/**
+ * Diff DF25 gives the Type cell two note lines (a classified type's structure sentence, an unclassified one's closeness
+ * with the nearest type's shape), so the cells take more of the poster and every map below is smaller whatever the
+ * band does. The DF16 targets keep their share of the map scale: each is scaled by the map scale after DF25 over the
+ * one before it, both measured at the DF25 build (2026-12-23; before = commit eab4304).
+ */
+const DF25_SCALE: Record<string, [before: number, after: number]> = {
+  'hono app': [0.792, 0.745],
+  'honojs/hono': [0.677, 0.635],
+  'vitejs/vite': [0.559, 0.522],
+  'sindresorhus/ky': [0.926, 0.926],
+  'expressjs/express': [0.519, 0.462],
+};
+const df25 = (key: string) => DF25_SCALE[key][1] / DF25_SCALE[key][0];
+
 /** The five cases Sirius measured (hono with the app's settings, the four fixtures with the generate defaults) and Korean hono and express. */
 const BAND_CASES: { name: string; lang: Locale; svg: string; res: MetroResult; target?: number }[] = [];
 for (const lang of ['en', 'ko'] as const) {
@@ -237,7 +252,7 @@ for (const lang of ['en', 'ko'] as const) {
   const dialog = openDialog({ ...initialState(lang), screen: 'map', view }).dialog!;
   const svg = renderArt(artInput(view), artOptions({ ...dialog, lastCommit: { date: '2026-12-19T08:12:00Z' } }, shareLink(view, PAGE)));
   // DF12 took hono from 0.805 to 0.691: half of that back is 0.748 (Sirius: 0.75 or more).
-  BAND_CASES.push({ name: `hono app ${lang}`, lang, svg, res: view.draw.result, target: 0.75 });
+  BAND_CASES.push({ name: `hono app ${lang}`, lang, svg, res: view.draw.result, target: 0.75 * df25('hono app') });
 }
 // Before DF12, after DF12: half of the loss back is the target.
 const GEN: [string, number, number, Locale[]][] = [
@@ -248,7 +263,7 @@ const GEN: [string, number, number, Locale[]][] = [
 ];
 for (const [repo, before, after, langs] of GEN) {
   const res = generate(loadFixture(repo), withConfig({}));
-  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? (before + after) / 2 : undefined });
+  for (const lang of langs) BAND_CASES.push({ name: `${repo} generate ${lang}`, lang, svg: renderArt(inputOf(res), art(lang)), res, target: lang === 'en' ? ((before + after) / 2) * df25(repo) : undefined });
 }
 
 /** Room for a row's name in a band column at legend scale k: the column less the swatch, its gap and 12 after (poster.ts). */
@@ -284,7 +299,7 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
     });
 
     if (c.target !== undefined)
-      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back)`, () => {
+      it(`${c.name}: the map scale is at least ${c.target.toFixed(3)} (half of what DF12 took back, less what the DF25 Type lines take)`, () => {
         expect(b.mapScale).toBeGreaterThanOrEqual(c.target!);
       });
   }
