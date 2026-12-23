@@ -214,7 +214,13 @@ async function main(): Promise<number> {
     check(!w.failure, `wide: driver finished (${w.failure})`);
     const f = w.first ?? {};
     check(f.shown === true && f.hidden === 'true' && fits(f), `DF23: at 1840×930 the line list shows, hidden from screen readers (${JSON.stringify(f)})`);
-    check(f.list && f.svg && f.fig && f.list.left - f.fig.left >= LIST_PAD - 0.5 && f.list.left + f.list.width + LIST_GAP <= f.svg.left + 0.5, `DF23: the list stands left of the map box, LIST_PAD from the paper and LIST_GAP from the map (${JSON.stringify(f)})`);
+    // The SVG element spans its layer and fits the 480×380 map box in its middle: that box is the map's.
+    const mapLeft = f.svg ? f.svg.left + (f.svg.width - 480 * f.scale) / 2 : 0;
+    const mapRight = mapLeft + 480 * f.scale;
+    check(
+      f.list && f.fig && f.list.left - f.fig.left >= LIST_PAD - 0.5 && Math.abs(f.list.left + f.list.width + LIST_GAP - mapLeft) < 1 && Math.abs(f.fig.left + f.fig.width - mapRight - (f.list.left - f.fig.left)) < 1,
+      `DF23: the list stands left of the map box, LIST_GAP before it, the two centred with LIST_PAD or more outside (map ${mapLeft.toFixed(1)}-${mapRight.toFixed(1)}, ${JSON.stringify(f)})`,
+    );
     const fullScale = f.fig ? Math.min((f.fig.width - 2 * f.inset) / 480, (f.fig.height - 2 * f.inset) / 380) : 0;
     check(Math.abs(f.scale - fullScale) < 0.002, `DF23: the list does not shrink the map (scale ${f.scale}, without the list ${fullScale.toFixed(3)})`);
     const rows: { line: string; name: string; swatch: string }[] = w.rows ?? [];
