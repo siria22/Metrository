@@ -56,8 +56,8 @@ describe('AC8-1 screen copy rules over every Korean and English string', () => {
   it('writes every token-guide step and note in both languages', () => {
     const guide = (lang: typeof screenCopy.ko) => leaves(lang.tokenGuide).map(([p]) => p);
     expect(guide(screenCopy.en)).toEqual(guide(screenCopy.ko));
-    expect(screenCopy.ko.tokenGuide.steps.length).toBe(6);
-    expect(screenCopy.en.tokenGuide.steps.length).toBe(6);
+    expect(screenCopy.ko.tokenGuide.steps.length).toBe(7);
+    expect(screenCopy.en.tokenGuide.steps.length).toBe(7);
     expect(screenCopy.en.tokenGuide.notes.length).toBe(screenCopy.ko.tokenGuide.notes.length);
   });
 });

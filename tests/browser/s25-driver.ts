@@ -110,7 +110,7 @@ async function guide(r: Measured): Promise<void> {
     role: box.getAttribute('role'),
     modal: box.getAttribute('aria-modal'),
     hangul: hangul(text),
-    menus: ['Settings', 'Developer settings', 'Fine-grained tokens', 'Contents', 'Read-only'].filter((m) => !text.includes(m)),
+    menus: ['Settings', 'Developer settings', 'Fine-grained tokens', 'Contents', 'Read-only', 'Generate new token', 'Token name', 'Description', 'All repositories', 'Add permissions'].filter((m) => !text.includes(m)),
     steps: box.querySelectorAll('.guide-steps li').length,
     focus: activeKey(),
     create: $<HTMLAnchorElement>('[data-key="guide-create"]')?.href,
