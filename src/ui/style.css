@@ -742,56 +742,57 @@ input {
   gap: var(--space-2);
 }
 
-/* Five made-up maps, simplest first, with this repository's mark between two of them; bottoms aligned. */
-.strip {
+/* DF4: four comparison cities and this repository's map in one row, simplest first, each picture as wide as the
+   others and keeping its 132:72 drawing; a city's name or the ▲ under each. */
+.city-row {
   display: flex;
-  align-items: flex-end;
   gap: var(--space-2);
-  overflow: hidden;
 }
 
-.strip-card {
-  flex: 1 1 0;
-  min-width: 36px;
-  overflow: hidden;
-  border-radius: var(--radius-xs);
-}
-
-/* The card keeps its 132:72 drawing; it narrows with the row instead of being cropped. */
-.strip-card svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.strip-mark {
+.city-pic {
   display: flex;
-  flex: none;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  max-width: min(160px, 25%);
+  min-width: 0;
 }
 
-.strip-bar {
-  width: 4px;
-  height: 56px;
-  background: var(--color-bg-primary-default);
+.city-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
 }
 
-.strip-repo {
-  max-width: 100%;
-  overflow: hidden;
+.city-name,
+.city-here-mark {
   font-size: 12px;
-  font-weight: 700;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.strip-caption,
-.strip-source {
+.city-name {
+  color: var(--color-text-secondary);
+}
+
+.city-here-mark {
+  color: var(--color-bg-primary-default);
+}
+
+.city-source {
   color: var(--color-text-tertiary);
   font-size: 12px;
+}
+
+/* Under 480px a picture is about 55px wide: a narrower gap and 11px names keep 「멕시코시티」 inside its picture. */
+@media (max-width: 479px) {
+  .city-row {
+    gap: var(--space-1);
+  }
+
+  .city-name {
+    font-size: 11px;
+  }
 }
 
 /* ---- SC5 download dialog ---- */

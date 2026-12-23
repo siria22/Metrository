@@ -21,12 +21,12 @@ const box = (el: Element | null | undefined) => {
   return r ? { left: Math.round(r.left * 10) / 10, right: Math.round(r.right * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 } : null;
 };
 
-/** One reading of the card: titles, the texts of each item, and the complexity item's strip. */
+/** One reading of the card: titles, the texts of each item, and the complexity item's row of pictures (DF4). */
 function card(): Measured {
   const items = [...document.querySelectorAll('.identity [data-slot]')];
   const cx = $('.identity [data-slot="complexity"]');
-  const strip = cx?.querySelector('.strip');
-  const children = strip ? [...strip.children] : [];
+  const row = cx?.querySelector('.city-row');
+  const children = row ? [...row.children] : [];
   return {
     title: text($('#identity-title')),
     slots: items.map((el) => el.getAttribute('data-slot')),
@@ -40,17 +40,19 @@ function card(): Measured {
     complexity: cx && {
       // A v2 bar picture would be a `.pic` with a filled track; v3 has none (AC3-2).
       pics: cx.querySelectorAll('.pic, .pic-slot').length,
-      cards: children.filter((c) => c.classList.contains('strip-card')).length,
-      cardSvgs: cx.querySelectorAll('.strip-card svg').length,
-      marks: cx.querySelectorAll('.strip-mark').length,
-      markIndex: children.findIndex((c) => c.classList.contains('strip-mark')),
-      repo: text(cx.querySelector('.strip-repo')),
-      caption: text(cx.querySelector('.strip-caption')),
-      source: text(cx.querySelector('.strip-source')),
-      stripBox: box(strip),
-      stripScroll: strip ? { scrollWidth: strip.scrollWidth, clientWidth: strip.clientWidth } : null,
-      cardBoxes: children.filter((c) => c.classList.contains('strip-card')).map(box),
-      bar: box(cx.querySelector('.strip-bar')),
+      strips: cx.querySelectorAll('.strip, .strip-card, .strip-mark, .strip-caption').length,
+      pictures: children.length,
+      svgs: row?.querySelectorAll('svg').length ?? 0,
+      cities: children.map((c) => c.getAttribute('data-city')).filter(Boolean),
+      names: [...cx.querySelectorAll('.city-name')].map(text),
+      hereIndex: children.findIndex((c) => c.classList.contains('city-here')),
+      hereMark: text(cx.querySelector('.city-here-mark')),
+      hereLabel: cx.querySelector('.city-here-mark')?.getAttribute('aria-label') ?? '',
+      hereTexts: cx.querySelectorAll('.city-here svg text').length,
+      source: text(cx.querySelector('.city-source')),
+      rowBox: box(row),
+      rowScroll: row ? { scrollWidth: row.scrollWidth, clientWidth: row.clientWidth } : null,
+      picBoxes: children.map((c) => box(c.querySelector('svg'))),
       itemBox: box(cx),
     },
     cardBox: box($('.identity')),
@@ -60,7 +62,7 @@ function card(): Measured {
 async function main(): Promise<void> {
   const r: Measured = {};
   try {
-    await until(() => $('.map-area svg') && $('.identity [data-slot="complexity"] .strip'));
+    await until(() => $('.map-area svg') && $('.identity [data-slot="complexity"] .city-row'));
     await wait(300);
     r.page = { innerWidth, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth };
     r.ko = card();

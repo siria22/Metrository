@@ -117,6 +117,43 @@ const metroEn: Record<CityId, string> = {
 };
 /** The data source, its license and its year (RISKS K3 recommendation 2, decision ledger RC7: non-commercial with a source line). */
 const CITY_SOURCE = 'Gallotti, Porter & Barthelemy (2016), Science Advances 2:e1500445, Table S1, CC BY-NC 4.0';
+/** DF4: the city names under the drawings of the screen card's complexity row. */
+const cityNamesKo: Record<CityId, string> = {
+  'new-york': '뉴욕',
+  paris: '파리',
+  seoul: '서울',
+  tokyo: '도쿄',
+  london: '런던',
+  berlin: '베를린',
+  madrid: '마드리드',
+  shanghai: '상하이',
+  chicago: '시카고',
+  barcelona: '바르셀로나',
+  moscow: '모스크바',
+  'mexico-city': '멕시코시티',
+  beijing: '베이징',
+  osaka: '오사카',
+  'hong-kong': '홍콩',
+};
+const cityNamesEn: Record<CityId, string> = {
+  'new-york': 'New York',
+  paris: 'Paris',
+  seoul: 'Seoul',
+  tokyo: 'Tokyo',
+  london: 'London',
+  berlin: 'Berlin',
+  madrid: 'Madrid',
+  shanghai: 'Shanghai',
+  chicago: 'Chicago',
+  barcelona: 'Barcelona',
+  moscow: 'Moscow',
+  'mexico-city': 'Mexico City',
+  beijing: 'Beijing',
+  osaka: 'Osaka',
+  'hong-kong': 'Hong Kong',
+};
+/** DF4: the mark under this repository's map in the complexity row; its spoken name is `identity.here`. */
+const HERE_MARK = '▲';
 
 // S25 (v3): SC1 first-screen guide and form, SC6 token guide (PRD R1, R2, R3; ia.json SC1, SC6; OPEN D8, YT-23).
 
@@ -298,15 +335,18 @@ const ko = {
     /** Type cell: the nearest type and how close it is, no number (PRD R14, ia.json SC2.7). */
     closeTo: (type: string, closeness: Closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`,
     metros: metroKo,
-    /** Complexity cell: the repository against the nearest comparison city (PRD R16, R19, ia.json SC2.7). */
-    compare: (repo: string, city: CityId, relation: MetroRelation) =>
-      relation === 'like'
-        ? `${repo}은(는) '${metroKo[city]}'만큼 복잡해요`
-        : `${repo}은(는) ${metroKo[city]}보다 ${relation === 'simpler' ? '단순해요' : '복잡해요'}`,
-    /** Caption under the strip of five made-up maps (ia.json SC2.7). */
-    stripCaption: '왼쪽일수록 단순하고 오른쪽일수록 복잡해요',
-    /** Source of the comparison table, with its license and data year (PRD R18, RISKS K3, decision ledger RC7). */
-    metroSource: `비교한 지하철 자료: ${CITY_SOURCE}. 논문이 밝힌 자료 시점은 2009년이라 지금 노선망과 다를 수 있어요.`,
+    /** Complexity cell heading: this repository against the nearest comparison city (PRD R16, R19, ledger diff DF4). */
+    compare: (city: CityId, relation: MetroRelation) =>
+      relation === 'like' ? `이 저장소는 "${metroKo[city]}"만큼 복잡해요` : `이 저장소는 ${metroKo[city]}보다 ${relation === 'simpler' ? '단순해요' : '복잡해요'}`,
+    /** The line under the heading: the repository's G as a whole number (DF4). */
+    score: (g: number) => `복잡도: ${num(g)}`,
+    /** City names under the four drawings of the complexity row (DF4). */
+    cities: cityNamesKo,
+    /** The mark under this repository's map in the row, and what a screen reader says for it (DF4). */
+    hereMark: HERE_MARK,
+    here: '이 저장소',
+    /** Source of the comparison table, with its license and data year (PRD R18, RISKS K3, decision ledger RC7, DF4). */
+    metroSource: `비교 자료: ${CITY_SOURCE}. 논문이 밝힌 자료 시점은 2009년이라 지금 노선망과 다를 수 있어요.`,
   },
 
   /** SC4: the growth view, its snapshot slider and the commit picker (S16, S30, ia.json SC4). `open` is the SC2.5 button. */
@@ -554,10 +594,13 @@ const en: ScreenCopy = {
     closeness: closenessEn,
     closeTo: (type, closeness) => `${closenessEn[closeness]} close to ${type}`,
     metros: metroEn,
-    compare: (repo, city, relation) =>
-      `${repo} is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
-    stripCaption: 'Simpler to the left, more complex to the right',
-    metroSource: `Metro data: ${CITY_SOURCE}. The paper dates the data to 2009, so today's networks may differ.`,
+    compare: (city, relation) =>
+      `This repository is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
+    score: (g) => `Complexity: ${num(g)}`,
+    cities: cityNamesEn,
+    hereMark: HERE_MARK,
+    here: 'This repository',
+    metroSource: `Comparison data: ${CITY_SOURCE}. The paper dates the data to 2009, so today's networks may differ.`,
   },
 
   growth: {

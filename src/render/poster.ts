@@ -3,17 +3,16 @@
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
 // each, then only the QR and its scan line. Text comes from `imageCopy` (English whatever the screen language),
 // colours from the token file only.
+import { CITY_ART, cityArt } from '../design/city-art';
 import { imageCopy } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
-import { stripArt, type StripArt } from '../design/strip';
 import { tokens } from '../design/tokens';
 import type { ComplexityResult, Degree } from '../identity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
 import { placeQr, qrMatrix, qrPathData } from './qr';
 import { FONT, THEMES, esc, f, fitSize, headLines, lineBaseline, pushHead, pushMapBody, renderSvg, type HeadStyle, type MapAspect } from './render';
-import { STRIP_CARD } from './strip';
 
 /** Settings of the download window (SYSTEM §1 ArtOptions). M8 makes them; M5 and M7 read them. */
 export interface ArtOptions {
@@ -89,7 +88,7 @@ const MAP_MAX_SCALE = 2;
 const MAP_MARGIN = 8;
 
 // Identity cells (Figma 153:2399 and its row): 173 wide, gap 6, padding 6, corner 3, picture slot 36x28 (48x28 for
-// the strip), then the slot name (Poster/Label 8), the value (Poster/Value 10 bold) and the notes (Poster/Note 8).
+// the city drawing, DF4), then the slot name (Poster/Label 8), the value (Poster/Value 10 bold) and the notes (Poster/Note 8).
 const CELL_GAP = u(6);
 const CELL_W = (CONTENT_W - CELL_GAP) / 2;
 const CELL_PAD = u(6);
@@ -101,9 +100,6 @@ const SLOT_GAP = u(6);
 const LABEL_SIZE = u(8);
 const VALUE_SIZE = u(10);
 const NOTE_SIZE = u(8);
-/** Space between two strip cards and the width of the repository's mark on the strip. */
-const STRIP_GAP = u(1);
-const MARK_W = u(1);
 const LINE_HEIGHT = 1.5;
 
 // Tail (Figma 153:2427): the scan line, then the QR box (pattern 48 and padding 4, quiet zone included) at the right.
@@ -165,24 +161,13 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
 }
 
 /**
- * The Complexity picture (SYSTEM §4-6 v3): the five imaginary maps in one row, simplest first, and one mark for this
- * repository at `position` between the first card's centre (0) and the last card's (1).
+ * The Complexity picture (ledger diff DF4): the nearest comparison city's drawing (M9 `cityArt`) as inline vector,
+ * as wide as the picture slot and centred in its height, in the poster's map theme.
  */
-function pushStrip(out: string[], strip: StripArt, position: number, x: number, y: number): void {
-  const n = strip.length;
-  const cardW = (STRIP_W - (n - 1) * STRIP_GAP) / n;
-  const k = cardW / STRIP_CARD.width;
-  const cardH = STRIP_CARD.height * k;
-  const top = y + (SLOT_H - cardH) / 2;
-  out.push(`<g class="strip">`);
-  strip.forEach((card, i) => out.push(`<g class="strip-card" transform="translate(${f(x + i * (cardW + STRIP_GAP))} ${f(top)}) scale(${Math.round(k * 10000) / 10000})">${card.svg}</g>`));
-  const p = Math.min(1, Math.max(0, position));
-  const cx = x + cardW / 2 + p * (STRIP_W - cardW);
-  const markH = cardH + 2 * u(4);
-  out.push(
-    `<rect class="strip-mark" x="${f(cx - MARK_W / 2)}" y="${f(y + (SLOT_H - markH) / 2)}" width="${f(MARK_W)}" height="${f(markH)}" rx="${f(MARK_W / 2)}" fill="${tokens.palette.identity.fill}"/>`,
-  );
-  out.push('</g>');
+function pushCity(out: string[], svg: string, x: number, y: number): void {
+  const k = STRIP_W / CITY_ART.width;
+  const top = y + (SLOT_H - CITY_ART.height * k) / 2;
+  out.push(`<g class="city" transform="translate(${f(x)} ${f(top)}) scale(${Math.round(k * 10000) / 10000})">${svg}</g>`);
 }
 
 /** What one Identity cell says: its slot name, its value and the note lines under it. */
@@ -302,7 +287,7 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary), x, picTop(y)));
   pushCell(out, ink, 'urban', cells[1], col2, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, picTop(y)));
   pushCell(out, ink, 'scale', cells[2], PAD, rowTop2, row2, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, picTop(y)));
-  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushStrip(out, stripArt(art.theme), c.position, x, y));
+  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, cityArt(c.nearest, art.theme), x, y));
   out.push('</g>');
 
   // Tail: for a public repository, the scan line and the QR of the share link; nothing else.

@@ -273,7 +273,7 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
       ['유형', '미분류', 'Modular Metropolis에 조금 가까워요', '약한 일치예요. Loop Network에도 가까워요.'],
       ['도시 구성', 'Single City', '모든 길이 한 도심으로 모이는 도시예요'],
       ['규모', 'Town', '하루면 구석구석 둘러볼 수 있는 아담한 소도시예요'],
-      ['복잡도', "vitejs/vite은(는) '오사카 지하철'만큼 복잡해요"],
+      ['복잡도', '이 저장소는 "오사카 지하철"만큼 복잡해요', `복잡도: ${Math.round(base.complexity.g)}`],
     ]);
   });
 
@@ -294,6 +294,6 @@ describe('SC2 identity card (IA SC2.6 to SC2.9, v3 S29: AC3-1, AC3-2 screen part
     expect(type.value).toBe(id.archetype.primary ? id.combined : 'Unclassified');
     expect(type.glosses).toContain(screenCopy.en.identity.closeTo(id.nearest, id.degree));
     expect([urban.value, scale.value]).toEqual([id.urban, id.scale]);
-    expect(complexity.value).toBe(screenCopy.en.identity.compare('sindresorhus/ky', id.complexity.nearest, id.complexity.relation));
+    expect(complexity.value).toBe(screenCopy.en.identity.compare(id.complexity.nearest, id.complexity.relation));
   });
 });

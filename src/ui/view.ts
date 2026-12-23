@@ -1,12 +1,14 @@
 // Drawing functions (SYSTEM §4-9): the whole screen is drawn again from AppState on every change.
 // Layout follows the Figma frames SC1 첫 화면 73:5220 (불러오는 중 73:5404, 오류 73:5594), SC2 노선도 73:5785
 // (73:6163, 73:6539) and SC5 내려받기 73:9458 (73:9609, 73:9760) at desktop width. Text comes from screenCopy only.
-import { localeNames, screenCopy, type Locale, type ScreenCopy } from '../design/copy';
+import { localeNames, screenCopy, type CityId, type Locale, type ScreenCopy } from '../design/copy';
 import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
-import { identityCard, stripBefore, type CardItem, type CardSlot } from './card';
+import { complexityRow, identityCard, type CardItem, type CardSlot } from './card';
 import { pictureSvg } from './picture';
-import { stripArt } from '../design/strip';
+import { cityArt } from '../design/city-art';
+import { tokens } from '../design/tokens';
+import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom } from './zoom';
@@ -493,36 +495,52 @@ const PICTURES: Record<Exclude<CardSlot, 'complexity'>, (view: MapView) => strin
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
 };
 
+/** A drawing of the complexity row, hidden from screen readers: the name under it says what it is. */
+function rowPicture(svg: string): SVGSVGElement {
+  const el = svgElement(svg);
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+/** This repository's thumbnail per view and map theme, drawn once (DF4). */
+const thumbs = new WeakMap<MapView, Partial<Record<MapTheme, string>>>();
 /**
- * S29 complexity item (Figma 복잡도 항목 153:1876, PRD R16, R19, R20): name, the comparison sentence, the strip of
- * five made-up maps in the map's theme with this repository's mark between two cards, the caption, and the source
- * line of the comparison table (RISKS K3, decision ledger RC7). No bar.
+ * This repository's drawn map at the size of a city drawing (DF4): the layout the screen shows, in the same map
+ * theme, drawn without words by the strip-card renderer, so no second engine run.
  */
-function complexityItem(item: CardItem, view: MapView, repo: string, theme: MapTheme, c: ScreenCopy): HTMLElement {
-  const cards = stripArt(theme);
-  const before = stripBefore(view.identity.complexity.g, cards.map((card) => card.g));
-  const strip = h('div', { class: 'strip', 'aria-hidden': 'true' });
-  cards.forEach((card, i) => {
-    if (i === before) strip.append(stripMark(repo));
-    const slot = h('div', { class: 'strip-card' });
-    slot.append(svgElement(card.svg));
-    strip.append(slot);
-  });
-  if (before === cards.length) strip.append(stripMark(repo));
+function mapThumb(view: MapView, theme: MapTheme): string {
+  let byTheme = thumbs.get(view);
+  if (!byTheme) thumbs.set(view, (byTheme = {}));
+  return (byTheme[theme] ??= renderStripCard(view.draw.result.layout, {
+    theme: tokens.palette.map[theme],
+    lines: theme === 'night' ? tokens.palette.nightLines : tokens.palette.lines,
+  }));
+}
+
+/**
+ * Complexity item (ledger diff DF4 over S29; PRD R16, R19, R20): name, the heading against the nearest city, the G
+ * line, then five pictures in G order: the comparison cities simpler than this repository, its own map with ▲ under
+ * it, the more complex cities, each city named under its drawing (`complexityRow`). Last, the source of the
+ * comparison table (RISKS K3, decision ledger RC7). No bar.
+ */
+function complexityItem(item: CardItem, view: MapView, theme: MapTheme, c: ScreenCopy): HTMLElement {
+  const row = complexityRow(view.identity.complexity.g);
+  const city = (id: CityId) => h('div', { class: 'city-pic', 'data-city': id }, rowPicture(cityArt(id, theme)), h('p', { class: 'city-name' }, c.identity.cities[id]));
+  const here = h(
+    'div',
+    { class: 'city-pic city-here' },
+    rowPicture(mapThumb(view, theme)),
+    h('p', { class: 'city-here-mark', role: 'img', 'aria-label': c.identity.here }, c.identity.hereMark),
+  );
   return h(
     'div',
     { class: 'id-item id-complexity', 'data-slot': item.slot },
     h('p', { class: 'id-name' }, item.name),
     h('p', { class: 'id-value' }, item.value),
-    strip,
-    h('p', { class: 'strip-caption' }, c.identity.stripCaption),
-    h('p', { class: 'strip-source' }, c.identity.metroSource),
+    ...item.glosses.map((g) => h('p', { class: 'id-gloss id-score' }, g)),
+    h('div', { class: 'city-row' }, ...row.simpler.map(city), here, ...row.more.map(city)),
+    h('p', { class: 'city-source' }, c.identity.metroSource),
   );
-}
-
-/** This repository's place on the strip: a bar and the repository name under it (Figma 이 저장소 자리 153:2130). */
-function stripMark(repo: string): HTMLElement {
-  return h('div', { class: 'strip-mark' }, h('div', { class: 'strip-bar' }), h('p', { class: 'strip-repo', title: repo }, repo));
 }
 
 function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLElement {
@@ -532,7 +550,7 @@ function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLEle
     { class: 'identity', 'aria-labelledby': 'identity-title' },
     h('h2', { id: 'identity-title' }, c.identity.title),
     ...identityCard(view.identity, c, repo).map((item) => {
-      if (item.slot === 'complexity') return complexityItem(item, view, repo, theme, c);
+      if (item.slot === 'complexity') return complexityItem(item, view, theme, c);
       const pic = h('div', { class: 'pic' });
       pic.append(svgElement(PICTURES[item.slot](view)));
       return h(

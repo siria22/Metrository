@@ -240,20 +240,11 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(value).toBe(imageCopy.compare(view.identity.complexity.nearest, view.identity.complexity.relation));
     });
 
-    it(`${repo}: I-1n the Complexity cell holds the five imaginary maps in one row, one mark at the position, no bar`, () => {
+    it(`${repo}: I-1n the Complexity cell holds the nearest city's drawing (DF4), no strip, no bar`, () => {
       const b = cells[3];
-      const cards = [...b.matchAll(/<g class="strip-card" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)"><svg /g)];
-      expect(cards).toHaveLength(5);
-      expect(new Set(cards.map((c) => c[2])).size).toBe(1);
-      const xs = cards.map((c) => Number(c[1]));
-      expect([...xs].sort((p, q) => p - q)).toEqual(xs);
-      expect(b).not.toContain('class="pic"');
-      const marks = [...b.matchAll(/<rect class="strip-mark" x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)"/g)];
-      expect(marks).toHaveLength(1);
-      const cardW = 132 * Number(cards[0][3]);
-      const centre = Number(marks[0][1]) + Number(marks[0][2]) / 2;
-      const expected = xs[0] + cardW / 2 + view.identity.complexity.position * (xs[4] - xs[0]);
-      expect(Math.abs(centre - expected)).toBeLessThan(0.2);
+      const drawings = [...b.matchAll(/<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)"><svg [^>]*data-city="([\w-]+)"/g)];
+      expect(drawings.map((d) => d[4])).toEqual([view.identity.complexity.nearest]);
+      expect(b).not.toMatch(/strip-card|strip-mark|class="pic"/);
     });
   }
 });
