@@ -99,7 +99,8 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     const all = texts(imageCopy);
     expect(all.length).toBeGreaterThan(10);
     expect(all.filter(([, s]) => HANGUL.test(s))).toEqual([]);
-    expect(imageCopy.lastCommit('2026-12-19')).toBe('Last commit 2026-12-19');
+    // Diff DF46: the poster writes the bare date, so the image copy has no last commit line.
+    expect('lastCommit' in imageCopy).toBe(false);
     expect(imageCopy.stats(1, 2, 1500)).toBe('1 file, 2 stations, 1,500 lines');
     expect(imageCopies.en).toBe(imageCopy);
   });
@@ -116,7 +117,6 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     expect(all.filter(([, s]) => !HANGUL.test(s))).toEqual([]);
     expect(imageCopies.ko.brand).toBe('Metrository');
     expect(imageCopies.ko.slogan).toBe(imageCopies.en.slogan);
-    expect(imageCopies.ko.lastCommit('2026-12-19')).toBe('마지막 커밋 2026-12-19');
     expect(imageCopies.ko.stats(1, 2, 1500)).toBe('파일 1개, 역 2개, 노선 1,500개');
     expect(imageCopies.ko.keys).toEqual({ interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' });
   });

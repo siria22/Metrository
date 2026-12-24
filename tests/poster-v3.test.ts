@@ -190,14 +190,24 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(rootSize(svg)).toEqual({ width: 1200, height: 1800 });
     });
 
-    it(`${repo}: I-1a to I-1d the head's top left reads the repository, the branch, the last commit and the stats`, () => {
+    it(`${repo}: I-1a to I-1d (diff DF44-DF46) the head's top left reads the repository with the branch on its line, then the stats; the bare date sits above the head at the right`, () => {
       const col = leftColumn(texts, W);
       expect(col[0].text).toBe(repo);
       expect(col[0].left).toBeLessThan(W / 2);
-      expect(col.slice(0, 4).map((t) => t.text)).toEqual([repo, loadFixture(repo).meta.ref, 'Last commit 2026-12-19', col[3].text]);
-      expect(col[2].text).toMatch(/^Last commit \d{4}-\d{2}-\d{2}$/);
-      expect(col[3].text).toMatch(STATS);
-      for (const t of col.slice(0, 4)) expect(t.y, t.text).toBeLessThan(area[1]);
+      expect(col.slice(0, 2).map((t) => t.text)).toEqual([repo, col[1].text]);
+      expect(col[1].text).toMatch(STATS);
+      for (const t of col.slice(0, 2)) expect(t.y, t.text).toBeLessThan(area[1]);
+      // The branch in parentheses on the name's baseline, right after it.
+      const branch = texts.find((t) => t.cls === 'hd-branch')!;
+      expect(branch.text).toBe(`(${loadFixture(repo).meta.ref})`);
+      expect(branch.y).toBeCloseTo(col[0].y, 3);
+      expect(branch.left).toBeGreaterThan(col[0].right);
+      // The date alone, right-aligned to the head's right edge, above its first rule.
+      const date = texts.find((t) => t.cls === 'hd-date')!;
+      expect(date.text).toBe('2026-12-19');
+      expect(near(date.right, area[0] + area[2])).toBe(true);
+      expect(date.y).toBeLessThan(rulesOf(svg)[0][1]);
+      expect(texts.filter((t) => /Last commit/.test(t.text))).toEqual([]);
     });
 
     it(`${repo}: I-1e (diff DF12, DF16) the Lines legend is a band under the map across the content width, in 5 or 6 columns, between two rules; none in the head`, () => {
@@ -227,7 +237,7 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(rules).toHaveLength(2);
       const col = leftColumn(texts, W);
       expect(rules[0][1] + rules[0][3]).toBeLessThan(col[0].y - col[0].size);
-      expect(rules[1][1]).toBeGreaterThan(col[3].y);
+      expect(rules[1][1]).toBeGreaterThan(col[1].y);
       for (const r of rules) {
         expect([near(r[0], area[0]), near(r[2], area[2])]).toEqual([true, true]);
         // Heavier than the ring that outlines a station and a passage, even before the map is scaled down.
@@ -246,12 +256,15 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       }
     });
 
-    it(`${repo}: I-1h/i under the four cells only the QR and the scan line; no Drawn with Metrository`, () => {
+    it(`${repo}: I-1h/i (diff DF45) under the four cells only the source line; the QR sits in the head; no scan line, no Drawn with Metrository`, () => {
       const after = svg.slice(svg.indexOf('\n</g>\n</g>', svg.indexOf('<g class="identity">')) + '\n</g>\n</g>'.length);
-      expect(after).toMatch(/^\n<text class="scan"[^>]*>Scan to open the live map\.<\/text>\n<g class="qr" [^>]*>\n<rect [^>]*\/>\n<path [^>]*\/>\n<\/g>\n<\/svg>$/);
+      expect(after).toMatch(/^\n<text class="source"[^>]*>[^<]*<\/text>\n<\/svg>$/);
       const below = texts.filter((t) => t.y - t.size > cellsBottom);
-      expect(below.map((t) => t.text)).toEqual([imageCopy.scanHint]);
-      expect(Number(attr(/<g class="qr"[^>]*>\n(<rect [^>]*\/>)/.exec(svg)![1], 'y'))).toBeGreaterThan(cellsBottom);
+      expect(below.map((t) => t.text)).toEqual([imageCopy.metroSource]);
+      const qr = rectOf(/<g class="qr"[^>]*>\n(<rect [^>]*\/>)/.exec(svg)![1]);
+      expect(qr[1] + qr[3]).toBeLessThan(area[1]);
+      expect(near(qr[0] + qr[2], area[0] + area[2])).toBe(true);
+      expect(svg).not.toContain('class="scan"');
       expect(texts.filter((t) => t.text.includes(DRAWN_WITH))).toEqual([]);
       expect(svg).not.toContain(DRAWN_WITH);
     });
@@ -301,13 +314,13 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(note).not.toMatch(/\d%|next|Next/);
     });
 
-    it(`${repo}: I-1m (diff DF5, DF40) the Complexity value is the score card's, over the sign and the metro name`, () => {
+    it(`${repo}: I-1m (diff DF5, DF40, DF47) the Complexity value is the score card's, over the relation in words and the metro name`, () => {
       const c = view.identity.complexity;
       // DF40: the value is the G with the stations and lines it counted, as on the screen card (DF22).
       expect(cellText(cells[3], 'value').join(' ')).toBe(imageCopy.score(c.g, c.parts.S, c.parts.L));
       const note = cellText(cells[3], 'note').join(' ');
-      expect(note).toMatch(/^(= |≤ |≥ |< Hong Kong MTR$|> New York City Subway$)/);
-      expect(note).not.toMatch(/\bthe\b/i);
+      expect(note).toMatch(/^((As complex as|A bit simpler than|A bit more complex than) the |Simpler than the Hong Kong MTR$|More complex than the New York City Subway$)/);
+      expect(note).not.toMatch(/[=≤≥<>]/);
       expect(note).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
     });
 
@@ -332,9 +345,11 @@ describe('DF11 Korean image text (image language 한국어)', () => {
     const area = rectOf(/<rect class="poster-map-area"[^>]*\/>/.exec(svg)![0]);
     const cells = cellBlocks(svg);
 
-    it(`${repo}: a Korean screen downloads the Korean poster: head, band, cells, scan line and source in Korean`, () => {
+    it(`${repo}: a Korean screen downloads the Korean poster: head, band, cells and source in Korean (no scan line, diff DF45)`, () => {
       const col = leftColumn(texts, W);
-      expect(col.slice(0, 4).map((t) => t.text)).toEqual([repo, loadFixture(repo).meta.ref, '마지막 커밋 2026-12-19', ko.stats(view.draw.result.reduced.report.files, view.draw.result.reduced.report.stations, view.draw.result.reduced.report.lines)]);
+      expect(col.slice(0, 2).map((t) => t.text)).toEqual([repo, ko.stats(view.draw.result.reduced.report.files, view.draw.result.reduced.report.stations, view.draw.result.reduced.report.lines)]);
+      expect(texts.find((t) => t.cls === 'hd-branch')!.text).toBe(`(${loadFixture(repo).meta.ref})`);
+      expect(texts.find((t) => t.cls === 'hd-date')!.text).toBe('2026-12-19');
       expect(texts.find((t) => t.text === ko.brand)).toBeDefined();
       expect(texts.find((t) => t.text === ko.slogan)).toBeDefined();
       expect(texts.filter((t) => t.text === ko.legend).map((t) => t.y > area[1] + area[3])).toEqual([true]);
@@ -346,7 +361,7 @@ describe('DF11 Korean image text (image language 한국어)', () => {
       expect(cellText(cells[3], 'value').join(' ')).toBe(ko.score(c.g, c.parts.S, c.parts.L));
       expect(cellText(cells[3], 'note').join(' ')).toBe(ko.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
       expect(cellText(cells[3], 'note').join(' ')).not.toContain('지하철');
-      expect(texts.find((t) => t.cls === 'scan')!.text).toBe(ko.scanHint);
+      expect(texts.find((t) => t.cls === 'scan')).toBeUndefined();
       expect(texts.find((t) => t.cls === 'source')!.text).toBe(ko.metroSource);
     });
 

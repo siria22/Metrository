@@ -144,6 +144,11 @@ export interface Palette {
   /** Share-link QR on the poster: dark modules on a light box in both map themes, so phones can read it. */
   readonly qr: { readonly dark: string; readonly light: string };
   readonly identity: IdentityPictureColors;
+  /**
+   * Diff DF45: the brand mark beside `Metrository` in the poster head, the colours of `public/favicon.svg` (a navy
+   * rounded square, three lines and a white interchange ring), the same in both map themes.
+   */
+  readonly brand: { readonly base: string; readonly blue: string; readonly mint: string; readonly yellow: string; readonly ring: string };
 }
 
 /**
@@ -192,6 +197,7 @@ const palette: Palette = {
     night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090', water: '#1F3550' },
   },
   qr: { dark: '#1D1D1F', light: '#FFFFFF' },
+  brand: { base: '#15212F', blue: '#6E9BD6', mint: '#6CBF9E', yellow: '#E3B65A', ring: '#FFFFFF' },
   // Figma Assets 72:1240-72:1243. Tile, region, bar and tick are light UI tokens; the line greens, ambers
   // and blues and the station rim are the asset colours.
   identity: {

@@ -394,7 +394,7 @@ export function pushLegend(
 export interface HeadStyle {
   /** Repository name, bold. */
   repo: number;
-  /** Branch, last commit and stats lines. */
+  /** Branch and stats lines (and the poster date, diff DF46). */
   meta: number;
   /** `Metrository`, bold. */
   brand: number;
@@ -421,7 +421,7 @@ export const MAP_HEAD: HeadStyle = Object.freeze({ repo: 14, meta: 12, brand: 12
 
 /** One line of the head's left column. */
 export interface HeadLine {
-  /** Class of the text element: `hd-repo`, `hd-branch`, `hd-date` or `hd-stats`. */
+  /** Class of the text element: `hd-repo`, `hd-branch` or `hd-stats`. */
   cls: string;
   text: string;
 }
@@ -441,14 +441,13 @@ export function fitSize(text: string, size: number, width: number, bold: boolean
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
 /**
- * The left column: the repository name, then the branch, (poster) last commit and stats; empty lines are left out.
- * A growth snapshot's ref is its commit, shown as the short sha.
+ * The left column: the repository name, then the branch and stats; empty lines are left out. A growth snapshot's ref
+ * is its commit, shown as the short sha. The poster lays these lines out in its own head (diff DF44-DF46, poster.ts).
  */
-export function headLines(net: MetroNetwork, report: Pick<ReductionReport, 'files' | 'stations' | 'lines'>, date: string | null = null, copy: ImageCopy = imageCopy): HeadLine[] {
+export function headLines(net: MetroNetwork, report: Pick<ReductionReport, 'files' | 'stations' | 'lines'>, copy: ImageCopy = imageCopy): HeadLine[] {
   const lines: HeadLine[] = [{ cls: 'hd-repo', text: `${net.meta.owner}/${net.meta.name}` }];
   const ref = COMMIT_SHA.test(net.meta.ref) ? net.meta.ref.slice(0, 7) : net.meta.ref;
   if (ref) lines.push({ cls: 'hd-branch', text: ref });
-  if (date) lines.push({ cls: 'hd-date', text: copy.lastCommit(date) });
   lines.push({ cls: 'hd-stats', text: copy.stats(report.files, report.stations, report.lines) });
   return lines;
 }
@@ -619,7 +618,7 @@ export function mapImageSize(layout: MetroLayout, cfg: RenderConfig, report: Red
   const { bounds } = layout;
   const mapW = Math.max(0, bounds.maxX - bounds.minX);
   const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const lines = headLines(net, report, null, copy);
+  const lines = headLines(net, report, copy);
   const width = Math.max(Math.ceil(mapW + 2 * (MAP_PAD + MAP_INSET)), MAP_MIN_WIDTH, Math.ceil(2 * MAP_PAD + headMinWidth(net, lines, MAP_HEAD, cfg.showLegend, copy)));
   const headH = pushHead([], net, t, lines, MAP_HEAD, MAP_PAD, MAP_PAD, width - 2 * MAP_PAD, cfg.showLegend, false, copy);
   return { width, height: Math.ceil(MAP_PAD + headH + MAP_HEAD_GAP + MAP_INSET + mapH + MAP_INSET + MAP_PAD) };
@@ -651,7 +650,7 @@ export function renderSvg(layout: MetroLayout, cfg: RenderConfig, report: Reduct
   const { bounds } = layout;
   const mapW = Math.max(0, bounds.maxX - bounds.minX);
   const mapH = Math.max(0, bounds.maxY - bounds.minY);
-  const lines = headLines(net, report, null, copy);
+  const lines = headLines(net, report, copy);
   const own = Math.max(Math.ceil(mapW + 2 * (MAP_PAD + MAP_INSET)), MAP_MIN_WIDTH, Math.ceil(2 * MAP_PAD + headMinWidth(net, lines, MAP_HEAD, cfg.showLegend, copy)));
   const width = frame ? Math.max(own, frame.width) : own;
   const head: string[] = [];

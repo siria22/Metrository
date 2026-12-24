@@ -272,13 +272,19 @@ const df28 = (key: string) => (DF28_SCALE[key] ? DF28_SCALE[key][1] / DF28_SCALE
  * the unique-shape line (DF39), and the Complexity value 「50: 198 stations, 19 lines」 takes two value lines where
  * 「= Berlin U-Bahn」 took one (DF40), so English hono, whose tallest row is now the Complexity row, gives back 0.012
  * while every Korean case and the shorter English ones grow. All stay above their DF12 targets.
+ *
+ * Diff DF44-DF46 (2026-12-24, before = 1db4d74 with 0.733, 0.78, 0.625, 0.677, 0.55 and 0.926): the head loses its
+ * branch and date lines (u(65) to u(40) high with its rules), the tail with the QR and the scan line goes (the QR moves
+ * into the head, the source line under the cells), and the cell text shrinks from 8, 10, 8 to 6, 8, 6. Every freed unit
+ * goes to the map: hono app grows to 1.226 in both languages (the map area's width now bounds it), hono generate to
+ * 0.871 and vite to 0.744; ky stays at 0.926, where the width already bounded it.
  */
 const DF28_KEPT: Record<string, number> = {
-  'hono app en': 0.733,
-  'hono app ko': 0.78,
-  'honojs/hono generate en': 0.625,
-  'honojs/hono generate ko': 0.677,
-  'vitejs/vite generate en': 0.55,
+  'hono app en': 1.226,
+  'hono app ko': 1.226,
+  'honojs/hono generate en': 0.871,
+  'honojs/hono generate ko': 0.871,
+  'vitejs/vite generate en': 0.744,
   'sindresorhus/ky generate en': 0.926,
 };
 
@@ -324,10 +330,14 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
       expect(b.names.filter((n) => n.includes('\u2026'))).toEqual([]);
     });
 
-    it(`${c.name}: the band is at most 46 + 20 per row high (${rows} rows), and 110 at the most`, () => {
+    // At legend scale 1 the band is at most 46 + 20 per row high, 110 at the most. Since diff DF44-DF46 the larger maps
+    // grow the legend with their labels (scale k over 1), so the legend's part of those bounds (all but the two rules
+    // and their gaps, 25 units) grows by k. k is written to 3 decimals and the rule places and heights to 1 (up to 0.11 off together), hence the slack.
+    const atScale = (bound: number) => 25 + (bound - 25) * Math.max(1, b.k + 0.0005) + 0.15;
+    it(`${c.name}: the band is at most 46 + 20 per row high (${rows} rows), and 110 at the most, at legend scale 1 (scaled by k past 1)`, () => {
       const h = b.bottom - b.top;
-      expect(h).toBeLessThanOrEqual(46 + 20 * rows);
-      expect(h).toBeLessThanOrEqual(110);
+      expect(h).toBeLessThanOrEqual(atScale(46 + 20 * rows));
+      expect(h).toBeLessThanOrEqual(atScale(110));
     });
 
     it(`${c.name}: legend text no smaller than the map's station labels`, () => {
@@ -341,15 +351,15 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
       });
 
     if (DF28_KEPT[c.name] !== undefined)
-      it(`${c.name}: an Unclassified poster's map scale is ${DF28_KEPT[c.name]} (DF28 kept it, DF39 and DF40 moved it)`, () => {
+      it(`${c.name}: an Unclassified poster's map scale is ${DF28_KEPT[c.name]} (DF28 kept it, DF39, DF40 and DF44-DF46 moved it)`, () => {
         expect(inputOf(c.res).identity.archetype.primary).toBeNull();
         expect(b.mapScale).toBe(DF28_KEPT[c.name]);
       });
   }
 
-  it('the notation rows share the last line row when they fit in its free places (hono app: 7 lines in 6 columns, 2 marks)', () => {
+  it('the notation rows share the last line row when they fit in its free places (hono app: 7 lines in 5 columns since DF44-DF46, 2 marks)', () => {
     const b = bandOf(BAND_CASES[0].svg);
-    expect([b.cols, b.names.length, b.keyYs.length]).toEqual([6, 7, 2]);
+    expect([b.cols, b.names.length, b.keyYs.length]).toEqual([5, 7, 2]);
     const last = Math.max(...b.lineYs);
     for (const y of b.keyYs) expect(y).toBeCloseTo(last, 3);
   });
@@ -365,6 +375,8 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
     const b = bandOf(renderArt(inputOf(res), art('en')));
     expect(b.mapScale * LABEL_FONT).toBeGreaterThan(13);
     expect(b.k).toBeGreaterThan(1);
-    expect(b.fontSize).toBeGreaterThanOrEqual(LABEL_FONT * b.mapScale);
+    // Both scales are written to 3 decimals; at the map's largest scale (2, which this map reaches since DF44-DF46)
+    // the rounded legend scale can fall 0.002 short of the labels' 24.
+    expect(b.fontSize).toBeGreaterThanOrEqual(LABEL_FONT * b.mapScale - 0.01);
   });
 });

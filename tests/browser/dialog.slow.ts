@@ -102,11 +102,11 @@ async function main(): Promise<number> {
   check(a.linkEndsWithRepo === true && a.linkStartsWithPage === true, 'share link is <page>?repo=sindresorhus/ky');
   check(a.qrIsLink === true, 'preview QR holds the dialog link');
   check(same(a.imageLangPressed, ['image-lang-ko']), `image language starts on the screen language 한국어 (got ${a.imageLangPressed})`);
-  check((a.previewHangulKo as number) > 5 && a.dateTextKo === '마지막 커밋 2026-12-19', `Korean preview with the Korean date line (got ${a.previewHangulKo}, ${a.dateTextKo})`);
+  check((a.previewHangulKo as number) > 5 && a.dateTextKo === '2026-12-19', `Korean preview with the date (the bare date since diff DF46) (got ${a.previewHangulKo}, ${a.dateTextKo})`);
   check((a.svgFileHangulKo as number) > 5, `Korean SVG file (got ${a.svgFileHangulKo} Hangul texts)`);
   check(same(a.imageLangPressedAfter, ['image-lang-en']), `English picked (got ${a.imageLangPressedAfter})`);
   check(a.previewHangul === 0, `English preview text elements have no Hangul (got ${a.previewHangul})`);
-  check(a.dateText === 'Last commit 2026-12-19', `poster date line from the one last-commit read (got ${a.dateText})`);
+  check(a.dateText === '2026-12-19', `poster date from the one last-commit read, the bare date since diff DF46 (got ${a.dateText})`);
   check(a.sizeText === ko.dialog.posterSize, `size line is the poster size (got ${a.sizeText})`);
   check(a.reasonShownPublic === false, 'no private-repository reason for a public repository');
   check(a.copiedIsLink === true && a.copyStatus === ko.download.copied, `「링크 복사」 copies the link and says so (got ${a.copyStatus})`);

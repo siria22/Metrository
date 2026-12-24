@@ -24,8 +24,11 @@ const art = (lang: Locale): ArtOptions => ({ theme: 'paper', aspect: 'auto', pos
 /** Poster units per Figma unit (the 384-wide frame drawn 1200 wide) and the cell padding (Figma 6). */
 const K = 1200 / 384;
 const CELL_PAD = 6 * K;
-/** Note size of the cells (Figma Poster/Note 8) and the Type cell's text width, as the brief gives it (371.9 at 25). */
-const NOTE_SIZE = 8 * K;
+/**
+ * Note size of the cells (Figma Poster/Note 6 since diff DF44, 8 before) and the Type cell's text width, as the brief
+ * gives it (371.9; the cell widths did not change).
+ */
+const NOTE_SIZE = 6 * K;
 const TEXT_W = 371.875;
 
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -119,7 +122,7 @@ function checkCell(svg: string, id: PosterIdentity, lang: Locale, what: string):
   for (const n of cell.notes) {
     // Each line fits the cell's text width and so draws at the note size, not shrunk to fit.
     expect(textAdvance(n.text, NOTE_SIZE), `${what}: ${n.text}`).toBeLessThanOrEqual(TEXT_W);
-    expect(n.size, `${what}: ${n.text}`).toBe(NOTE_SIZE);
+    expect(n.size, `${what}: ${n.text}`).toBe(Math.round(NOTE_SIZE * 10) / 10);
   }
   // A line breaks only where the next unit (a type name with its particle or comma, or a word) would not fit.
   for (const g of groups)
@@ -145,14 +148,14 @@ describe('DF26 the poster Type cell keeps a type name on one line, breaking befo
         expect(new Set(classified.map((l) => JSON.stringify(l))).size).toBe(1);
       });
 
-  it('DF39: where DF-J saw a name split, the Unclassified line now names no type; the mixed form breaks before its second name', () => {
+  it('DF39: where DF-J saw a name split, the Unclassified line now names no type; the mixed form keeps both names whole (DF44: 6-unit notes)', () => {
     const ko = { ...honoId, archetype: { primary: null, secondary: null }, combined: 'Unclassified', nearest: 'Hub City', degree: 'somewhat' as const };
-    expect(typeLines(posterWith(ko, 'ko')).notes.map((n) => n.text)).toEqual(['노선들이 허브 하나에 몰린', '모양에 조금 가까워요']);
+    expect(typeLines(posterWith(ko, 'ko')).notes.map((n) => n.text)).toEqual(['노선들이 허브 하나에 몰린 모양에 조금', '가까워요']);
     const en = { ...ko, nearest: 'Linear Town' };
-    expect(typeLines(posterWith(en, 'en')).notes.map((n) => n.text)).toEqual(['Somewhat close to a shape', 'where stations run in one long', 'chain']);
+    expect(typeLines(posterWith(en, 'en')).notes.map((n) => n.text)).toEqual(['Somewhat close to a shape where', 'stations run in one long chain']);
     const archetype = { primary: 'Hub City', secondary: 'Modular Metropolis' };
     const mixed = { ...honoId, archetype, combined: combinedName(archetype as never), nearest: 'Hub City', degree: 'fairly' as const };
-    expect(typeLines(posterWith(mixed, 'ko')).notes.map((n) => n.text)).toEqual(['Hub City에', 'Modular Metropolis 성격이', '섞인 구조예요']);
+    expect(typeLines(posterWith(mixed, 'ko')).notes.map((n) => n.text)).toEqual(['Hub City에 Modular Metropolis 성격이', '섞인 구조예요']);
     expect(typeLines(posterWith(mixed, 'en')).notes.map((n) => n.text)).toEqual(['Hub City with traits of', 'Modular Metropolis']);
   });
 

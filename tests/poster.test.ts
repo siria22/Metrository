@@ -7,6 +7,7 @@ import { imageCopy } from '../src/design/copy';
 import { identityPictures, pictureFor } from '../src/design/pictures';
 import { STRIP_G } from '../src/design/strip';
 import { tokens } from '../src/design/tokens';
+import { PNG_SCALE } from '../src/export';
 import { cityG, complexityOf, complexitySign, identityResult } from '../src/identity';
 import { ARCHETYPES } from '../src/identity/archetypes';
 import { withConfig } from '../src/ir/config';
@@ -149,13 +150,14 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     expect(all.filter((t) => HANGUL.test(t)).length).toBeGreaterThan(10);
   });
 
-  it('holds the repository name, the branch, the date line, every station name, the four slots and the scan line', () => {
+  it('holds the repository name, the branch, the date, every station name and the four slots; no scan line (DF45, DF46)', () => {
     const [, res] = RESULTS[0];
     const id = input(res).identity;
     const all = texts(renderArt(input(res), art()));
     expect(all).toContain('vitejs/vite');
-    expect(all).toContain('main');
-    expect(all).toContain('Last commit 2026-12-19');
+    // Diff DF44-DF46: the branch in parentheses after the name, the bare date.
+    expect(all).toContain('(main)');
+    expect(all).toContain('2026-12-19');
     for (const s of res.network.stations) expect(all, s.label).toContain(s.label);
     for (const slot of ['Type', 'City', 'Scale', 'Complexity']) expect(all).toContain(slot);
     // diff DF6: never Unclassified; the nearest type's name when no type is classified.
@@ -167,7 +169,7 @@ describe('poster SVG (M5, AC6-1 SVG part)', () => {
     expect(all.join(' ')).toContain(imageCopy.compare(id.complexity.nearest, complexitySign(id.complexity.g, cityG(id.complexity.nearest), id.complexity.relation)));
     expect(all).toContain(imageCopy.metroSource);
     expect(all).not.toContain('Drawn with Metrository');
-    expect(all).toContain('Scan to open the live map.');
+    expect(all).not.toContain('Scan to open the live map.');
   });
 
   it('draws a picture in the Type, City and Scale cells, the nearest city in the Complexity cell (DF4), one legend row per line, without page hit areas', () => {
@@ -235,8 +237,10 @@ describe('share-link QR on the poster (M5, uqr, OPEN D24)', () => {
       expect(box[0] + box[2] - (p.x + n * p.module)).toBeGreaterThanOrEqual(QR_QUIET * p.module);
       expect(p.y - box[1]).toBeGreaterThanOrEqual(QR_QUIET * p.module);
       expect(box[1] + box[3] - (p.y + n * p.module)).toBeGreaterThanOrEqual(QR_QUIET * p.module);
-      // The PNG is the poster at 2x (2400x3600), so a module of 2 units is 4 px, the floor RISKS K14 sets.
-      expect(p.module * 2).toBeGreaterThanOrEqual(4);
+      // The PNG is the poster at 2x (2400x3600), so a module of 2 units is 4 px, the floor RISKS K14 sets. Diff DF45
+      // shrinks the QR box to 28 Figma units (88): a link of version 4 (33 modules, 62 bytes) or less keeps 2-unit
+      // modules; the longest link (61 modules) gets 1-unit modules, 2 px in the PNG, under that floor (reported).
+      expect(p.module * PNG_SCALE).toBeGreaterThanOrEqual(n <= 33 ? 4 : 2);
     });
   }
 
@@ -245,11 +249,11 @@ describe('share-link QR on the poster (M5, uqr, OPEN D24)', () => {
     expect(encode(LONGEST, { ecc: 'M', border: 0 }).version).toBe(11);
   });
 
-  it('has no QR and no scan hint for a private repository (shareLink null)', () => {
+  it('has no QR for a private repository (shareLink null); no poster has a scan line since diff DF45', () => {
     const svg = renderArt(input(res), art({ shareLink: null }));
     expect(svg).not.toContain('class="qr"');
     expect(svg).not.toContain('crispEdges');
-    expect(texts(svg)).not.toContain(imageCopy.scanHint);
+    expect(svg).not.toContain('class="scan"');
     expect(texts(svg)).not.toContain(DRAWN_WITH);
   });
 });

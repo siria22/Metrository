@@ -2,6 +2,7 @@
 // It answers GitHub with a fake built from the ky fixture, drives the real screen (SC1, SC2, SC5) and POSTs what it
 // saw to /__dialog_result. Results are booleans and numbers only: the fake token never leaves this page.
 // v3 (S23): the poster date line is the map head's `text.hd-date` (src/render/render.ts `headLines`); v2 named it `text.date`.
+// Diff DF46: the poster draws it (src/render/poster.ts `pushPosterHead`) as the bare date in both image languages.
 // diff DF11: the dialog's 이미지 언어 starts on the screen language (Korean here); the driver reads the Korean poster,
 // then picks English and reads the English one.
 export {};
@@ -151,7 +152,7 @@ async function phaseA(): Promise<Record<string, unknown>> {
   r.svgFileHangulKo = textHangul(svgDoc(await (await lastDownload('sindresorhus-ky.svg')).text()));
   // Pick English: the preview and the files follow (diff DF11).
   click('[data-key="image-lang-en"]');
-  await waitFor('English poster', () => previewSvg()?.querySelector('text.hd-date')?.textContent?.startsWith('Last commit'));
+  await waitFor('English poster', () => /\bfiles?\b/.test(previewSvg()?.querySelector('text.hd-stats')?.textContent ?? ''));
   r.imageLangPressedAfter = pressed('image-lang');
   r.previewHangul = textHangul(previewSvg()!);
   r.dateText = previewSvg()!.querySelector('text.hd-date')?.textContent;
