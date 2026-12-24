@@ -310,7 +310,7 @@ export async function toggleScope(store: Store, deps: ScopeDeps, patch: { includ
     const back = withControls(store.get(), { includeTests: before.includeTests, defaultExcludes: before.defaultExcludes, scope: null });
     if (e instanceof EmptyMapError) store.set(withControls(back, { error: { kind: 'all-excluded' } }));
     else if (e instanceof TreeCheckError) store.set(withControls(back, { error: { kind: 'need', need: e.need } }));
-    else store.set({ ...back, failure: failureOf(e, `${view.owner}/${view.name}`) });
+    else store.set({ ...back, failure: failureOf(e, `${view.owner}/${view.name}`), limitScope: patch });
     return e;
   }
 }

@@ -33,6 +33,7 @@ import { buildGrowth, moreCommits, openGrowth } from './actions';
 import { fetchCommitPage } from '../source/github';
 import { closeGrowth, growthOpen, setGrowthIndex, togglePick } from './state';
 import { openLimitToken } from './state';
+import { openMapLimitToken } from './state';
 import { closeGuide, openGuide } from './state';
 import type { GrowthHandlers } from './view';
 import { screenCopy } from '../design/copy';
@@ -168,6 +169,11 @@ const on: Handlers = {
   // S25: SC6 token guide; the view moves focus into it and back to the opening link.
   openGuide: (opener) => store.set(openGuide(state, opener)),
   closeGuide: () => store.set(closeGuide(state)),
+  // Diff DF31: the token field inside the SC2 호출 한도 패널; focus goes into it, as on SC4.
+  mapLimitToken: () => {
+    store.set(openMapLimitToken(state));
+    focusKey('limit-token');
+  },
 };
 
 function draw(): void {

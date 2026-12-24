@@ -97,6 +97,10 @@ export interface AppState extends GrowthSlice {
   guide?: GuideState | null;
   /** Image language picked in the download dialog (diff DF11); absent until one is picked, so the image follows the screen language. */
   imageLocale?: Locale;
+  /** Diff DF31: 「토큰 넣기」 opened the token field inside the SC2 호출 한도 패널; it stays open for this map. */
+  limitToken?: boolean;
+  /** Diff DF31: the scope toggle the last failure blocked, which Enter in that field tries again; absent after a build. */
+  limitScope?: { includeTests?: boolean; defaultExcludes?: boolean } | null;
 }
 
 /** First screen language: the browser's, Korean for any `ko*` and English otherwise (SYSTEM §4-9, OPEN YT-7). */
@@ -144,7 +148,7 @@ export const toggleToken = (s: AppState, open = !s.tokenOpen): AppState => ({ ..
 export const goFirst = (s: AppState): AppState => ({ ...s, screen: 'first', dialog: null, tokenOpen: false });
 
 export function startBuild(s: AppState): AppState {
-  return { ...s, busy: true, failure: null, progress: { step: 1, done: 0, total: 0 }, dialog: null, growth: null };
+  return { ...s, busy: true, failure: null, progress: { step: 1, done: 0, total: 0 }, dialog: null, growth: null, limitScope: null };
 }
 
 /** Collection progress, or `draw` once the files are in and the map is being drawn. */
@@ -168,8 +172,11 @@ export function buildFailed(s: AppState, failure: Failure): AppState {
 
 /** A new map: SC2 with it, and no error left over (IA rule 「공유 링크로 열 때」). */
 export function mapReady(s: AppState, view: MapView): AppState {
-  return { ...s, busy: false, progress: null, failure: null, view, screen: 'map', tokenOpen: false };
+  return { ...s, busy: false, progress: null, failure: null, view, screen: 'map', tokenOpen: false, limitToken: false };
 }
+
+/** Diff DF31: 「토큰 넣기」 in the SC2 호출 한도 패널 opens the token field inside the panel, as on SC4 (openLimitToken). */
+export const openMapLimitToken = (s: AppState): AppState => (s.limitToken ? s : { ...s, limitToken: true });
 
 export function openDialog(s: AppState): AppState {
   if (!s.view) return s;

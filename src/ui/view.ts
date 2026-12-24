@@ -22,6 +22,7 @@ import { canBuildGrowth, commitRows, growthHasMore, growthModel, growthOpen, sna
 import { SNAPSHOT_CAP, type Snapshot } from '../growth';
 import { isLocked } from './state';
 import { noticeLimit } from './state';
+import type { Failure } from './state';
 import { deviceShareReady, facebookShareUrl, shareText, xShareUrl } from './share';
 
 export interface Handlers extends GrowthHandlers, ControlHandlers {
@@ -48,6 +49,8 @@ export interface Handlers extends GrowthHandlers, ControlHandlers {
   /** S25: opens the SC6 token guide; `opener` is the `data-key` of the link pressed, focused again on close. */
   openGuide(opener: string): void;
   closeGuide(): void;
+  /** Diff DF31: 「토큰 넣기」 in the SC2 호출 한도 패널 above the map; opens the token field inside the panel. */
+  mapLimitToken(): void;
 }
 
 export interface ViewEnv {
@@ -209,6 +212,9 @@ function loadPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   let notice: Child = null;
   if (s.busy && s.progress)
     notice = h('div', { class: 'progress', role: 'status', 'data-key': 'load-notice' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress));
+  else if (s.failure?.code === 'rate-limit')
+    // Diff DF31: the 호출 한도 패널; 「토큰 넣기」 moves focus to this panel's token field, and its Enter builds again.
+    notice = h('div', { class: 'load-notice', 'data-key': 'load-notice' }, limitPanel(s, c, on, s.failure.resetAt ?? null, { field: 'load-token' }));
   else if (s.failure)
     notice = h('div', { class: 'load-notice', 'data-key': 'load-notice' }, errorAlert(failureText(s, c, false)), s.failure.code === 'bad-token' && guideLink(c, on, 'guide-open-load-error'));
   return h(
@@ -299,7 +305,7 @@ function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
       bar(p),
     );
   }
-  if (s.failure?.code === 'rate-limit') return h('div', { class: 'notice-first', 'data-key': 'first-notice' }, limitPanel(s, c, on, s.failure.resetAt ?? null, null));
+  if (s.failure?.code === 'rate-limit') return h('div', { class: 'notice-first', 'data-key': 'first-notice' }, limitPanel(s, c, on, s.failure.resetAt ?? null, { field: 'token' }));
   if (s.failure)
     return h(
       'div',
@@ -310,33 +316,39 @@ function firstNotice(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   return h('div', { class: 'notice-first notice-empty', role: 'status', 'data-key': 'first-notice' });
 }
 
+/** Where 「토큰 넣기」 of the 호출 한도 패널 goes: a token field on screen, or a field inside the panel (diff DF31). */
+type LimitTokenSlot = { field: string } | { open: boolean; show: () => void; retry: () => void };
+
 /**
  * S31: the 호출 한도 패널 (Figma 152:855, SC1 189:374, SC4 189:606): the alert, then a box with the 60 and 5,000 lines,
- * the refill time (or the line without one) and two links (PRD R26, AC6-1). 「토큰 넣기」 on SC1 moves focus to the
- * token field always shown above (S25); on SC4 (`retry` given) it opens a token field inside the panel (Figma 189:650)
- * whose Enter is the notice's 다시 시도. The other link opens SC6.
+ * the refill time (or the line without one) and two links (PRD R26, AC6-1). 「토큰 넣기」 moves focus to a token field
+ * already on screen (`field`: SC1's always shown one, S25, or the SC2 load panel's, diff DF31); otherwise (SC4 and
+ * the SC2 notice above the map) it opens a token field inside the panel (Figma 189:650) whose Enter tries the blocked
+ * action again. The other link opens SC6.
  */
-function limitPanel(s: AppState, c: ScreenCopy, on: Handlers, resetAt: number | null, retry: (() => void) | null): HTMLElement {
+function limitPanel(s: AppState, c: ScreenCopy, on: Handlers, resetAt: number | null, slot: LimitTokenSlot): HTMLElement {
   const r = c.rateLimit;
-  const open = !!retry && !!s.growth?.limitToken;
+  const inPanel = 'retry' in slot ? slot : null;
+  const open = !!inPanel?.open;
   const addToken = h(
     'button',
     {
       type: 'button',
       class: 'btn btn-text',
       'data-key': 'limit-token-open',
-      'aria-expanded': retry ? String(open) : null,
-      'aria-controls': retry ? 'limit-token' : null,
+      'aria-expanded': inPanel ? String(open) : null,
+      'aria-controls': inPanel ? 'limit-token' : null,
       onclick: (e: Event) => {
-        if (retry) return on.growthToken();
-        (e.currentTarget as HTMLElement).closest('main')?.querySelector<HTMLInputElement>('[data-key="token"]')?.focus();
+        if (inPanel) return inPanel.show();
+        (e.currentTarget as HTMLElement).ownerDocument.querySelector<HTMLInputElement>(`[data-key="${'field' in slot ? slot.field : ''}"]`)?.focus();
       },
     },
     r.addToken,
   );
   const guide = h('button', { type: 'button', class: 'btn btn-text', 'aria-haspopup': 'dialog', 'data-key': 'guide-open-limit', onclick: () => on.openGuide('guide-open-limit') }, c.form.guideLink);
   let tokenBox: HTMLElement | null = null;
-  if (open && retry) {
+  if (open && inPanel) {
+    const retry = inPanel.retry;
     const input = h('input', {
       type: 'password',
       class: 'input',
@@ -412,9 +424,14 @@ function exampleNode(c: ScreenCopy, locale: Locale): HTMLElement {
 /** Error text: SC1 under the repository field, SC2 above the previous map with a note that it is the previous one. */
 function failureText(s: AppState, c: ScreenCopy, onMap: boolean): string {
   const f = s.failure!;
-  if (!onMap) return c.errors[f.code];
-  const text = f.code === 'not-found-or-private' ? c.map.notFound(f.repo) : c.errors[f.code];
+  if (!onMap) return errorText(c, f.code);
+  const text = f.code === 'not-found-or-private' ? c.map.notFound(f.repo) : errorText(c, f.code);
   return `${text} ${c.map.keptPrevious}`;
+}
+
+/** One error line by code. A rate limit opens the 호출 한도 패널 everywhere (diff DF31); its alert stands in here. */
+function errorText(c: ScreenCopy, code: Failure['code']): string {
+  return code === 'rate-limit' ? c.rateLimit.alert : c.errors[code];
 }
 
 /** Legend rows are picked under their own key, so only they open the folder tooltip. */
@@ -627,7 +644,12 @@ function mapScreen(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement {
   // keeps the control notices; a build started elsewhere (a shared link) still reports here.
   if (s.busy && s.progress && !s.tokenOpen)
     notice = h('div', { class: 'notice', role: 'status' }, h('div', { class: 'progress' }, h('p', { class: 'progress-text' }, stepText(c, s.progress)), bar(s.progress)));
-  else if (s.failure && !s.tokenOpen) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
+  else if (s.failure?.code === 'rate-limit' && !s.tokenOpen) {
+    // Diff DF31: the 호출 한도 패널, with a token field inside it whose Enter retries the scope toggle or the build.
+    const scope = s.limitScope;
+    const retry = () => (scope ? on.scope(scope) : on.build());
+    notice = h('div', { class: 'notice' }, h('div', { class: 'map-limit', 'data-slot': 'rate-limit-panel' }, limitPanel(s, c, on, s.failure.resetAt ?? null, { open: !!s.limitToken, show: () => on.mapLimitToken(), retry })));
+  } else if (s.failure && !s.tokenOpen) notice = h('div', { class: 'notice' }, errorAlert(failureText(s, c, true)));
   else notice = controlsNotice(s, c);
   const repo = `${view.owner}/${view.name}`;
   const ctl = controlsOf(s);
@@ -1121,7 +1143,7 @@ function growthNotice(s: AppState, m: GrowthModel, c: ScreenCopy, on: Handlers):
     return h(
       'div',
       { class: 'growth-notice growth-stop' },
-      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, limitPanel(s, c, on, limit, retry)),
+      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, limitPanel(s, c, on, limit, { open: !!s.growth?.limitToken, show: () => on.growthToken(), retry })),
       n.kind === 'stopped' && h('p', { class: 'muted' }, c.growth.stopped(n.code, n.picked, n.made)),
       retryButton(list ? 'growth-list-retry' : 'growth-retry', c.growth.retry, retry),
     );
@@ -1143,7 +1165,7 @@ function growthNotice(s: AppState, m: GrowthModel, c: ScreenCopy, on: Handlers):
     return h(
       'div',
       { class: 'growth-notice growth-stop' },
-      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, errorAlert(c.errors[n.code])),
+      h('div', { class: 'growth-limit', 'data-slot': 'rate-limit-panel' }, errorAlert(errorText(c, n.code))),
       h('p', { class: 'muted' }, c.growth.stopped(n.code, n.picked, n.made)),
       retryButton('growth-retry', c.growth.retry, () => on.buildGrowth()),
     );
@@ -1152,7 +1174,7 @@ function growthNotice(s: AppState, m: GrowthModel, c: ScreenCopy, on: Handlers):
   return h(
     'div',
     { class: 'growth-notice growth-alert-row' },
-    errorAlert(c.errors[n.failure.code]),
+    errorAlert(errorText(c, n.failure.code)),
     retryButton(list ? 'growth-list-retry' : 'growth-retry', c.growth.retry, () => (list ? on.moreCommits() : on.buildGrowth())),
   );
 }

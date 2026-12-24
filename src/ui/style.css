@@ -2153,3 +2153,9 @@ figure.example {
 .limit-body .field {
   align-self: stretch;
 }
+
+/* Diff DF31: the same panel in the SC2 notice column above the map, as wide as on SC4. */
+.map-limit {
+  width: 100%;
+  max-width: 520px;
+}

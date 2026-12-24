@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>DF31 SC2 rate-limit panel browser check</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      // A fake GitHub (diff DF31): 24 chained sources, a test, a config file and an examples folder. No request leaves
+      // the page. `window.__limit` spends the limit: 'anon' answers every tokenless api.github.com call 403 with
+      // x-ratelimit-remaining 0 and a reset time, 'anon-secondary' answers it 429 with retry-after (no time).
+      // `window.__spent` names a token whose calls (repository, tree, git/blobs) are answered 403 the same way.
+      // `window.__auth` records the token of each api.github.com call ('' without one).
+      const src = {};
+      for (let i = 0; i < 24; i++)
+        src[`${i < 12 ? 'src' : 'lib'}/m${i}.ts`] = i ? `import { x as y } from '${i === 12 ? '../src' : '.'}/m${i - 1}';\nexport const x = y + ${i};\n` : 'export const x = 0;\n';
+      const files = {
+        ...src,
+        'src/m3.test.ts': "import { x } from './m3';\n",
+        'vite.config.ts': "import { x } from './src/m2';\nexport default x;\n",
+        'examples/demo.ts': "import { x } from '../src/m5';\nexport const y = x;\n",
+        'examples/more.ts': "import { y } from './demo';\nexport const z = y;\n",
+      };
+      window.__limit = 'none';
+      window.__spent = null;
+      window.__auth = [];
+      window.__reset = Math.floor(Date.now() / 1000) + 3600;
+      const realFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (!/github/.test(url)) return realFetch(input, init);
+        const api = url.startsWith('https://api.github.com/');
+        const token = (new Headers(init?.headers).get('authorization') ?? '').replace(/^(Bearer|token) /i, '');
+        if (api) {
+          window.__auth.push(token);
+          const primary = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(window.__reset) };
+          if ((window.__limit === 'anon' && !token) || (token && token === window.__spent))
+            return new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: primary });
+          if (window.__limit === 'anon-secondary' && !token)
+            return new Response('{"message":"secondary rate limit"}', { status: 429, headers: { 'retry-after': '60', 'x-ratelimit-remaining': '42', 'x-ratelimit-reset': String(window.__reset) } });
+        }
+        if (url === 'https://api.github.com/repos/o/fixture') return new Response(JSON.stringify({ name: 'fixture', owner: { login: 'o' }, default_branch: 'main', private: false }));
+        if (url.startsWith('https://api.github.com/repos/o/fixture/git/trees/'))
+          return new Response(JSON.stringify({ sha: 't', truncated: false, tree: Object.keys(files).map((path) => ({ path, type: 'blob', size: files[path].length, sha: path })) }));
+        const blobs = 'https://api.github.com/repos/o/fixture/git/blobs/';
+        if (url.startsWith(blobs)) {
+          const path = decodeURIComponent(url.slice(blobs.length));
+          if (path in files) return new Response(files[path]);
+        }
+        const prefix = 'https://raw.githubusercontent.com/o/fixture/main/';
+        if (url.startsWith(prefix)) {
+          const path = decodeURIComponent(url.slice(prefix.length));
+          if (path in files) return new Response(files[path]);
+        }
+        return new Response('nope', { status: 404 });
+      };
+      addEventListener('error', (e) => realFetch('/__df31_result', { method: 'POST', body: JSON.stringify({ error: String(e.message) }) }));
+    </script>
+    <script type="module" src="/src/ui/main.ts"></script>
+    <script type="module" src="/tests/browser/df31.page.ts"></script>
+  </body>
+</html>
