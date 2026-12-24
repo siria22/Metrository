@@ -7,8 +7,8 @@
 // round caps on 45-degree angles, white stations with a dark rim, a larger rim for interchanges.
 // Since diff DF21 no picture has a pale city area behind it (Single City's wrapped the whole tile and read as a frame):
 // every slot draws lines and stations only, and Intercity Network keeps its dashed rail.
-// The Complexity slot has no table entry: the poster and the screen draw the nearest city (diff DF4) in this picture
-// style (`cityPicture`, diff DF36).
+// The Complexity slot has no table entry: the poster and the screen draw the nearest city (diff DF4) as the comparison
+// row's day drawing in a picture tile (`cityTileBody`, diff DF42 over DF36, DF43).
 
 export type PictureInk = 'indigo' | 'blue' | 'green' | 'amber';
 
@@ -36,7 +36,7 @@ export interface Picture {
 
 export const PICTURE_TILE = { width: 160, height: 120 } as const;
 export const PICTURE_LINE_WIDTH = 4;
-/** Radius and rim of an ordinary station and of an interchange, in tile units (the city drawing reuses them, DF36). */
+/** Radius and rim of an ordinary station and of an interchange, in tile units. */
 export const PICTURE_STATION = Object.freeze({ r: 3.3, w: 1.6 });
 export const PICTURE_INTERCHANGE = Object.freeze({ r: 5.5, w: 2 });
 

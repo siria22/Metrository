@@ -4,8 +4,8 @@
 // each (diff DF28, DF39), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
-import { CITY_ART, cityPicture } from '../design/city-art';
-import { imageCopies, type ImageCopy, type Locale } from '../design/copy';
+import { CITY_TILE_FIT, cityArtContent } from '../design/city-art';
+import { imageCopies, type CityId, type ImageCopy, type Locale } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
 import { tokens } from '../design/tokens';
@@ -151,7 +151,14 @@ const CELL_PAD = u(6);
 const CELL_RADIUS = u(3);
 const SLOT_H = u(28);
 const PIC_W = u(36);
+/**
+ * The Complexity cell's picture slot, wider than the others: its text column starts after it. Since diff DF43 its
+ * picture is a tile `PIC_W` wide at the slot's left, as the City picture above it; the slot keeps its width, so the
+ * cell's text and height, and the map above the cells, do not move.
+ */
 const STRIP_W = u(48);
+/** Diff DF43: the picture tiles' corner radius, the strip cards' `radius/xs` in poster units, as the cells' own. */
+const PIC_RADIUS = u(tokens.light['radius/xs']);
 const SLOT_GAP = u(6);
 const LABEL_SIZE = u(8);
 const VALUE_SIZE = u(10);
@@ -207,11 +214,17 @@ function wrap(text: string, size: number, width: number, bold: boolean, keep: re
   return lines;
 }
 
+/** Scale of a 160x120 picture tile drawn `PIC_W` wide, as the transform writes it (0.7), so the city fits the tile drawn. */
+const PIC_SCALE = Number(f(PIC_W / PICTURE_TILE.width));
+
+/** The background of a picture tile in tile units, rounded by `PIC_RADIUS` (diff DF43). */
+const tileRect = () => `<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" rx="${f(PIC_RADIUS / PIC_SCALE)}" fill="${tokens.palette.identity.tile}"/>`;
+
 /** One Identity picture tile at (x, y), scaled from the 160x120 tile to the picture slot width. */
 function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
   const c = tokens.palette.identity;
-  out.push(`<g class="pic" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_W / PICTURE_TILE.width)})">`);
-  out.push(`<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" fill="${c.tile}"/>`);
+  out.push(`<g class="pic" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_SCALE)})">`);
+  out.push(tileRect());
   for (const d of pic.rails) {
     out.push(`<path d="${d}" fill="none" stroke="${c.rail}" stroke-width="${PICTURE_LINE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`);
     out.push(`<path d="${d}" fill="none" stroke="${c.tile}" stroke-width="1.5" stroke-dasharray="4 3" stroke-linejoin="round"/>`);
@@ -223,20 +236,14 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
 }
 
 /**
- * Diff DF36: one picture tile unit in city drawing units on the poster, the tile drawn `PIC_W` wide and the city
- * drawing `STRIP_W` wide, so the city's lines and marks come out as wide as the other three pictures'.
+ * The Complexity picture (ledger diff DF4): the nearest comparison city's day drawing (`cityArt(id, 'paper')`, drawn
+ * without a nested svg: `cityArtContent`) in a picture tile the size of the other three cells' at (x, y), fitted and
+ * centred as on the screen (diff DF42 over DF36, DF43: `CITY_TILE_FIT`), the same in both map themes.
  */
-export const POSTER_CITY_UNIT = PIC_W / PICTURE_TILE.width / (STRIP_W / CITY_ART.width);
-
-/**
- * The Complexity picture (ledger diff DF4): the nearest comparison city's drawing as inline vector, as wide as the
- * picture slot and centred in its height, in the Identity picture style of the other three cells (M9 `cityPicture`,
- * diff DF36), the same in both map themes.
- */
-function pushCity(out: string[], svg: string, x: number, y: number): void {
-  const k = STRIP_W / CITY_ART.width;
-  const top = y + (SLOT_H - CITY_ART.height * k) / 2;
-  out.push(`<g class="city" transform="translate(${f(x)} ${f(top)}) scale(${Math.round(k * 10000) / 10000})">${svg}</g>`);
+function pushCity(out: string[], id: CityId, x: number, y: number): void {
+  const { scale, x: fx, y: fy } = CITY_TILE_FIT;
+  out.push(`<g class="pic-city" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_SCALE)})">${tileRect()}</g>`);
+  out.push(`<g class="city" transform="translate(${f(x + fx * PIC_SCALE)} ${f(y + fy * PIC_SCALE)}) scale(${Math.round(scale * PIC_SCALE * 10000) / 10000})" data-city="${id}">${cityArtContent(id, 'paper')}</g>`);
 }
 
 /** What one Identity cell says: its slot name, its value and the note lines under it. */
@@ -459,7 +466,7 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary ?? identity.nearest), x, picTop(y)));
   pushCell(out, ink, 'urban', cells[1], col2, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, picTop(y)));
   pushCell(out, ink, 'scale', cells[2], PAD, rowTop2, row2, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, picTop(y)));
-  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, cityPicture(c.nearest, POSTER_CITY_UNIT), x, y));
+  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, c.nearest, x, picTop(y)));
   out.push('</g>');
 
   // Tail: for a public repository, the scan line and the QR of the share link; nothing else.

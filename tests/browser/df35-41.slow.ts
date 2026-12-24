@@ -10,8 +10,10 @@
  * 1440 in dark mode), in the day and the night theme, in Korean and in English, and reads:
  *  - DF35: the comparison sentence stands space/4 above its row of drawings (16px, 12px in the dark token set), where
  *    it stood space/2 (8px, 6px).
- *  - DF36: the complexity card's city picture has the Identity picture tile and inks, the same in both map themes, and
- *    its lines are as wide on screen as the type picture's beside it.
+ *  - DF42 (replaces DF36): the complexity card's city picture is the comparison row's day drawing on the picture tile,
+ *    the same in both map themes.
+ *  - DF43: the four grid cards' pictures (type, city, scale, complexity) have one box, equal width and height at 4:3,
+ *    and the computed corner radius radius/xs (3px) on all four corners.
  *  - DF37: the comparison row draws water in the theme's water colour.
  *  - DF40: the complexity value 「G: 역 x개, 노선 y개」 / 「G: x stations, y lines」 stays inside its box, breaking only
  *    between its units (the G, each count with its noun).
@@ -25,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as netServer } from 'node:net';
 import { createServer, type Plugin } from 'vite';
-import { CITY_SKETCHES } from '../../src/design/city-art';
+import { CITY_SKETCHES, cityArt } from '../../src/design/city-art';
 import { screenCopy, type CityId } from '../../src/design/copy';
 import { tokens } from '../../src/design/tokens';
 import { scoreUnits } from '../../src/render/poster';
@@ -143,7 +145,6 @@ const nodeCard = (repo: string, lang: 'ko' | 'en') => {
   return identityCard(viewOf(collectionOf(raw), drawMap(engine, raw, mapConfig())).identity, screenCopy[lang], repo);
 };
 const identity = tokens.palette.identity;
-const PICTURE = new Set([identity.tile, identity.water, identity.rail, identity.station, identity.stationStroke, ...Object.values(identity.lines)]);
 const VALUE = { ko: /^[\d,]+: 역 [\d,]+개, 노선 [\d,]+개$/, en: /^[\d,]+: [\d,]+ stations?, [\d,]+ lines?$/ };
 
 async function main(): Promise<number> {
@@ -175,6 +176,7 @@ async function main(): Promise<number> {
       ['honojs/hono', 1440, true],
     ];
     const gaps: string[] = [];
+    const boxes: string[] = [];
     for (const [repo, width, dark] of runs) {
       const name = `${repo}@${width}${dark ? ' dark' : ''}`;
       const r = await runPage(browser, `${base}?repo=${repo}`, width, dark);
@@ -202,11 +204,20 @@ async function main(): Promise<number> {
         check(m.valueLines && m.valueLines.textRight <= m.valueLines.boxRight + 0.5, `${where}: value text inside its box (${m.valueLines?.textRight} / ${m.valueLines?.boxRight})`);
         check(m.valueScroll && m.valueScroll.scrollWidth <= m.valueScroll.clientWidth, `${where}: value does not scroll (${JSON.stringify(m.valueScroll)})`);
         check((m.phrases ?? []).every((p: any) => p.box.right <= m.itemBox.right + 0.5), `${where}: every phrase inside the card`);
-        // DF36: the city picture in the picture style, lines as wide as the type picture's.
+        // DF42: the city picture is the comparison row's day drawing on the picture tile, in both map themes.
         const city = m.city ?? {};
-        check(city.tile === identity.tile && (city.colours ?? []).every((x: string) => PICTURE.has(x)), `${where}: city picture in picture colours (${city.tile}, ${city.colours})`);
-        check(Math.abs(city.lineWidth - m.type?.lineWidth) <= 0.15, `${where}: city lines ${city.lineWidth}px on screen as the type picture's ${m.type?.lineWidth}px`);
+        const dayColours = city.id ? [...new Set([...cityArt(city.id, 'paper').matchAll(/(?:fill|stroke)="(#[0-9A-Fa-f]{6})"/g)].map((x) => x[1]))].sort() : [];
+        check(city.tile === identity.tile, `${where}: city picture on the picture tile (DF42, ${city.tile})`);
+        check(dayColours.length > 0 && JSON.stringify([...(city.artColours ?? [])].sort()) === JSON.stringify(dayColours), `${where}: city picture draws cityArt(${city.id}, paper) colours (DF42, ${city.artColours} / ${dayColours})`);
+        check(city.svgCount === 1, `${where}: city picture is one svg element (DF42, ${city.svgCount})`);
         if (part === 'koNight') check(JSON.stringify(city.colours) === JSON.stringify(r.koDay?.city?.colours), `${where}: the city picture is the same in both themes`);
+        // DF43: one picture box for the four cards, rounded by radius/xs.
+        const pics: { slot: string; box: { width: number; height: number } | null; radius: string[] | null }[] = m.pictures ?? [];
+        const first = pics[0]?.box;
+        check(pics.length === 4 && pics.every((p) => p.box && first && Math.abs(p.box.width - first.width) <= 0.5 && Math.abs(p.box.height - first.height) <= 0.5), `${where}: four picture boxes equal (DF43, ${pics.map((p) => `${p.slot} ${p.box?.width}x${p.box?.height}`).join(', ')})`);
+        check(first && first.width > 0 && Math.abs(first.width / first.height - 4 / 3) < 0.02, `${where}: picture box 4:3 (DF43, ${first?.width}x${first?.height})`);
+        check(pics.every((p) => p.radius?.every((x) => x === `${space['radius/xs']}px`)), `${where}: picture corners ${space['radius/xs']}px (DF43, ${pics.map((p) => `${p.slot} ${p.radius}`).join(', ')})`);
+        if (part === 'koDay') boxes.push(`${name} ${first?.width}x${first?.height} r ${pics[0]?.radius?.[0]}`);
         // DF37: water in the comparison row in the theme's water colour, when a city of the row has water.
         const map = tokens.palette.map[theme];
         const rowCities: CityId[] = m.rowCities ?? [];
@@ -229,9 +240,10 @@ async function main(): Promise<number> {
           check(ratio >= 3, `${where}: ${key} icon at 3:1 or more on its button (${ratio.toFixed(2)})`);
         }
       }
-      console.log(`${name}: value ko 「${r.koDay?.value}」 lines ${JSON.stringify(r.koDay?.valueLines?.lines)}, en 「${r.enDay?.value}」 lines ${JSON.stringify(r.enDay?.valueLines?.lines)}, row ${r.koDay?.rowCities}, city ${r.koDay?.city?.id} line ${r.koDay?.city?.lineWidth}px vs type ${r.koDay?.type?.lineWidth}px`);
+      console.log(`${name}: value ko 「${r.koDay?.value}」 lines ${JSON.stringify(r.koDay?.valueLines?.lines)}, en 「${r.enDay?.value}」 lines ${JSON.stringify(r.enDay?.valueLines?.lines)}, row ${r.koDay?.rowCities}, city ${r.koDay?.city?.id}`);
     }
     console.log(`df35-41.slow DF35 gaps: ${gaps.join(', ')}`);
+    console.log(`df35-41.slow DF43 picture boxes: ${boxes.join(', ')}`);
     console.log(`df35-41.slow: ${asserts - failures.length}/${asserts} assertions passed (${browser})`);
     for (const f of failures) console.error(`FAIL ${f}`);
     return failures.length ? 1 : 0;

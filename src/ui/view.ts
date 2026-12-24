@@ -5,7 +5,7 @@ import { localeNames, screenCopy, type CityId, type Locale, type ScreenCopy } fr
 import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
 import { complexityRow, identityCard, typePicture, type CardItem, type CardSlot } from './card';
-import { cardCityPicture, pictureSvg } from './picture';
+import { cityPictureSvg, pictureSvg } from './picture';
 import { cityArt } from '../design/city-art';
 import { APP_VERSION } from './version';
 import { tokens } from '../design/tokens';
@@ -556,14 +556,14 @@ function zoomBar(zoom: ZoomControl, c: ScreenCopy): HTMLElement {
 }
 
 /**
- * Pictures of the four grid cards (DF22): the complexity card shows the nearest city's drawing, as the poster cell
- * does, in the picture style of the other three (diff DF36), whatever the map theme.
+ * Pictures of the four grid cards (DF22): the complexity card shows the nearest city's day drawing, as the poster cell
+ * does, whatever the map theme (diff DF42), in the same tile box as the other three (DF43).
  */
 const PICTURES: Record<Exclude<CardSlot, 'comparison'>, (view: MapView) => string> = {
   type: (v) => pictureSvg(pictureFor('type', typePicture(v.identity))),
   urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
-  complexity: (v) => cardCityPicture(v.identity.complexity.nearest),
+  complexity: (v) => cityPictureSvg(v.identity.complexity.nearest),
 };
 
 /** A drawing of the complexity row, hidden from screen readers: the name under it says what it is. */
@@ -622,7 +622,7 @@ function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLEle
   const repo = `${view.owner}/${view.name}`;
   const items = identityCard(view.identity, c, repo);
   const card = (item: CardItem, slot: Exclude<CardSlot, 'comparison'>) => {
-    const pic = h('div', { class: slot === 'complexity' ? 'pic pic-city' : 'pic' });
+    const pic = h('div', { class: 'pic' });
     pic.append(svgElement(PICTURES[slot](view)));
     const value = slot === 'complexity' ? phraseNodes(item.value) : [item.value];
     return h(

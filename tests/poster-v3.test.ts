@@ -313,7 +313,7 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
 
     it(`${repo}: I-1n the Complexity cell holds the nearest city's drawing (DF4), no strip, no bar`, () => {
       const b = cells[3];
-      const drawings = [...b.matchAll(/<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)"><svg [^>]*data-city="([\w-]+)"/g)];
+      const drawings = [...b.matchAll(/<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)" data-city="([\w-]+)">/g)];
       expect(drawings.map((d) => d[4])).toEqual([view.identity.complexity.nearest]);
       expect(b).not.toMatch(/strip-card|strip-mark|class="pic"/);
     });
