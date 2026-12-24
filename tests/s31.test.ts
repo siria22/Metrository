@@ -2,7 +2,6 @@
 // the failure that carries it, the SC4 notice that opens the panel and its token field, and the retry with a token
 // (same picks, same blob cache). The screen side is tests/browser/s31.slow.ts (SC1) and tests/browser/growth.slow.ts
 // (SC4). Only the fake token github_pat_FAKE_FOR_QA_ONLY is used; nothing calls the real GitHub.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { screenCopy } from '../src/design/copy';
 import type { GrowthOptions, GrowthSeries } from '../src/growth';
@@ -26,6 +25,7 @@ import {
   type GrowthNotice,
 } from '../src/ui/state';
 import { loadFixture } from './fixtures';
+import { SC1_ERROR_FRAME, SC4_ERROR_FRAME } from './fixtures/ia-rate-limit';
 
 const ko = screenCopy.ko;
 const en = screenCopy.en;
@@ -49,10 +49,9 @@ function store(start: AppState): Store {
 }
 
 describe('panel copy (ia.json SC1 오류, SC4 오류; Figma 152:855)', () => {
-  const ia = JSON.parse(readFileSync('docs/v3-screen-polish/ia.json', 'utf8'));
-  const screens = ia.screens as { id?: string; copy: Record<string, string[]> }[];
-  const sc1 = screens[0].copy['오류'];
-  const sc4 = screens[3].copy['오류'];
+  // The two frames as exported in docs/v3-screen-polish/ia.json (IA 0.1.8), snapshotted in tests/fixtures/ia-rate-limit.ts.
+  const sc1 = SC1_ERROR_FRAME;
+  const sc4 = SC4_ERROR_FRAME;
 
   it('has the alert, the title, the 60 and 5,000 lines and both links of the frames', () => {
     for (const frame of [sc1, sc4]) {
