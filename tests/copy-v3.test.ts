@@ -63,10 +63,11 @@ describe('closeness words and city descriptions (R14, R15, OPEN D5)', () => {
     expect(ko.identity.closeness).toEqual({ somewhat: '조금', fairly: '꽤', very: '상당히' });
     expect(en.identity.closeness).toEqual({ somewhat: 'Somewhat', fairly: 'Fairly', very: 'Very' });
     // DF28: the plain closeness line is gone (a classified type's value already names the type); what is left is the
-    // Unclassified line with the nearest type's shape, which still ends in the degree word and the type, no number.
-    expect(ko.identity.closeToShape('Modular Metropolis', 'somewhat')).toBe('단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 조금 가까워요');
-    expect(imageCopy.closeToShape('Modular Metropolis', 'somewhat')).toBe('Somewhat close to Modular Metropolis, where stations form several close-knit groups');
-    expect(imageCopy.closeToShape('Grid City', 'very')).toBe('Very close to Grid City, where links spread evenly');
+    // Unclassified line with the nearest type's shape and the degree word, no number. DF39: and no type name, which
+    // the value already says.
+    expect(ko.identity.closeToShape('Modular Metropolis', 'somewhat')).toBe('단단히 묶인 부분 여러 개로 나뉜 모양에 조금 가까워요');
+    expect(imageCopy.closeToShape('Modular Metropolis', 'somewhat')).toBe('Somewhat close to a shape where stations form several close-knit groups');
+    expect(imageCopy.closeToShape('Grid City', 'very')).toBe('Very close to a shape where connections spread evenly');
     for (const tree of [ko.identity, en.identity, imageCopies.en, imageCopies.ko]) expect(Object.keys(tree)).not.toContain('closeTo');
   });
 });
@@ -79,16 +80,18 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
       expect(new Set(Object.values(tree)).size).toBe(15);
     }
     for (const id of CITY_IDS) {
-      expect(ko.identity.metros[id], id).toMatch(/지하철$/);
+      // DF38: Korean names the metro by its city alone; English keeps the proper name.
+      expect(ko.identity.metros[id], id).toBe(ko.identity.cities[id]);
+      expect(ko.identity.metros[id], id).not.toMatch(/지하철/);
       expect(en.identity.metros[id], id).toMatch(/^[A-Z]/);
     }
   });
 
   it('writes the three relations as ia.json SC2.7 and SC5.2 and PRD R19 put them', () => {
-    // DF4: the subject is 「이 저장소는」, the like form quotes the metro in double quotes.
-    expect(ko.identity.compare('osaka', 'like')).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
-    expect(ko.identity.compare('hong-kong', 'simpler')).toBe('이 저장소는 홍콩 지하철보다 단순해요');
-    expect(ko.identity.compare('new-york', 'more')).toBe('이 저장소는 뉴욕 지하철보다 복잡해요');
+    // DF4: the subject is 「이 저장소는」, the like form quotes the metro in double quotes. DF38: the city alone.
+    expect(ko.identity.compare('osaka', 'like')).toBe('이 저장소는 "오사카"만큼 복잡해요');
+    expect(ko.identity.compare('hong-kong', 'simpler')).toBe('이 저장소는 홍콩보다 단순해요');
+    expect(ko.identity.compare('new-york', 'more')).toBe('이 저장소는 뉴욕보다 복잡해요');
     expect(en.identity.compare('osaka', 'like')).toBe('This repository is as complex as the Osaka Metro');
     // diff DF5: the poster writes a sign and the metro name, without "the".
     expect(imageCopy.compare('osaka', '=')).toBe('= Osaka Metro');
@@ -96,11 +99,11 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
     expect(imageCopy.compare('seoul', '≥')).toBe('≥ Seoul Metro');
     expect(imageCopy.compare('hong-kong', '<')).toBe('< Hong Kong MTR');
     expect(imageCopy.compare('new-york', '>')).toBe('> New York City Subway');
-    expect(imageCopies.ko.compare('seoul', '=')).toBe('= 서울 지하철');
-    expect(imageCopies.ko.compare('hong-kong', '<')).toBe('< 홍콩 지하철');
-    expect(imageCopies.ko.compare('new-york', '>')).toBe('> 뉴욕 지하철');
-    expect(imageCopy.measuredAgainst).toBe('Measured against 15 real metro maps');
-    expect(imageCopies.ko.measuredAgainst).toBe('실제 지하철 노선도 15곳과 비교했어요');
+    expect(imageCopies.ko.compare('seoul', '=')).toBe('= 서울');
+    expect(imageCopies.ko.compare('hong-kong', '<')).toBe('< 홍콩');
+    expect(imageCopies.ko.compare('new-york', '>')).toBe('> 뉴욕');
+    // DF40 with DF22: the sign line is the Complexity cell's note, so the old note line is gone.
+    expect('measuredAgainst' in imageCopy || 'measuredAgainst' in imageCopies.ko).toBe(false);
     expect('stripCaption' in ko.identity || 'stripCaption' in en.identity).toBe(false);
   });
 
@@ -113,7 +116,7 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
     const fresh = [
       ...Object.values(ko.identity.metros), ...Object.values(en.identity.metros),
       ko.identity.metroSource, en.identity.metroSource, imageCopy.metroSource,
-      ...Object.values(ko.identity.cities), ...Object.values(en.identity.cities), ko.identity.here, en.identity.here, ko.identity.score(24.4), en.identity.score(24.4),
+      ...Object.values(ko.identity.cities), ...Object.values(en.identity.cities), ko.identity.here, en.identity.here, ko.identity.score(24.4, 80, 12), en.identity.score(24.4, 80, 12),
       ...D5.flatMap(([, , k, e]) => [k, e]),
     ];
     for (const s of fresh) expect(s).not.toMatch(/—| · |!/);

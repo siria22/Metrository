@@ -276,10 +276,12 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(cells.map((b) => cellText(b, 'slot')[0])).toEqual(['Type', 'City', 'Scale', 'Complexity']);
       expect(cellText(cells[1], 'note').join(' ')).toBe(imageCopy.urbanLine(view.identity.urban));
       expect(cellText(cells[2], 'note').join(' ')).toBe(imageCopy.scaleLine(view.identity.scale));
-      expect(cellText(cells[3], 'note').join(' ')).toBe(imageCopy.measuredAgainst);
+      // DF40 with DF22: the Complexity note is the sign line (the old measured-against line is gone).
+      const c = view.identity.complexity;
+      expect(cellText(cells[3], 'note').join(' ')).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
     });
 
-    it(`${repo}: I-1l (diff DF6, DF7, DF25, DF28) the Type value is a type name; a classified one's note is its structure line alone, an Unclassified one's the unique-shape line, then the degree word and the nearest type`, () => {
+    it(`${repo}: I-1l (diff DF6, DF7, DF25, DF28, DF39) the Type value is a type name; a classified one's note is its structure line alone, an Unclassified one's the degree word with the nearest type's shape`, () => {
       const id = view.identity;
       const value = cellText(cells[0], 'value').join(' ');
       expect(value).toBe(id.archetype.primary === null ? id.nearest : id.combined);
@@ -287,8 +289,9 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       const note = cellText(cells[0], 'note').join(' ');
       if (id.archetype.primary === null) {
         const closeness = imageCopy.closeToShape(id.nearest, id.degree);
-        expect(note).toBe(`${imageCopy.uniqueShape} ${closeness}`);
-        expect(closeness).toMatch(/^(Somewhat|Fairly|Very) close to /);
+        expect(note).toBe(closeness);
+        expect(closeness).toMatch(/^(Somewhat|Fairly|Very) close to a shape where /);
+        expect(note).not.toContain(id.nearest);
       } else {
         const first = imageCopy.typeLine(id.archetype.primary, id.archetype.secondary);
         expect(first.length).toBeGreaterThan(0);
@@ -298,12 +301,14 @@ describe('AC7-1 poster (PRD R12, R28, R29, R30; Figma 153:2138)', () => {
       expect(note).not.toMatch(/\d%|next|Next/);
     });
 
-    it(`${repo}: I-1m (diff DF5) the Complexity value is the sign and the metro name`, () => {
+    it(`${repo}: I-1m (diff DF5, DF40) the Complexity value is the score card's, over the sign and the metro name`, () => {
       const c = view.identity.complexity;
-      const value = cellText(cells[3], 'value').join(' ');
-      expect(value).toMatch(/^(= |≤ |≥ |< Hong Kong MTR$|> New York City Subway$)/);
-      expect(value).not.toMatch(/\bthe\b/i);
-      expect(value).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
+      // DF40: the value is the G with the stations and lines it counted, as on the screen card (DF22).
+      expect(cellText(cells[3], 'value').join(' ')).toBe(imageCopy.score(c.g, c.parts.S, c.parts.L));
+      const note = cellText(cells[3], 'note').join(' ');
+      expect(note).toMatch(/^(= |≤ |≥ |< Hong Kong MTR$|> New York City Subway$)/);
+      expect(note).not.toMatch(/\bthe\b/i);
+      expect(note).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
     });
 
     it(`${repo}: I-1n the Complexity cell holds the nearest city's drawing (DF4), no strip, no bar`, () => {
@@ -336,9 +341,11 @@ describe('DF11 Korean image text (image language 한국어)', () => {
       expect(cells.map((b) => cellText(b, 'slot')[0])).toEqual(['유형', '도시 구성', '규모', '복잡도']);
       expect(cellText(cells[1], 'note').join(' ')).toBe(ko.urbanLine(view.identity.urban));
       expect(cellText(cells[2], 'note').join(' ')).toBe(ko.scaleLine(view.identity.scale));
-      expect(cellText(cells[3], 'note').join(' ')).toBe(ko.measuredAgainst);
+      // DF40: the score over the sign line, the city named alone (DF38).
       const c = view.identity.complexity;
-      expect(cellText(cells[3], 'value').join(' ')).toBe(ko.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
+      expect(cellText(cells[3], 'value').join(' ')).toBe(ko.score(c.g, c.parts.S, c.parts.L));
+      expect(cellText(cells[3], 'note').join(' ')).toBe(ko.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
+      expect(cellText(cells[3], 'note').join(' ')).not.toContain('지하철');
       expect(texts.find((t) => t.cls === 'scan')!.text).toBe(ko.scanHint);
       expect(texts.find((t) => t.cls === 'source')!.text).toBe(ko.metroSource);
     });

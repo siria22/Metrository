@@ -218,7 +218,9 @@ async function main(): Promise<number> {
     check(sh.heads === 0 && JSON.stringify(sh.paperParts) === JSON.stringify(['example-lines' + (sh.list?.shown ? '' : ' example-lines-off'), 'example']) && !/user\/|Metrository|Every repository|노선|파일|역 \d/.test(paperText), `DF23: no head over the map, the paper holds the line list and the map only (${sh.heads}, ${sh.paperParts}, ${paperText.slice(0, 60)})`);
     check(sh.list?.hidden === 'true' && sh.cardsHidden === 'true', 'DF17, DF23: line list and cards are hidden from screen readers (the slot name speaks for the block)');
     check(JSON.stringify(sh.cardSlots) === JSON.stringify(['유형', '도시 구성', '규모', '복잡도']) && sh.cardPictures === 4 && sh.cardSets === 3, `DF17: four cards with a picture each, one set per example (${sh.cardSlots}, ${sh.cardPictures}, ${sh.cardSets})`);
-    check(sh.cardValues?.[3]?.startsWith('<'), `DF17: the complexity card signs the example simpler than every city (${sh.cardValues})`);
+    // DF40: the complexity value is the score 「7: 역 14개, 노선 5개」, its note the sign line (DF22).
+    check(/^\d+: 역 \d+개, 노선 \d+개$/.test(sh.cardValues?.[3] ?? ''), `DF40: the complexity card value is the G with its counts (${sh.cardValues})`);
+    check(sh.cardNotes?.[3]?.length === 1 && sh.cardNotes[3][0]?.startsWith('<'), `DF17: the complexity card signs the example simpler than every city (${JSON.stringify(sh.cardNotes?.[3])})`);
     const rowsOf = (i: number) => exampleLineRows(EXAMPLE_MAPS[i]).map((row) => row.name).join(',');
     check([0, 1, 2, 0].every((ex, i) => sets[i]?.lines === rowsOf(ex)), `DF23: the line list names each example's lines as its station names come in (${sets.map((s) => s.lines)})`);
     const fits = (l: Report) => l.fig && l.list && (l.fig.width - l.list.width - LIST_GAP - 480 * l.scale) / 2 >= LIST_PAD;

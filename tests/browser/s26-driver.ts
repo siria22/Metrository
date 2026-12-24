@@ -164,6 +164,7 @@ async function move(r: Measured): Promise<void> {
     list: listState(),
     cardSlots: $$(`${SHOWN} .example-slot`).map((t) => t.textContent),
     cardValues: $$(`${SHOWN} .example-value`).map((t) => t.textContent),
+    cardNotes: $$(SHOWN).map((c) => [...c.querySelectorAll('.example-note')].map((t) => t.textContent)),
     cardPictures: $$(`${SHOWN} .example-pic svg`).length,
     cardSets: $$('.example-card-set').length,
     cardsHidden: $('.example-cards')?.getAttribute('aria-hidden'),

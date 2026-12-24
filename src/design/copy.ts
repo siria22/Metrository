@@ -81,11 +81,12 @@ export type CityId = (typeof CITY_IDS)[number];
 const closenessKo: Record<Closeness, string> = { somewhat: '조금', fairly: '꽤', very: '상당히' };
 const closenessEn: Record<Closeness, string> = { somewhat: 'Somewhat', fairly: 'Fairly', very: 'Very' };
 
-// Diff DF25, DF28: the screen card, the first screen's example cards and the poster Type cell write the same type
+// Diff DF25, DF28, DF39: the screen card, the first screen's example cards and the poster Type cell write the same type
 // lines. Classified: the type's structure sentence alone (DF28 dropped the closeness line, which repeated the value).
-// Unclassified: the unique-shape line, then a closeness line that carries the nearest type's shape.
+// Unclassified: one closeness line with the nearest type's shape and no type name, since the value already names the
+// type (DF39 dropped the unique-shape line of DF7, which read against that value).
 
-/** Each type's shape as a modifier before its name, cut from the `ARCHETYPE_KO` sentences (Sirius 2026-12-23, DF25). */
+/** Each type's shape as a modifier before 「모양」, cut from the `ARCHETYPE_KO` sentences (Sirius 2026-12-23, DF25, DF39). */
 const ARCHETYPE_SHAPE_KO: Record<string, string> = {
   'Hub City': '노선들이 허브 하나에 몰린',
   'Linear Town': '한 줄로 길게 이어진',
@@ -95,44 +96,26 @@ const ARCHETYPE_SHAPE_KO: Record<string, string> = {
   'Branching City': '분기 지점마다 갈라지는',
 };
 /**
- * The same shapes in English, a where-clause after the type's name, worded after `ARCHETYPE_EN` (DF25). Grid City
- * says links and Modular Metropolis says form, so the poster Type cell takes a line less at the 25 note size.
+ * The same shapes in English, a where-clause after 「a shape」, worded after `ARCHETYPE_EN` (DF25, DF39). Modular
+ * Metropolis says form, so the poster Type cell takes a line less at the 25 note size.
  */
 const ARCHETYPE_SHAPE_EN: Record<string, string> = {
   'Hub City': 'lines gather at one hub',
   'Linear Town': 'stations run in one long chain',
   'Loop Network': 'many lines loop back around',
-  'Grid City': 'links spread evenly',
+  'Grid City': 'connections spread evenly',
   'Modular Metropolis': 'stations form several close-knit groups',
   'Branching City': 'lines split at every junction',
 };
 /** The type's structure sentence, or the mixed form when a second type shows (S29, OPEN YT-24). */
 const typeGlossKo = (primary: string, secondary: string | null) => (secondary ? `${primary}에 ${secondary} 성격이 섞인 구조예요` : (ARCHETYPE_KO[primary] ?? ''));
 const typeGlossEn = (primary: string, secondary: string | null) => (secondary ? `${primary} with traits of ${secondary}` : (ARCHETYPE_EN[primary] ?? ''));
-/** The nearest type and how close it is, no number (PRD R14, ia.json SC2.7): the tail of `closeToShape*` (DF28). */
+/** The nearest type and how close it is, no number (PRD R14, ia.json SC2.7): `closeToShape*` for a type with no shape. */
 const closeToKo = (type: string, closeness: Closeness) => `${type}에 ${closenessKo[closeness]} 가까워요`;
 const closeToEn = (type: string, closeness: Closeness) => `${closenessEn[closeness]} close to ${type}`;
-/** DF25: the closeness line with the nearest type's shape: 「연결이 고르게 퍼진 Grid City에 조금 가까워요」. */
-const closeToShapeKo = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_KO[type] ? `${ARCHETYPE_SHAPE_KO[type]} ${closeToKo(type, closeness)}` : closeToKo(type, closeness));
-const closeToShapeEn = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_EN[type] ? `${closeToEn(type, closeness)}, where ${ARCHETYPE_SHAPE_EN[type]}` : closeToEn(type, closeness));
-/** Each city's metro by its screen name. Korean says 지하철 for every one (COPY §2 `metroRef`). */
-const metroKo: Record<CityId, string> = {
-  'new-york': '뉴욕 지하철',
-  paris: '파리 지하철',
-  seoul: '서울 지하철',
-  tokyo: '도쿄 지하철',
-  london: '런던 지하철',
-  berlin: '베를린 지하철',
-  madrid: '마드리드 지하철',
-  shanghai: '상하이 지하철',
-  chicago: '시카고 지하철',
-  barcelona: '바르셀로나 지하철',
-  moscow: '모스크바 지하철',
-  'mexico-city': '멕시코시티 지하철',
-  beijing: '베이징 지하철',
-  osaka: '오사카 지하철',
-  'hong-kong': '홍콩 지하철',
-};
+/** DF39 over DF25: the closeness line with the nearest type's shape and without its name: 「연결이 고르게 퍼진 모양에 조금 가까워요」. */
+const closeToShapeKo = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_KO[type] ? `${ARCHETYPE_SHAPE_KO[type]} 모양에 ${closenessKo[closeness]} 가까워요` : closeToKo(type, closeness));
+const closeToShapeEn = (type: string, closeness: Closeness) => (ARCHETYPE_SHAPE_EN[type] ? `${closenessEn[closeness]} close to a shape where ${ARCHETYPE_SHAPE_EN[type]}` : closeToEn(type, closeness));
 /** English names read after "the": As complex as the Osaka Metro (PRD AC7-1, ia.json SC5.2). */
 const metroEn: Record<CityId, string> = {
   'new-york': 'New York City Subway',
@@ -188,6 +171,17 @@ const cityNamesEn: Record<CityId, string> = {
   osaka: 'Osaka',
   'hong-kong': 'Hong Kong',
 };
+/**
+ * Each city's metro by its screen name. Korean names the city alone (diff DF38: 「오사카」, not 「오사카 지하철」), so it
+ * is the city name under the drawings; English keeps the metro's proper name (`metroEn`).
+ */
+const metroKo: Record<CityId, string> = cityNamesKo;
+/**
+ * DF40: the complexity value of the screen's score card and the poster Complexity cell (diff DF22), the G as a whole
+ * number and the stations and lines of the network G counted (`ComplexityResult.parts` S and L), counts as COPY §4.
+ */
+const scoreKo = (g: number, stations: number, lines: number) => `${num(g)}: 역 ${num(stations)}개, 노선 ${num(lines)}개`;
+const scoreEn = (g: number, stations: number, lines: number) => `${num(g)}: ${plural(stations, 'station')}, ${plural(lines, 'line')}`;
 /** DF4: the mark under this repository's map in the complexity row; its spoken name is `identity.here`. */
 const HERE_MARK = '▲';
 
@@ -304,7 +298,8 @@ const ko = {
     lines: '표시할 노선 수',
     stations: '표시할 역 수',
     theme: '테마',
-    themes: { paper: '종이', night: '밤' },
+    /** DF41: the names of the sun and moon buttons, their tooltip and accessible name; the ids stay `paper` and `night`. */
+    themes: { paper: '낮 테마', night: '밤 테마' },
     aspect: '비율',
     /** ia.json SC2 wording: no counts, though the caller still passes them. */
     compressed: (_ncs: number, _linesFrom: number, _linesTo: number, _stationsFrom: number, _stationsTo: number) =>
@@ -371,23 +366,24 @@ const ko = {
     urban: '도시 구성',
     scale: '규모',
     complexity: '복잡도',
-    /** DF7: the type item's first line when no type fits; the value is then the nearest type (DF6). */
-    unique: '이 저장소는 독특한 모습을 띠고 있어요',
     /** A classified type item's only line (DF25, DF28: the poster's `typeLine` is the same sentence). */
     typeGloss: typeGlossKo,
     urbanGloss: (urban: string) => URBAN_KO[urban] ?? '',
     scaleGloss: (scale: string) => SCALE_KO[scale] ?? '',
     /** S21 (v3): closeness words, the comparison sentence, the metro names and the data source (PRD R14, R16, R18, R19). */
     closeness: closenessKo,
-    /** DF25: an Unclassified type's second line, the closeness with the nearest type's shape, no number (PRD R14). */
+    /** DF39: an Unclassified type item's only line, the closeness with the nearest type's shape, no name, no number (PRD R14). */
     closeToShape: closeToShapeKo,
     metros: metroKo,
     /** Complexity cell heading: this repository against the nearest comparison city (PRD R16, R19, ledger diff DF4). */
     compare: (city: CityId, relation: MetroRelation) =>
       relation === 'like' ? `이 저장소는 "${metroKo[city]}"만큼 복잡해요` : `이 저장소는 ${metroKo[city]}보다 ${relation === 'simpler' ? '단순해요' : '복잡해요'}`,
-    /** DF22: the value of the 복잡도 score card, the repository's G as a whole number (moved out of the comparison card). */
-    score: (g: number) => num(g),
-    /** DF22: the score card's sign line, the poster Complexity cell's sign and the nearest metro (diff DF5): 「= 베이징 지하철」. */
+    /**
+     * DF40 over DF22: the value of the 복잡도 score card, the repository's G as a whole number and the stations and lines
+     * of the network G counted (`ComplexityResult.parts` S and L): 「22: 역 80개, 노선 12개」.
+     */
+    score: scoreKo,
+    /** DF22: the score card's sign line, the poster Complexity cell's sign and the nearest metro (diff DF5, DF38): 「= 베이징」. */
     sign: (city: CityId, sign: ComplexitySign) => `${sign} ${metroKo[city]}`,
     /** City names under the four drawings of the complexity row (DF4). */
     cities: cityNamesKo,
@@ -584,7 +580,7 @@ const en: ScreenCopy = {
     lines: 'Lines to show',
     stations: 'Stations to show',
     theme: 'Theme',
-    themes: { paper: 'Paper', night: 'Night' },
+    themes: { paper: 'Day theme', night: 'Night theme' },
     aspect: 'Aspect',
     compressed: (_ncs, _linesFrom, _linesTo, _stationsFrom, _stationsTo) => 'The map is complex, so some lines and stations are left out. You can adjust Lines to show and Stations to show in the map settings panel.',
     need: (need) => `Your included files and folders need ${plural(need, 'station')}. Keep Stations to show at ${num(need)} or more, or remove an include.`,
@@ -641,7 +637,6 @@ const en: ScreenCopy = {
     urban: 'City',
     scale: 'Scale',
     complexity: 'Complexity',
-    unique: 'This repository has a shape all its own',
     typeGloss: typeGlossEn,
     urbanGloss: (urban) => URBAN_EN[urban] ?? '',
     scaleGloss: (scale) => SCALE_EN[scale] ?? '',
@@ -650,7 +645,7 @@ const en: ScreenCopy = {
     metros: metroEn,
     compare: (city, relation) =>
       `This repository is ${relation === 'like' ? 'as complex as' : relation === 'simpler' ? 'simpler than' : 'more complex than'} the ${metroEn[city]}`,
-    score: (g) => num(g),
+    score: scoreEn,
     sign: (city, sign) => `${sign} ${metroEn[city]}`,
     cities: cityNamesEn,
     hereMark: HERE_MARK,
@@ -787,22 +782,23 @@ export const imageCopy = {
   lastCommit: (date: string) => `Last commit ${date}`,
   /** Names of the four Identity slots on the poster. */
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
-  /** First note line of an Unclassified repository's Type cell, a short form of the screen sentence (diff DF7). */
-  uniqueShape: 'A shape all its own',
   scanHint: 'Scan to open the live map.',
   /**
-   * S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). DF25, DF28: the Type cell's lines, as the
-   * screen card writes them (`identity.typeGloss`, `identity.closeToShape`).
+   * S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). DF25, DF28, DF39: the Type cell's lines, as
+   * the screen card writes them (`identity.typeGloss`, `identity.closeToShape`).
    */
   typeLine: typeGlossEn,
   closeToShape: closeToShapeEn,
   /** Note line of the City and Scale cells, by value id (OPEN D5). */
   urbanLine: (urban: string) => URBAN_EN[urban] ?? '',
   scaleLine: (scale: string) => SCALE_EN[scale] ?? '',
-  /** Value line of the Complexity cell: the sign and the nearest metro, `= Osaka Metro` (diff DF5). */
+  /**
+   * Value line of the Complexity cell, as the screen's score card (diff DF22, DF40): the G and the stations and lines of
+   * the network it counted, `22: 80 stations, 12 lines`.
+   */
+  score: scoreEn,
+  /** Note line of the Complexity cell, the score card's sign line (diff DF5, DF22): the sign and the nearest metro, `= Osaka Metro`. */
   compare: (city: CityId, sign: ComplexitySign) => `${sign} ${metroEn[city]}`,
-  /** Note line of the Complexity cell (ia.json SC5.2). */
-  measuredAgainst: 'Measured against 15 real metro maps',
   /** Source line on the poster (RISKS K3, decision ledger RC7); its head is the screen's `identity.metroSource` head (diff DF15). */
   metroSource: `Comparison data: ${CITY_SOURCE}, data from 2009`,
 };
@@ -822,14 +818,13 @@ const imageCopyKo: ImageCopy = {
   stats: (files, stations, lines) => `파일 ${num(files)}개, 역 ${num(stations)}개, 노선 ${num(lines)}개`,
   lastCommit: (date) => `마지막 커밋 ${date}`,
   slots: { type: '유형', urban: '도시 구성', scale: '규모', complexity: '복잡도' },
-  uniqueShape: '독특한 모습을 띠고 있어요',
   scanHint: '스캔하면 이 저장소의 노선도를 열 수 있어요.',
   typeLine: typeGlossKo,
   closeToShape: closeToShapeKo,
   urbanLine: (urban) => URBAN_KO[urban] ?? '',
   scaleLine: (scale) => SCALE_KO[scale] ?? '',
+  score: scoreKo,
   compare: (city, sign) => `${sign} ${metroKo[city]}`,
-  measuredAgainst: '실제 지하철 노선도 15곳과 비교했어요',
   metroSource: `비교 자료: ${CITY_SOURCE}, 2009년 자료`,
 };
 

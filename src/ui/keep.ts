@@ -3,6 +3,7 @@
 // src/render/poster.ts `wrap` with `keep`). The copy strings stay as they are: at render time each type name becomes a
 // span the style sheet keeps on one line (`.keep`, white-space: nowrap), so the text of the line is unchanged.
 import { ARCHETYPES } from '../identity/archetypes';
+import { scoreUnits } from '../render/poster';
 
 /** A piece of a line: `keep` marks a phrase that must stay on one line. The pieces' texts join back to the line. */
 export interface KeepRun {
@@ -41,5 +42,20 @@ export function keepNodes(text: string, keep: readonly string[] = ARCHETYPES): (
     span.className = 'keep';
     span.textContent = run.text;
     return span;
+  });
+}
+
+/**
+ * Diff DF40: a score value as nodes that break only between its units (`scoreUnits`: 「22:」, 「역 80개,」, 「노선 12개」):
+ * each unit is a `span.phrase` (inline-block, at most the line's width), so the value fills a line greedily and moves a
+ * count to the next line with its noun; a unit breaks inside only when it alone is wider than its box. Same
+ * textContent.
+ */
+export function phraseNodes(text: string): (string | HTMLSpanElement)[] {
+  return scoreUnits(text).flatMap((unit, i) => {
+    const span = document.createElement('span');
+    span.className = 'phrase';
+    span.textContent = unit;
+    return i === 0 ? [span] : [' ', span];
   });
 }

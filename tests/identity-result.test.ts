@@ -131,7 +131,7 @@ describe('nearest type and weak match (PRD R17, OPEN YT-4)', () => {
 });
 
 describe('IdentityResult carries the complexity score, the degree word and G (SYSTEM §1, decision ledger RC22)', () => {
-  it('ncs is the drawn network score; degree follows the similarity; the Complexity cell says the comparison sentence', () => {
+  it('ncs is the drawn network score; degree follows the similarity; the Complexity cell says the score over the comparison sign (DF40)', () => {
     for (const repo of REPOS) {
       const res = RESULTS.get(repo)!;
       const id = idOf(repo);
@@ -139,7 +139,10 @@ describe('IdentityResult carries the complexity score, the degree word and G (SY
       expect(id.ncs).toBe(complexityReport(res).representation.ncs);
       expect(id.degree).toBe(degreeOf(id.similarity));
       const c = id.complexity;
-      expect(cells(posterOf(repo))[3].value).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
+      // DF40 with DF22: the value is the G with the stations and lines it counted, the sign line is the note.
+      const cell = cells(posterOf(repo))[3];
+      expect(cell.value).toBe(imageCopy.score(c.g, c.parts.S, c.parts.L));
+      expect(cell.notes).toBe(imageCopy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
     }
   });
 });
@@ -184,7 +187,7 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
   });
 
   for (const repo of ['sindresorhus/ky', 'honojs/hono', 'vitejs/vite'] as Repo[]) {
-    it(`${repo}: four cells with values, and the Type cell names the nearest type, says the shape is its own, then the degree word with the nearest type's shape (diff DF6, DF7, DF25)`, () => {
+    it(`${repo}: four cells with values, and the Type cell names the nearest type over the degree word with the nearest type's shape (diff DF6, DF25, DF39)`, () => {
       const id = idOf(repo);
       const svg = posterOf(repo);
       const c = cells(svg);
@@ -197,8 +200,9 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
       });
       expect(c[0].value).toBe(id.nearest);
       expect(texts(svg)).not.toContain('Unclassified');
-      // The degree word replaces the percent (SYSTEM §4-5 v3); no next-type line, weak match or not (diff DF7).
-      expect(c[0].notes).toBe(`${imageCopy.uniqueShape} ${imageCopy.closeToShape(id.nearest, id.degree)}`);
+      // The degree word replaces the percent (SYSTEM §4-5 v3); no next-type line, weak match or not (diff DF7), and no
+      // unique-shape line (diff DF39).
+      expect(c[0].notes).toBe(imageCopy.closeToShape(id.nearest, id.degree));
       expect(c[0].notes).not.toContain(id.second);
       expect(texts(svg).filter((t) => /\d%/.test(t))).toEqual([]);
       // The picture is the nearest type's, not the Unclassified one (diff DF6).
@@ -217,11 +221,11 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
     expect(id.weak).toBe(false);
   });
 
-  it('typeCell (diff DF25, DF28): a classified type names itself with its structure sentence alone; an unclassified one the nearest, its own shape, then the closeness with the nearest type\'s shape, in both languages', () => {
+  it('typeCell (diff DF25, DF28, DF39): a classified type names itself with its structure sentence alone; an unclassified one the nearest over the closeness with the nearest type\'s shape, in both languages', () => {
     const archetype = (primary: string | null, secondary: string | null = null) => ({ primary, secondary }) as never;
     const want = {
-      ko: [['분기 지점마다 갈라지는 계층 구조예요'], ['Hub City에 Loop Network 성격이 섞인 구조예요'], ['독특한 모습을 띠고 있어요', '연결이 고르게 퍼진 Grid City에 조금 가까워요']],
-      en: [['A hierarchy that splits at every junction'], ['Hub City with traits of Loop Network'], ['A shape all its own', 'Somewhat close to Grid City, where links spread evenly']],
+      ko: [['분기 지점마다 갈라지는 계층 구조예요'], ['Hub City에 Loop Network 성격이 섞인 구조예요'], ['연결이 고르게 퍼진 모양에 조금 가까워요']],
+      en: [['A hierarchy that splits at every junction'], ['Hub City with traits of Loop Network'], ['Somewhat close to a shape where connections spread evenly']],
     };
     for (const lang of ['en', 'ko'] as const) {
       const copy = imageCopies[lang];
@@ -235,7 +239,7 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
       const screen = screenCopy[lang].identity;
       expect([copy.typeLine('Hub City', 'Loop Network'), copy.closeToShape('Grid City', 'somewhat')]).toEqual([screen.typeGloss('Hub City', 'Loop Network'), screen.closeToShape('Grid City', 'somewhat')]);
     }
-    expect([imageCopies.en.uniqueShape, imageCopies.ko.uniqueShape]).toEqual(['A shape all its own', '독특한 모습을 띠고 있어요']);
+    expect('uniqueShape' in imageCopies.en || 'uniqueShape' in imageCopies.ko).toBe(false);
   });
 
   it('every text line of every cell fits inside its cell box, across and down (textAdvance widths, OPEN YT-10)', () => {

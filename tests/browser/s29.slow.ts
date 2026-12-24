@@ -7,12 +7,12 @@
  *
  * Builds the three unclassified fixtures (ky, hono, vite) and express from `?repo=` with the fake GitHub of
  * s18-fake.ts, at 1280 and 360 wide, and reads the card (Figma 아이덴티티 카드 173:4505, 복잡도 항목 153:1876):
- *  - AC3-1: title 「아이덴티티 카드」, five cards in order (diff DF22), type named by the nearest type (DF6) over the
- *    unique-shape line (DF7) and the closeness line with the nearest type's shape (DF25) and one degree word (조금, 꽤,
- *    상당히), city and scale with their D5 sentence, no `%` and no digit in those three, one picture each.
- *  - DF22: the complexity card 「복잡도」 with the G as its value, the sign line 「= 베이징 지하철」 and the nearest city's
- *    drawing; type, city, scale and complexity two by two at 1280 with equal heights per row, one column at 360, the
- *    comparison card under them at full width.
+ *  - AC3-1: title 「아이덴티티 카드」, five cards in order (diff DF22), type named by the nearest type (DF6) over one
+ *    line (DF39), the closeness with the nearest type's shape (DF25) and one degree word (조금, 꽤, 상당히) without the
+ *    type name, city and scale with their D5 sentence, no `%` and no digit in those three, one picture each.
+ *  - DF22: the complexity card 「복잡도」 with the G and its counts as its value (DF40: 「28: 역 140개, 노선 11개」), the
+ *    sign line 「= 베이징」 (DF38) and the nearest city's drawing; type, city, scale and complexity two by two at 1280
+ *    with equal heights per row, one column at 360, the comparison card under them at full width.
  *  - AC3-2 (screen) with ledger diff DF4: the comparison card's heading 「이 저장소는 …」 the engine's G gives for that
  *    repository, no name and no G line (DF22), no bar picture and no strip, a row of five pictures: the four
  *    comparison cities nearest the G in G order with this repository's map (no text in it, ▲ under it, spoken
@@ -209,9 +209,10 @@ async function main(): Promise<number> {
       if (unclassifiedFixture) {
         const t = items.type ?? {};
         check(t.name === '유형' && t.value === want.id.nearest, `${name}: type 유형 / ${want.id.nearest} (${t.name} / ${t.value})`);
-        check(t.glosses?.[0] === ko.identity.unique, `${name}: unique-shape line first (${t.glosses?.[0]})`);
-        const words = ['조금', '꽤', '상당히'].filter((w) => (t.glosses?.[1] ?? '').includes(` ${w} `));
-        check(words.length === 1 && t.glosses?.[1] === ko.identity.closeToShape(want.id.nearest, want.id.degree), `${name}: nearest type with its shape and one degree word (${t.glosses?.[1]})`);
+        // DF39: one line, the closeness with the nearest type's shape, no unique-shape line and no type name.
+        check(t.glosses?.length === 1 && !(t.glosses?.[0] ?? '').includes(want.id.nearest), `${name}: one type line without the type name (${t.glosses})`);
+        const words = ['조금', '꽤', '상당히'].filter((w) => (t.glosses?.[0] ?? '').includes(` ${w} `));
+        check(words.length === 1 && t.glosses?.[0] === ko.identity.closeToShape(want.id.nearest, want.id.degree), `${name}: nearest type's shape and one degree word (${t.glosses?.[0]})`);
         check(JSON.stringify(t.glosses) === JSON.stringify(want.koCard[0].glosses), `${name}: type glosses as the engine reads (${t.glosses})`);
         for (const slot of ['urban', 'scale']) {
           const it = items[slot] ?? {};
@@ -247,14 +248,16 @@ async function main(): Promise<number> {
       const cmp = items.comparison ?? {};
       check(cmp.names === 0 && forms.includes(cmp.value) && cmp.glosses?.length === 0, `${name}: comparison card is the sentence alone, no name and no G line (${cmp.names}, ${cmp.value}, ${cmp.glosses})`);
       if (sameAsNode) check(cmp.value === want.koCard[4].value, `${name}: comparison sentence ${want.koCard[4].value} (${cmp.value})`);
-      // DF22: the complexity card, the G as a whole number and the sign line against the city its picture draws.
+      // DF22: the complexity card, the G as a whole number and the sign line against the city its picture draws. DF40:
+      // the G with the stations and lines it counted.
       const score = items.complexity ?? {};
       const sign = String(score.glosses?.[0] ?? '').charAt(0) as '=' | '≤' | '≥' | '<' | '>';
-      check(score.name === '복잡도' && /^\d+$/.test(score.value ?? ''), `${name}: complexity card 복잡도 / G (${score.name} / ${score.value})`);
+      check(score.name === '복잡도' && /^[\d,]+: 역 [\d,]+개, 노선 [\d,]+개$/.test(score.value ?? ''), `${name}: complexity card 복잡도 / G: 역 x개, 노선 y개 (${score.name} / ${score.value})`);
+      if (sameAsNode) check(score.value === want.koCard[3].value, `${name}: complexity value ${want.koCard[3].value} (${score.value})`);
       check(score.pictures === 1 && k.scoreCity && score.glosses?.length === 1 && score.glosses[0] === ko.identity.sign(k.scoreCity, sign), `${name}: sign line against the drawn city (${k.scoreCity}: ${score.glosses})`);
       check(k.scoreCity === CITY_IDS.find((id) => cmp.value === ko.identity.compare(id, 'like') || cmp.value === ko.identity.compare(id, 'simpler') || cmp.value === ko.identity.compare(id, 'more')), `${name}: the card draws the city the heading names (${k.scoreCity})`);
       // The fake tree moves vite's G a little (28.1 in Node, 27.0 here) without changing the row.
-      const shownG = Number(score.value);
+      const shownG = Number(String(score.value ?? '').split(':')[0].replace(/,/g, ''));
       if (nearNode) check(Math.abs(shownG - want.id.complexity.g) <= 2, `${name}: G within 2 of Node's G ${want.id.complexity.g.toFixed(1)} (${score.value})`);
       check(c.pics === 0 && c.strips === 0, `${name}: complexity item has no bar picture and no strip (${c.pics}, ${c.strips})`);
       check(c.pictures === 5 && c.svgs === 5 && c.cities?.length === 4, `${name}: five pictures, four of them cities (${c.pictures}, ${c.svgs}, ${c.cities})`);
@@ -285,6 +288,7 @@ async function main(): Promise<number> {
       const enForms = CITY_IDS.flatMap((city) => (['simpler', 'like', 'more'] as const).map((rel) => en.identity.compare(city, rel)));
       check(enForms.includes(enItems.comparison?.value), `${name}: English comparison card is a comparison sentence (${enItems.comparison?.value})`);
       if (sameAsNode) check(enItems.comparison?.value === want.enCard[4].value, `${name}: English comparison (${enItems.comparison?.value})`);
+      check(/^[\d,]+: [\d,]+ stations?, [\d,]+ lines?$/.test(enItems.complexity?.value ?? ''), `${name}: English complexity value G: x stations, y lines (${enItems.complexity?.value})`);
       check(enItems.complexity?.name === 'Complexity' && enItems.complexity?.glosses?.[0] === en.identity.sign(e.scoreCity, String(enItems.complexity?.glosses?.[0] ?? '').charAt(0) as '='), `${name}: English complexity card and sign line (${enItems.complexity?.glosses})`);
       check(
         JSON.stringify(e.complexity?.names) === JSON.stringify((e.complexity?.cities ?? []).map((id: (typeof CITY_IDS)[number]) => en.identity.cities[id])) &&
@@ -296,8 +300,8 @@ async function main(): Promise<number> {
       // Diff DF27: the type item's gloss lines break before a type name, never inside it, and stay inside their box.
       for (const [lang, part] of [['ko', k], ['en', e]] as const) {
         const sets: LineSet[] = part.typeLines ?? [];
-        // DF28: two gloss lines under an Unclassified type, one under a classified one.
-        const lineSets = unclassifiedFixture ? 2 : 1;
+        // DF28: one gloss line under a classified type; DF39: one under an Unclassified type too.
+        const lineSets = 1;
         check(sets.length === lineSets, `${name} ${lang}: ${lineSets} type gloss line set(s) (${sets.length})`);
         sets.forEach((s, i) => {
           const shown = s.lines.map((l) => `「${l.trim()}」`).join(' / ');

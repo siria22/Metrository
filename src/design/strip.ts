@@ -36,7 +36,7 @@ type ThemeSlots = { readonly [K in keyof MapTheme]: string };
  * colour and one per line colour, in line-index order.
  */
 export const STRIP_SLOTS: { readonly theme: ThemeSlots; readonly lines: readonly string[] } = Object.freeze({
-  theme: Object.freeze({ bg: '{bg}', ink: '{ink}', muted: '{muted}', station: '{station}', passage: '{passage}', city: '{city}', rail: '{rail}' }),
+  theme: Object.freeze({ bg: '{bg}', ink: '{ink}', muted: '{muted}', station: '{station}', passage: '{passage}', city: '{city}', rail: '{rail}', water: '{water}' }),
   lines: Object.freeze(tokens.palette.lines.map((_, i) => `{line${i}}`)),
 });
 

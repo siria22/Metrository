@@ -266,14 +266,20 @@ const DF28_SCALE: Record<string, [before: number, after: number]> = {
   'expressjs/express': [0.462, 0.49],
 };
 const df28 = (key: string) => (DF28_SCALE[key] ? DF28_SCALE[key][1] / DF28_SCALE[key][0] : 1);
-/** DF28: the map scales of the Unclassified cases, measured before DF28 (7e3b1fb), which DF28 must not move. */
+/**
+ * DF28: the map scales of the Unclassified cases, measured before DF28 (7e3b1fb), which DF28 did not move. DF39 and
+ * DF40 move them, measured at their build (2026-12-24, before = 2a73382 with the values above): the Type cell loses
+ * the unique-shape line (DF39), and the Complexity value 「50: 198 stations, 19 lines」 takes two value lines where
+ * 「= Berlin U-Bahn」 took one (DF40), so English hono, whose tallest row is now the Complexity row, gives back 0.012
+ * while every Korean case and the shorter English ones grow. All stay above their DF12 targets.
+ */
 const DF28_KEPT: Record<string, number> = {
-  'hono app en': 0.745,
-  'hono app ko': 0.745,
-  'honojs/hono generate en': 0.635,
-  'honojs/hono generate ko': 0.635,
-  'vitejs/vite generate en': 0.485,
-  'sindresorhus/ky generate en': 0.868,
+  'hono app en': 0.733,
+  'hono app ko': 0.78,
+  'honojs/hono generate en': 0.625,
+  'honojs/hono generate ko': 0.677,
+  'vitejs/vite generate en': 0.55,
+  'sindresorhus/ky generate en': 0.926,
 };
 
 /** The five cases Sirius measured (hono with the app's settings, the four fixtures with the generate defaults) and Korean hono and express. */
@@ -335,7 +341,7 @@ describe('DF16 the poster legend band is lower and the map grows back', () => {
       });
 
     if (DF28_KEPT[c.name] !== undefined)
-      it(`${c.name}: DF28 leaves an Unclassified poster alone, map scale still ${DF28_KEPT[c.name]}`, () => {
+      it(`${c.name}: an Unclassified poster's map scale is ${DF28_KEPT[c.name]} (DF28 kept it, DF39 and DF40 moved it)`, () => {
         expect(inputOf(c.res).identity.archetype.primary).toBeNull();
         expect(b.mapScale).toBe(DF28_KEPT[c.name]);
       });

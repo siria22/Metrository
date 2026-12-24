@@ -1,10 +1,10 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
 // Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
 // with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each (two in an Unclassified repository's Type cell, diff DF25, DF28), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
+// each (diff DF28, DF39), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
-import { CITY_ART, cityArt } from '../design/city-art';
+import { CITY_ART, cityPicture } from '../design/city-art';
 import { imageCopies, type ImageCopy, type Locale } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
@@ -72,8 +72,11 @@ export interface PosterIdentity {
   degree: Degree;
   urban: string;
   scale: string;
-  /** G against real metros: G, the nearest city, the relation and the place on the strip (SYSTEM §1 ComplexityResult). */
-  complexity: Pick<ComplexityResult, 'g' | 'nearest' | 'relation' | 'position'>;
+  /**
+   * G against real metros: G and the stations and lines it counted (`parts`, diff DF40), the nearest city, the relation
+   * and the place on the strip (SYSTEM §1 ComplexityResult).
+   */
+  complexity: Pick<ComplexityResult, 'g' | 'parts' | 'nearest' | 'relation' | 'position'>;
 }
 
 export interface ArtInput {
@@ -220,8 +223,15 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
 }
 
 /**
- * The Complexity picture (ledger diff DF4): the nearest comparison city's drawing (M9 `cityArt`) as inline vector,
- * as wide as the picture slot and centred in its height, in the poster's map theme.
+ * Diff DF36: one picture tile unit in city drawing units on the poster, the tile drawn `PIC_W` wide and the city
+ * drawing `STRIP_W` wide, so the city's lines and marks come out as wide as the other three pictures'.
+ */
+export const POSTER_CITY_UNIT = PIC_W / PICTURE_TILE.width / (STRIP_W / CITY_ART.width);
+
+/**
+ * The Complexity picture (ledger diff DF4): the nearest comparison city's drawing as inline vector, as wide as the
+ * picture slot and centred in its height, in the Identity picture style of the other three cells (M9 `cityPicture`,
+ * diff DF36), the same in both map themes.
  */
 function pushCity(out: string[], svg: string, x: number, y: number): void {
   const k = STRIP_W / CITY_ART.width;
@@ -297,25 +307,25 @@ function pushPosterMap(out: string[], layout: MetroLayout, t: (typeof THEMES)['p
 }
 
 /**
- * The Type cell (diff DF6, DF7, DF25, DF28): the value is always a type name, the classified one or else the nearest,
- * and the note lines follow the screen card's rule. A classified repository has one note, the type's structure
- * sentence (with the second type when one shows); a closeness line would only repeat the value (DF28). An
- * Unclassified one's two notes say its shape is its own, then the closeness with the nearest type's shape (SYSTEM
- * §4-5 v3). No next-type line.
+ * The Type cell (diff DF6, DF25, DF28, DF39): the value is always a type name, the classified one or else the nearest,
+ * and the note line follows the screen card's rule. A classified repository's note is the type's structure sentence
+ * (with the second type when one shows); a closeness line would only repeat the value (DF28). An Unclassified one's
+ * note is the closeness with the nearest type's shape, without the name the value already says (DF39, SYSTEM §4-5
+ * v3). No unique-shape line (DF39 over DF7) and no next-type line.
  */
 export function typeCell(identity: Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree'>, copy: ImageCopy): CellText {
   const { primary, secondary = null } = identity.archetype;
   if (primary !== null) return { slot: copy.slots.type, value: identity.combined, notes: [copy.typeLine(primary, secondary)] };
-  return { slot: copy.slots.type, value: identity.nearest, notes: [copy.uniqueShape, copy.closeToShape(identity.nearest, identity.degree)] };
+  return { slot: copy.slots.type, value: identity.nearest, notes: [copy.closeToShape(identity.nearest, identity.degree)] };
 }
 
 /** What the four cells read from the Identity result. */
 export type CellIdentity = Pick<PosterIdentity, 'archetype' | 'combined' | 'nearest' | 'degree' | 'urban' | 'scale' | 'complexity'>;
 
 /**
- * The four cells' texts in poster order (Type, City, Scale, Complexity): the Type cell with one note line, two when
- * Unclassified (diff DF25, DF28), the others with one. The first screen's example cards write the same texts (diff
- * DF17).
+ * The four cells' texts in poster order (Type, City, Scale, Complexity), each with one note line (diff DF28, DF39).
+ * The Complexity cell is the screen's score card (diff DF22): the G with the stations and lines it counted (DF40) over
+ * the sign line against the nearest metro (DF5). The first screen's example cards write the same texts (diff DF17).
  */
 export function cellTexts(identity: CellIdentity, copy: ImageCopy): CellText[] {
   const c = identity.complexity;
@@ -323,9 +333,16 @@ export function cellTexts(identity: CellIdentity, copy: ImageCopy): CellText[] {
     typeCell(identity, copy),
     { slot: copy.slots.urban, value: identity.urban, notes: [copy.urbanLine(identity.urban)] },
     { slot: copy.slots.scale, value: identity.scale, notes: [copy.scaleLine(identity.scale)] },
-    { slot: copy.slots.complexity, value: copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)), notes: [copy.measuredAgainst] },
+    { slot: copy.slots.complexity, value: copy.score(c.g, c.parts.S, c.parts.L), notes: [copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation))] },
   ];
 }
+
+/**
+ * Diff DF40: the units of a score value, each with the colon or comma after it (「22:」, 「역 80개,」, 「노선 12개」).
+ * Each is kept on one line, so a line breaks only between them and never between a count and its noun; a thousands
+ * comma has no space after it and stays inside its count.
+ */
+export const scoreUnits = (value: string): string[] => value.split(/(?<=[:,]) /);
 
 /** A legend row's swatch, its gap and the space kept after the name, in legend units (render.ts LEGEND_LEAD + 12). */
 const LEGEND_LEAD_TRAIL = 48;
@@ -406,9 +423,9 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
 
   // Identity cells, laid out first: their text sets their height, and the map image takes what is left.
   const c = identity.complexity;
-  // The Type cell breaks a line before a type name, never inside one (diff DF26): the six names, which its value, its
-  // structure sentence (the mixed form names two) and its closeness line write.
-  const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W, i === 0 ? ARCHETYPES : []));
+  // The Type cell breaks a line before a type name, never inside one (diff DF26): the six names, which its value and
+  // its structure sentence (the mixed form names two) write. The Complexity value breaks after a comma (DF40).
+  const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W, i === 0 ? ARCHETYPES : i === 3 ? scoreUnits(text.value) : []));
   const row1 = Math.max(cells[0].height, cells[1].height);
   const row2 = Math.max(cells[2].height, cells[3].height);
   const cellsBottom = art.shareLink ? QR_Y - SECTION_GAP : H - PAD;
@@ -442,7 +459,7 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   pushCell(out, ink, 'type', cells[0], PAD, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('type', identity.archetype.primary ?? identity.nearest), x, picTop(y)));
   pushCell(out, ink, 'urban', cells[1], col2, cellsTop, row1, (x, y) => pushPicture(out, pictureFor('urban', identity.urban), x, picTop(y)));
   pushCell(out, ink, 'scale', cells[2], PAD, rowTop2, row2, (x, y) => pushPicture(out, pictureFor('scale', identity.scale), x, picTop(y)));
-  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, cityArt(c.nearest, art.theme), x, y));
+  pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, cityPicture(c.nearest, POSTER_CITY_UNIT), x, y));
   out.push('</g>');
 
   // Tail: for a public repository, the scan line and the QR of the share link; nothing else.

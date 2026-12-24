@@ -36,14 +36,13 @@ describe('AC3-1: type, city and scale cells of the unclassified fixtures (Korean
       const [type, urban, scale, complexity] = identityCard(id, ko, repo);
       expect(ko.identity.title).toBe('아이덴티티 카드');
       expect([type.name, urban.name, scale.name, complexity.name]).toEqual(['유형', '도시 구성', '규모', '복잡도']);
-      // DF6, DF7: the value is the nearest type, the first line the unique-shape sentence, the second the closeness;
-      // DF25: the closeness line puts the nearest type's shape before its name.
+      // DF6: the value is the nearest type; DF25: the closeness line says the nearest type's shape; DF39: that line
+      // alone, without the unique-shape sentence and without the type name, which the value already says.
       expect(type.value).toBe(id.nearest);
-      expect(type.glosses).toHaveLength(2);
-      expect(type.glosses[0]).toBe(ko.identity.unique);
-      const closeness = type.glosses[1];
-      expect(closeness.endsWith(` ${id.nearest}에 ${ko.identity.closeness[degreeOf(id.similarity)]} 가까워요`)).toBe(true);
-      expect(closeness.startsWith(`${id.nearest}에 `)).toBe(false);
+      expect(type.glosses).toHaveLength(1);
+      const closeness = type.glosses[0];
+      expect(closeness.endsWith(` 모양에 ${ko.identity.closeness[degreeOf(id.similarity)]} 가까워요`)).toBe(true);
+      expect(closeness).not.toContain(id.nearest);
       expect(DEGREE_WORDS.filter((w) => closeness.includes(` ${w} `))).toHaveLength(1);
       expect(closeness).toBe(ko.identity.closeToShape(id.nearest, degreeOf(id.similarity)));
       // D5: one sentence per value, the same one the copy file holds for that value.
@@ -81,7 +80,8 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
 
   it('writes the three relations with the city names (DF4: 「이 저장소는」)', () => {
     expect(identityCard(withG('simpler', simplest), ko, 'a/b')[4].value).toBe(`이 저장소는 ${ko.identity.metros[simplest]}보다 단순해요`);
-    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "오사카 지하철"만큼 복잡해요');
+    // DF38: the city alone, without 「지하철」.
+    expect(identityCard(withG('like', 'osaka'), ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "오사카"만큼 복잡해요');
     expect(identityCard(withG('more', largest), ko, 'a/b')[4].value).toBe(`이 저장소는 ${ko.identity.metros[largest]}보다 복잡해요`);
     expect([simplest, largest]).toEqual(['hong-kong', 'new-york']);
   });
@@ -90,9 +90,10 @@ describe('AC3-2 screen part: the comparison sentence and the mark on the strip',
   // (28.120, all 140 files) and hono from Beijing (29.110) to Berlin (49.578); ky and express keep theirs.
   it('puts the vite card text: Beijing, G 28, between cards 3 and 4 of the old strip', () => {
     const vite = views.get('vitejs/vite')!.identity;
-    expect(identityCard(vite, ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "베이징 지하철"만큼 복잡해요');
-    // DF22: the G and its sign line are the complexity card's (the fourth); the comparison card is the fifth.
-    expect(identityCard(vite, ko, 'vitejs/vite')[3]).toEqual({ slot: 'complexity', name: '복잡도', value: '28', glosses: ['= 베이징 지하철'] });
+    expect(identityCard(vite, ko, 'vitejs/vite')[4].value).toBe('이 저장소는 "베이징"만큼 복잡해요');
+    // DF22: the G and its sign line are the complexity card's (the fourth); the comparison card is the fifth. DF40:
+    // the value carries the stations and lines G counted; DF38: the city alone.
+    expect(identityCard(vite, ko, 'vitejs/vite')[3]).toEqual({ slot: 'complexity', name: '복잡도', value: '28: 역 140개, 노선 11개', glosses: ['= 베이징'] });
     expect(identityCard(vite, ko, 'vitejs/vite')[4].glosses).toEqual([]);
     expect(stripBefore(vite.complexity.g, STRIP_G)).toBe(3);
   });
