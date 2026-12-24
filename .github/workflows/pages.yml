@@ -7,6 +7,7 @@
 #     Without it the site still builds and runs: share links use the page address and the preview tags
 #     og:url and og:image are left out.
 # The build uses base './', so it runs under any repository name; nothing here names an owner.
+# Runs only in a public repository: the private dev copy has no Pages, so build skips there and deploy with it.
 name: Pages
 
 on:
@@ -25,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
