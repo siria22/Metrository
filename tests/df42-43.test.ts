@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as cityArtModule from '../src/design/city-art';
-import { CITY_ART, CITY_TILE_FIT, cityArt, cityTileBody } from '../src/design/city-art';
+import { CITY_ART, CITY_TILE_FIT, cityArt, cityArtContent, cityTileBody } from '../src/design/city-art';
 import { CITY_IDS } from '../src/design/copy';
 import { EXAMPLE_MAPS } from '../src/design/examples';
 import { PICTURE_TILE, pictureFor } from '../src/design/pictures';
@@ -48,7 +48,10 @@ describe('DF42: the Complexity slot draws the comparison row day drawing, whatev
   it('the screen picture holds cityArt(id, paper) once, with data-city and the tile background, for every city', () => {
     for (const id of CITY_IDS) {
       const svg = cityPictureSvg(id);
-      expect(svg.split(cityArt(id, 'paper')).length - 1, id).toBe(1);
+      expect(svg.split(cityArtContent(id, 'paper')).length - 1, id).toBe(1);
+      // One svg element, as the other pictures: the drawing sits in a <g>, not a nested svg.
+      expect(svg.split('<svg').length - 1, id).toBe(1);
+      expect(cityArt(id, 'paper'), id).toBe(cityArt(id, 'paper').slice(0, cityArt(id, 'paper').indexOf('>') + 1) + cityArtContent(id, 'paper') + '</svg>');
       expect(svg, id).toMatch(new RegExp(`^<svg [^>]*data-city="${id}"`));
       expect(svg, id).toContain(`<rect width="${PICTURE_TILE.width}" height="${PICTURE_TILE.height}" fill="${identity.tile}"/>`);
       expect(svg, id).not.toContain(tokens.palette.map.night.bg);
@@ -64,7 +67,7 @@ describe('DF42: the Complexity slot draws the comparison row day drawing, whatev
       const card = exampleCards(ex, 'ko')[3];
       const id = /data-city="([\w-]+)"/.exec(card.picture)![1] as (typeof CITY_IDS)[number];
       expect(card.picture, ex.id).toBe(cityPictureSvg(id));
-      expect(card.picture, ex.id).toContain(cityArt(id, 'paper'));
+      expect(card.picture, ex.id).toContain(cityArtContent(id, 'paper'));
     }
   });
 
@@ -74,9 +77,10 @@ describe('DF42: the Complexity slot draws the comparison row day drawing, whatev
       for (const theme of ['paper', 'night'] as const) {
         const svg = poster(view, theme);
         const cell = cellOf(svg, 'complexity');
-        expect(cell, `${repo} ${theme}`).toContain(cityArt(nearest, 'paper'));
-        expect(svg.split(cityArt(nearest, 'paper')).length - 1, `${repo} ${theme}`).toBe(1);
-        if (theme === 'night') expect(svg, repo).not.toContain(cityArt(nearest, 'night'));
+        expect(cell, `${repo} ${theme}`).toContain(cityArtContent(nearest, 'paper'));
+        expect(svg.split(cityArtContent(nearest, 'paper')).length - 1, `${repo} ${theme}`).toBe(1);
+        expect(svg.split('<svg').length - 1, `${repo} ${theme} one svg`).toBe(1);
+        if (theme === 'night') expect(svg, repo).not.toContain(cityArtContent(nearest, 'night'));
       }
     }
   });
@@ -97,7 +101,7 @@ describe('DF43: one picture box, the city fitted inside, rounded corners', () =>
     expect(x + CITY_ART.width * scale).toBeLessThanOrEqual(PICTURE_TILE.width + 1e-9);
     expect(y + CITY_ART.height * scale + y).toBeCloseTo(PICTURE_TILE.height, 9);
     // One scale on both axes: no distortion.
-    expect(cityTileBody('seoul')).toMatch(/^<g transform="translate\(0 16\.3636\) scale\(1\.2121\)"><svg /);
+    expect(cityTileBody('seoul')).toMatch(/^<g transform="translate\(0 16\.3636\) scale\(1\.2121\)"><rect /);
   });
 
   it('gives the city picture the same viewBox, the same box, as the type, city and scale pictures', () => {
@@ -144,7 +148,7 @@ describe('DF43: one picture box, the city fitted inside, rounded corners', () =>
         const [, urban, , cx] = tiles;
         expect(cx.x, where).toBeCloseTo(urban.x, 6);
         // The city drawing inside its tile, centred in its height, and the text right of it.
-        const [, gx, gy, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(cx.cell)!.map(Number);
+        const [, gx, gy, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)" data-city="[\w-]+">/.exec(cx.cell)!.map(Number);
         expect(gx).toBeCloseTo(cx.x, 1);
         expect(gx + CITY_ART.width * k).toBeLessThanOrEqual(cx.x + cx.w + 0.05);
         expect(gy).toBeGreaterThan(cx.y);

@@ -322,6 +322,15 @@ export function cityArt(id: CityId, theme: MapThemeName = 'paper'): string {
   return fillStrip(cityTemplate(id), theme);
 }
 
+/**
+ * A city's drawing in map theme `theme` without its own `<svg>` wrapper: the background, water, lines and stations of
+ * `cityArt` in its 132 × 72 drawing units, to place inside another picture as one svg element (diff DF42, DF43).
+ */
+export function cityArtContent(id: CityId, theme: MapThemeName = 'paper'): string {
+  const art = cityArt(id, theme);
+  return art.slice(art.indexOf('>') + 1, art.lastIndexOf('</svg>'));
+}
+
 /** The water of a sketch in colour `fill`: bands and areas keep their shapes and places in every style (diff DF37). */
 function waterPaths(s: CitySketch, fill: string): string[] {
   return s.water.map((w) =>
@@ -341,11 +350,12 @@ export const CITY_TILE_FIT = (() => {
 /**
  * Diff DF42, DF43: the nearest city in an Identity picture tile, for the Complexity slot of the screen card, the poster
  * and the first screen's example cards: the comparison row's day drawing (`cityArt(id, 'paper')`, whose background is
- * the tile colour since DF41) placed by `CITY_TILE_FIT`, in tile units. Always the day drawing, whatever the map theme:
- * the other three pictures are light tiles too. The caller draws the tile itself. Same city, same string.
+ * the tile colour since DF41, without its `<svg>` wrapper: `cityArtContent`) placed by `CITY_TILE_FIT`, in tile units,
+ * so the tile stays one svg element. Always the day drawing, whatever the map theme: the other three pictures are
+ * light tiles too. The caller draws the tile itself. Same city, same string.
  */
 export function cityTileBody(id: CityId): string {
   const r = (v: number) => Math.round(v * 10000) / 10000;
   const { scale, x, y } = CITY_TILE_FIT;
-  return `<g transform="translate(${r(x)} ${r(y)}) scale(${r(scale)})">${cityArt(id, 'paper')}</g>`;
+  return `<g transform="translate(${r(x)} ${r(y)}) scale(${r(scale)})">${cityArtContent(id, 'paper')}</g>`;
 }

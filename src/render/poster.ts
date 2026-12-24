@@ -4,7 +4,7 @@
 // each (diff DF28, DF39), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
-import { CITY_TILE_FIT, cityArt } from '../design/city-art';
+import { CITY_TILE_FIT, cityArtContent } from '../design/city-art';
 import { imageCopies, type CityId, type ImageCopy, type Locale } from '../design/copy';
 import { textAdvance } from '../design/font';
 import { PICTURE_LINE_WIDTH, PICTURE_TILE, pictureFor, type Picture } from '../design/pictures';
@@ -236,14 +236,14 @@ function pushPicture(out: string[], pic: Picture, x: number, y: number): void {
 }
 
 /**
- * The Complexity picture (ledger diff DF4): the nearest comparison city's day drawing (`cityArt(id, 'paper')`) in a
- * picture tile the size of the other three cells' at (x, y), fitted and centred as on the screen (diff DF42 over DF36,
- * DF43: `CITY_TILE_FIT`), the same in both map themes.
+ * The Complexity picture (ledger diff DF4): the nearest comparison city's day drawing (`cityArt(id, 'paper')`, drawn
+ * without a nested svg: `cityArtContent`) in a picture tile the size of the other three cells' at (x, y), fitted and
+ * centred as on the screen (diff DF42 over DF36, DF43: `CITY_TILE_FIT`), the same in both map themes.
  */
 function pushCity(out: string[], id: CityId, x: number, y: number): void {
   const { scale, x: fx, y: fy } = CITY_TILE_FIT;
   out.push(`<g class="pic-city" transform="translate(${f(x)} ${f(y)}) scale(${f(PIC_SCALE)})">${tileRect()}</g>`);
-  out.push(`<g class="city" transform="translate(${f(x + fx * PIC_SCALE)} ${f(y + fy * PIC_SCALE)}) scale(${Math.round(scale * PIC_SCALE * 10000) / 10000})">${cityArt(id, 'paper')}</g>`);
+  out.push(`<g class="city" transform="translate(${f(x + fx * PIC_SCALE)} ${f(y + fy * PIC_SCALE)}) scale(${Math.round(scale * PIC_SCALE * 10000) / 10000})" data-city="${id}">${cityArtContent(id, 'paper')}</g>`);
 }
 
 /** What one Identity cell says: its slot name, its value and the note lines under it. */

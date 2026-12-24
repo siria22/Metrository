@@ -4,7 +4,7 @@
 // nearest city in the poster's Complexity cell (M5 `src/render/poster.ts`). The DOM of the row is read by
 // tests/browser/s29.slow.ts.
 import { describe, expect, it } from 'vitest';
-import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
+import { CITY_ART, CITY_SKETCHES, cityArt, cityArtContent, cityInterchanges, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
 import { CITY_IDS, screenCopy, type CityId, type MetroRelation } from '../src/design/copy';
 import { tokens } from '../src/design/tokens';
 import { CITY_ROWS, type IdentityResult } from '../src/identity';
@@ -211,11 +211,12 @@ describe('DF4 poster Complexity cell: the nearest city drawing in the picture sl
       it(`${repo} ${theme}: holds ${nearest}'s drawing once, left of the text and inside the cell`, () => {
         const block = cell(poster(view, theme));
         // DF42 (over DF36): the comparison row's day drawing, the same in both map themes.
-        expect(block).toContain(cityArt(nearest, 'paper'));
-        if (theme === 'night') expect(block).not.toContain(cityArt(nearest, 'night'));
+        expect(block).toContain(cityArtContent(nearest, 'paper'));
+        if (theme === 'night') expect(block).not.toContain(cityArtContent(nearest, 'night'));
+        expect(block).not.toContain('<svg');
         expect(block.split('data-city="').length - 1).toBe(1);
         expect(block).not.toMatch(/strip-card|strip-mark/);
-        const [, x, y, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(block)!.map(Number);
+        const [, x, y, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)" data-city="[\w-]+">/.exec(block)!.map(Number);
         const [, cx, cy, cw, ch] = /<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(block)!.map(Number);
         const right = x + CITY_ART.width * k;
         expect(x).toBeGreaterThan(cx);

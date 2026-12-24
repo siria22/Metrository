@@ -209,6 +209,7 @@ async function main(): Promise<number> {
         const dayColours = city.id ? [...new Set([...cityArt(city.id, 'paper').matchAll(/(?:fill|stroke)="(#[0-9A-Fa-f]{6})"/g)].map((x) => x[1]))].sort() : [];
         check(city.tile === identity.tile, `${where}: city picture on the picture tile (DF42, ${city.tile})`);
         check(dayColours.length > 0 && JSON.stringify([...(city.artColours ?? [])].sort()) === JSON.stringify(dayColours), `${where}: city picture draws cityArt(${city.id}, paper) colours (DF42, ${city.artColours} / ${dayColours})`);
+        check(city.svgCount === 1, `${where}: city picture is one svg element (DF42, ${city.svgCount})`);
         if (part === 'koNight') check(JSON.stringify(city.colours) === JSON.stringify(r.koDay?.city?.colours), `${where}: the city picture is the same in both themes`);
         // DF43: one picture box for the four cards, rounded by radius/xs.
         const pics: { slot: string; box: { width: number; height: number } | null; radius: string[] | null }[] = m.pictures ?? [];
