@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-<!-- 첫 Pages 배포 뒤 이 저장소의 포스터를 넣는다. -->
+![Metrository가 그린 Metrository 저장소 노선도](assets/metrository_img.png)
 
 **바로가기:** [https://siria22.github.io/Metrository/](https://siria22.github.io/Metrository/)
 

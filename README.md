@@ -4,7 +4,7 @@
 
 [한국어](README.ko.md)
 
-<!-- Poster of this repository goes here after the first Pages deploy. -->
+![Metro map of the Metrository repository, drawn by Metrository](assets/metrository_img.png)
 
 **Try it:** [https://siria22.github.io/Metrository/](https://siria22.github.io/Metrository/)
 
