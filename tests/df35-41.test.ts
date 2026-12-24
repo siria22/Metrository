@@ -2,8 +2,7 @@
 // Node. The screen itself (the gap in px, the card and poster values at 360, 768 and 1440 without overflow, the sun and
 // moon buttons' widths and names) is measured on the real page by tests/browser/df35-41.slow.ts.
 //  - DF35: the comparison sentence stands at least one spacing step further from its row of drawings.
-//  - DF36: the Complexity card, the poster Complexity cell and the example cards draw the nearest city in the
-//    Identity picture style: tile background, picture inks, picture line width and station marks.
+//  - DF36 is replaced by DF42 (the day drawing in a picture tile): tests/df42-43.test.ts.
 //  - DF37: water is a pale blue in the day and night themes and in the picture style, under the lines in weight.
 //  - DF38: Korean names a comparison metro by its city alone.
 //  - DF39: an Unclassified type has one line, the closeness with the nearest type's shape and no type name.
@@ -12,22 +11,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityPicture, cityTemplate, cityTermini } from '../src/design/city-art';
-import { CITY_IDS, imageCopies, screenCopy, type CityId } from '../src/design/copy';
+import { CITY_SKETCHES, cityArt, cityTemplate, cityTileBody } from '../src/design/city-art';
+import { CITY_IDS, imageCopies, screenCopy } from '../src/design/copy';
 import { textAdvance } from '../src/design/font';
-import { PICTURE_INTERCHANGE, PICTURE_LINE_WIDTH, PICTURE_STATION, PICTURE_TILE } from '../src/design/pictures';
 import { tokens } from '../src/design/tokens';
 import { cityG, complexitySign, type IdentityResult } from '../src/identity';
 import { ARCHETYPES } from '../src/identity/archetypes';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
-import { POSTER_CITY_UNIT, cellTexts, renderArt, scoreUnits, typeCell } from '../src/render/poster';
+import { cellTexts, renderArt, scoreUnits, typeCell } from '../src/render/poster';
 import type { CollectStats, CollectedSources } from '../src/source/github';
 import { identityCard } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
-import { exampleCards } from '../src/ui/examples';
-import { EXAMPLE_MAPS } from '../src/design/examples';
 import { artInput, artOptions, initialState, mapConfig, openDialog, shareLink, viewOf, type MapView } from '../src/ui/state';
 import { FIXTURE_REPOS, loadFixture } from './fixtures';
 
@@ -98,75 +94,9 @@ describe('DF35: the comparison sentence stands further from its row of drawings'
   });
 });
 
-// ---- DF36 and DF37 ----
+// ---- DF37 (DF36 is replaced by DF42: tests/df42-43.test.ts) ----
 
 const identity = tokens.palette.identity;
-const PICTURE_COLOURS = new Set([identity.tile, identity.water, identity.rail, identity.station, identity.stationStroke, ...Object.values(identity.lines)]);
-const fills = (svg: string) => [...svg.matchAll(/(?:fill|stroke)="(#[0-9A-F]{6})"/g)].map((m) => m[1]);
-const attrs = (svg: string, tag: string, name: string) => [...svg.matchAll(new RegExp(`<${tag} [^>]*\\s${name}="([\\d.]+)"`, 'g'))].map((m) => Number(m[1]));
-
-describe('DF36: the Complexity slot draws the nearest city in the Identity picture style', () => {
-  const UNITS = { card: CITY_ART.width / PICTURE_TILE.width, poster: POSTER_CITY_UNIT, example: CITY_ART.height / PICTURE_TILE.height };
-
-  it('uses only the picture colours, the tile background without rounded corners, and keeps data-city', () => {
-    for (const id of CITY_IDS) {
-      const svg = cityPicture(id, UNITS.card);
-      expect(fills(svg).every((c) => PICTURE_COLOURS.has(c)), `${id} ${fills(svg).filter((c) => !PICTURE_COLOURS.has(c))}`).toBe(true);
-      expect(svg).toMatch(new RegExp(`^<svg [^>]*data-city="${id}"`));
-      expect(svg).toContain(`<rect width="${CITY_ART.width}" height="${CITY_ART.height}" fill="${identity.tile}"/>`);
-      expect(svg).not.toMatch(/rx=/);
-      // No map theme colour that the pictures do not share (the day background is the tile colour since DF41).
-      for (const theme of [tokens.palette.map.paper, tokens.palette.map.night])
-        for (const c of [theme.ink, theme.muted, theme.city]) expect(fills(svg), `${id} ${c}`).not.toContain(c);
-    }
-  });
-
-  it('draws lines and marks as wide on screen as the pictures beside it, at the card, the poster and the example units', () => {
-    for (const [where, unit] of Object.entries(UNITS)) {
-      for (const id of CITY_IDS) {
-        const svg = cityPicture(id, unit);
-        const s = CITY_SKETCHES[id];
-        const lines = attrs(svg, 'path', 'stroke-width').slice(s.water.filter((w) => !w.area).length);
-        expect(lines, `${where} ${id}`).toHaveLength(s.lines.length);
-        for (const w of lines) expect(w, `${where} ${id} line`).toBeCloseTo(PICTURE_LINE_WIDTH * unit, 2);
-        const radii = attrs(svg, 'circle', 'r');
-        const inter = cityInterchanges(s).length;
-        expect(radii.length, `${where} ${id} marks`).toBe(inter + cityTermini(s).length);
-        radii.slice(0, inter).forEach((r) => expect(r).toBeCloseTo(PICTURE_INTERCHANGE.r * unit, 2));
-        radii.slice(inter).forEach((r) => expect(r).toBeCloseTo(PICTURE_STATION.r * unit, 2));
-      }
-    }
-    // The units are what the places draw: the card shows tile and city 128px wide, the example cards 56px high.
-    expect(UNITS.card).toBeCloseTo(0.825, 6);
-    expect(UNITS.example).toBeCloseTo(0.6, 6);
-  });
-
-  it('keeps the comparison row in the map theme colours (cityArt)', () => {
-    expect(cityArt('seoul', 'paper')).toContain(tokens.palette.map.paper.bg);
-    expect(cityArt('seoul', 'night')).toContain(tokens.palette.map.night.bg);
-    expect(cityArt('seoul', 'night')).not.toContain(identity.tile);
-  });
-
-  it('the poster Complexity cell draws the picture-style city in both map themes', () => {
-    const view = VIEWS.get('vitejs/vite')!;
-    for (const theme of ['paper', 'night'] as const) {
-      const dialog = { ...openDialog({ ...initialState('en'), screen: 'map', view }).dialog!, theme };
-      const svg = renderArt(artInput(view), artOptions({ ...dialog, lastCommit: { date: '2026-12-19' } }, shareLink(view, PAGE)));
-      const cell = svg.slice(svg.indexOf('<g class="cell" data-slot="complexity">'));
-      const city = cityPicture(view.identity.complexity.nearest, POSTER_CITY_UNIT);
-      expect(cell, theme).toContain(city);
-      expect(svg.split(city).length - 1, theme).toBe(1);
-      expect(svg, theme).not.toContain(cityArt(view.identity.complexity.nearest, theme));
-    }
-  });
-
-  it('the example cards draw the picture-style city too', () => {
-    for (const ex of EXAMPLE_MAPS) {
-      const card = exampleCards(ex, 'ko')[3];
-      expect(card.picture).toBe(cityPicture((card.picture.match(/data-city="([\w-]+)"/)![1]) as CityId, CITY_ART.height / PICTURE_TILE.height));
-    }
-  });
-});
 
 describe('DF37: water reads as water, a pale blue under the lines', () => {
   const places = [
@@ -197,7 +127,8 @@ describe('DF37: water reads as water, a pale blue under the lines', () => {
         const art = cityArt(id, theme);
         expect(art.split(`"${tokens.palette.map[theme].water}"`).length - 1, `${id} ${theme}`).toBe(water);
       }
-      expect(cityPicture(id, 1).split(`"${identity.water}"`).length - 1, `${id} picture`).toBe(water);
+      // DF42: the picture tile draws the day drawing, so its water is the day water.
+      expect(cityTileBody(id).split(`"${identity.water}"`).length - 1, `${id} picture`).toBe(water);
     }
     // Hong Kong's harbour keeps its band: same shape, same place, same width.
     expect(cityTemplate('hong-kong')).toContain('<path d="M0 42L132 42" fill="none" stroke="{water}" stroke-width="6" stroke-linejoin="round"/>');

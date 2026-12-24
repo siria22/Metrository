@@ -882,6 +882,13 @@ input {
   height: 100%;
 }
 
+/* DF43: the four picture tiles of the Identity card and of the example cards (the city drawing among them, fitted
+   into the same tile) have the strip cards' corner radius. */
+.pic svg,
+.example-pic svg {
+  border-radius: var(--radius-xs);
+}
+
 /* Line highlight (src/ui/highlight.ts): the map and the SC1 example maps share these rules (AC1-5). */
 .map-area svg [data-line],
 .map-area svg [data-lines],
@@ -968,15 +975,6 @@ input {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-}
-
-/* DF22: the complexity card's picture is the nearest city's 132:72 drawing, as wide as the other pictures. */
-.pic.pic-city {
-  height: auto;
-}
-
-.pic.pic-city svg {
-  height: auto;
 }
 
 @media (min-width: 1024px) {

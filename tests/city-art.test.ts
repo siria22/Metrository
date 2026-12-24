@@ -4,14 +4,14 @@
 // nearest city in the poster's Complexity cell (M5 `src/render/poster.ts`). The DOM of the row is read by
 // tests/browser/s29.slow.ts.
 import { describe, expect, it } from 'vitest';
-import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityPicture, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
+import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
 import { CITY_IDS, screenCopy, type CityId, type MetroRelation } from '../src/design/copy';
 import { tokens } from '../src/design/tokens';
 import { CITY_ROWS, type IdentityResult } from '../src/identity';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
-import { POSTER_CITY_UNIT, renderArt } from '../src/render/poster';
+import { renderArt } from '../src/render/poster';
 import type { CollectStats, CollectedSources } from '../src/source/github';
 import { complexityRow, identityCard } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
@@ -210,9 +210,9 @@ describe('DF4 poster Complexity cell: the nearest city drawing in the picture sl
     for (const theme of ['paper', 'night'] as const) {
       it(`${repo} ${theme}: holds ${nearest}'s drawing once, left of the text and inside the cell`, () => {
         const block = cell(poster(view, theme));
-        // DF36: the city in the Identity picture style, the same in both themes, not the theme's drawing.
-        expect(block).toContain(cityPicture(nearest, POSTER_CITY_UNIT));
-        expect(block).not.toContain(cityArt(nearest, theme));
+        // DF42 (over DF36): the comparison row's day drawing, the same in both map themes.
+        expect(block).toContain(cityArt(nearest, 'paper'));
+        if (theme === 'night') expect(block).not.toContain(cityArt(nearest, 'night'));
         expect(block.split('data-city="').length - 1).toBe(1);
         expect(block).not.toMatch(/strip-card|strip-mark/);
         const [, x, y, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(block)!.map(Number);

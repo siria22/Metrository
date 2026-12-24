@@ -1,5 +1,5 @@
 // Loaded after src/ui/main.ts by tests/browser/df35-41.slow.ts only. Waits for the SC2 map that `?repo=` builds (fake
-// GitHub: s18-fake.ts), measures what diff rows DF35 to DF41 change on the identity card and in the controls panel,
+// GitHub: s18-fake.ts), measures what diff rows DF35 to DF43 change on the identity card and in the controls panel,
 // in the day theme and the night theme, in Korean and in English, and posts it to /__df3541_result.
 import { tokens } from '../../src/design/tokens';
 import { lineSet } from './lines';
@@ -72,14 +72,21 @@ function measure(): Measured {
     valueScroll: value ? { scrollWidth: value.scrollWidth, clientWidth: value.clientWidth } : null,
     phrases: value ? [...value.querySelectorAll('.phrase')].map((p) => ({ text: p.textContent, box: box(p) })) : [],
     itemBox: box(cx),
-    // DF36: the complexity card's city picture, beside the type picture.
+    // DF42: the complexity card's city picture, the comparison row's day drawing inside a picture tile.
     city: citySvg && {
       id: citySvg.getAttribute('data-city'),
       tile: citySvg.querySelector('rect')?.getAttribute('fill'),
       colours: colours(citySvg),
+      artColours: colours(citySvg.querySelector('svg[data-city]')),
       lineWidth: lineWidth(citySvg),
       box: box(citySvg),
     },
+    // DF43: the four picture boxes of the grid cards and their computed corner radius.
+    pictures: ['type', 'urban', 'scale', 'complexity'].map((slot) => {
+      const svg = $<SVGSVGElement>(`.identity [data-slot="${slot}"] .pic svg`);
+      const cs = svg ? getComputedStyle(svg) : null;
+      return { slot, box: box(svg), radius: cs ? [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius] : null };
+    }),
     type: typeSvg && { colours: colours(typeSvg), lineWidth: lineWidth(typeSvg), box: box(typeSvg) },
     // DF37: the comparison row's drawings (map theme colours).
     rowColours: colours(row),

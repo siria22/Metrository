@@ -23,7 +23,7 @@ import { cellTexts, type CellIdentity, type CellText } from '../render/poster';
 import { FONT, INTERCHANGE_R, LINE_WIDTH, RING, STATION_R, THEMES, lineColor } from '../render/render';
 import { lineFocus, lineKeyAt, touchLatch, type LineFocus } from './highlight';
 import { keepNodes, phraseNodes } from './keep';
-import { exampleCityPicture, pictureSvg } from './picture';
+import { cityPictureSvg, pictureSvg } from './picture';
 
 /** Six seconds per example (PRD R6, AC1-4). */
 export const EXAMPLE_INTERVAL_MS = 6000;
@@ -380,7 +380,7 @@ export function exampleIdentity(ex: ExampleMap): CellIdentity {
 export interface ExampleCard {
   readonly slot: 'type' | 'urban' | 'scale' | 'complexity';
   readonly text: CellText;
-  /** SVG string: the Identity picture of the value, or for complexity the nearest city's drawing in the same style (DF36). */
+  /** SVG string: the Identity picture of the value, or for complexity the nearest city's day drawing in the same tile (DF42, DF43). */
   readonly picture: string;
 }
 
@@ -392,7 +392,7 @@ export function exampleCards(ex: ExampleMap, locale: Locale): ExampleCard[] {
     { slot: 'type', text: type, picture: pictureSvg(pictureFor('type', id.archetype.primary ?? id.nearest)) },
     { slot: 'urban', text: urban, picture: pictureSvg(pictureFor('urban', id.urban)) },
     { slot: 'scale', text: scale, picture: pictureSvg(pictureFor('scale', id.scale)) },
-    { slot: 'complexity', text: complexity, picture: exampleCityPicture(id.complexity.nearest) },
+    { slot: 'complexity', text: complexity, picture: cityPictureSvg(id.complexity.nearest) },
   ];
 }
 
@@ -557,7 +557,7 @@ function cardNode(card: ExampleCard): HTMLElement {
   node.className = 'example-card';
   node.dataset.slot = card.slot;
   const pic = document.createElement('div');
-  pic.className = card.slot === 'complexity' ? 'example-pic example-pic-city' : 'example-pic';
+  pic.className = 'example-pic';
   pic.append(svgNode(card.picture));
   const text = document.createElement('div');
   text.className = 'example-text';
