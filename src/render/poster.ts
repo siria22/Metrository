@@ -16,7 +16,7 @@ import { cityG, complexitySign } from '../identity/complexity';
 import type { RenderConfig } from '../ir/config';
 import type { MetroLayout, ReductionReport } from '../ir/types';
 import { LABEL_FONT } from '../pipeline/layout';
-import { placeQr, qrMatrix, qrPathData } from './qr';
+import { placeQr, qrMatrix, qrPathData, QR_QUIET, type QrPlacement } from './qr';
 import {
   FONT,
   LEGEND_CAP,
@@ -187,17 +187,49 @@ const BRANCH_GAP = u(3);
 const BRAND_MARK = u(7);
 const BRAND_MARK_GAP = u(2);
 const QR_GAP = u(5);
-/** QR box 28 (the pattern and its quiet zone); integers so modules land on whole units. */
+/**
+ * QR box 28 (the pattern and its quiet zone) for a short link; integers so modules land on whole units. A link of up
+ * to 62 bytes (version 4, 33 modules) fits it with 2-unit modules.
+ */
 const QR_BOX = Math.round(u(28));
-const QR_X = Math.round(INNER_X + INNER_W - QR_BOX);
+/**
+ * Smallest QR module, in poster units (diff DF48): 4 px in the PNG at `PNG_SCALE` 2, the floor RISKS K14 sets. A
+ * longer link grows the QR box past `QR_BOX` to hold its modules at this size plus `QR_QUIET` modules on every side.
+ */
+const QR_MIN_MODULE = 2;
 /** Top of the head's text, under the first rule. */
 const HEAD_TEXT_TOP = HEAD_TOP + POSTER_HEAD.rule + POSTER_HEAD.ruleGap;
-/** Height of the head's text: the left column (two lines), as tall as the QR or taller. */
-const HEAD_TEXT_H = Math.max((POSTER_HEAD.repo + POSTER_HEAD.meta) * LINE_HEIGHT + POSTER_HEAD.lineGap, QR_BOX);
-/** The QR in the middle of the head's text height. */
-const QR_Y = Math.round(HEAD_TEXT_TOP + (HEAD_TEXT_H - QR_BOX) / 2);
-/** The whole head, both rules included: the map starts `HEAD_GAP` under it. */
-const HEAD_H = POSTER_HEAD.rule + POSTER_HEAD.ruleGap + HEAD_TEXT_H + POSTER_HEAD.ruleGap + POSTER_HEAD.rule;
+/** Height of the head's left column (the repository line over the stats line). */
+const HEAD_LEFT_H = (POSTER_HEAD.repo + POSTER_HEAD.meta) * LINE_HEIGHT + POSTER_HEAD.lineGap;
+/** Height of the head's right column (the brand line over the slogan). */
+const HEAD_RIGHT_H = (POSTER_HEAD.brand + POSTER_HEAD.slogan) * LINE_HEIGHT + POSTER_HEAD.lineGap;
+/** Top of the QR box, whatever its size: a `QR_BOX` box in the middle of the head's text height (diff DF45). */
+const QR_Y = Math.round(HEAD_TEXT_TOP + (Math.max(HEAD_LEFT_H, QR_BOX) - QR_BOX) / 2);
+
+/** Side of the QR box for `count` modules per side: `QR_BOX`, or more when its modules would fall under `QR_MIN_MODULE` (diff DF48). */
+function qrBoxFor(count: number): number {
+  return Math.max(QR_BOX, QR_MIN_MODULE * (count + 2 * QR_QUIET));
+}
+
+/** The head's geometry: the QR box (null without a share link) and the head's text height and whole height, both rules included. */
+interface HeadBox {
+  qr: { x: number; y: number; box: number } | null;
+  textH: number;
+  h: number;
+}
+
+/**
+ * The poster head for a QR of `count` modules per side, or none (diff DF48). The QR box ends at the head's right edge
+ * with its top at `QR_Y`; the head's text height is the tallest of the left column, the right column and the QR box,
+ * so a long link's QR grows the head and the map takes what is left. A short link keeps the DF45 head exactly.
+ */
+function headBox(count: number | null): HeadBox {
+  const s = POSTER_HEAD;
+  const box = count === null ? null : qrBoxFor(count);
+  const qr = box === null ? null : { x: Math.round(INNER_X + INNER_W - box), y: QR_Y, box };
+  const textH = Math.max(HEAD_LEFT_H, HEAD_RIGHT_H, qr ? qr.y + qr.box - HEAD_TEXT_TOP : 0);
+  return { qr, textH, h: s.rule + s.ruleGap + textH + s.ruleGap + s.rule };
+}
 
 /** Page, cell and text colours of the poster around the map image (Figma: the UI tokens of the theme's mode). */
 const POSTER_INK = {
@@ -464,9 +496,10 @@ function headSizes(lines: HeadLine[], width: number): { repo: number; branch: nu
  * The poster head (diff DF44-DF46, Figma 226:1135) between its two rules at (x, top, width): the repository name and
  * the branch in parentheses on one baseline over the stats line, at the left; the brand mark and `Metrository` over the
  * slogan, right-aligned before the share-link QR (or to the right edge when there is no QR); the last commit date
- * above the first rule, right-aligned. Its height is `HEAD_H` whatever the text, so the QR keeps its place.
+ * above the first rule, right-aligned. Its height is `head.h` whatever the text: the tallest of its two columns and
+ * the QR box (diff DF48).
  */
-function pushPosterHead(out: string[], t: (typeof THEMES)['paper'], lines: HeadLine[], date: string | null, copy: ImageCopy, qr: boolean): void {
+function pushPosterHead(out: string[], t: (typeof THEMES)['paper'], lines: HeadLine[], date: string | null, copy: ImageCopy, head: HeadBox): void {
   const s = POSTER_HEAD;
   const x = INNER_X;
   const right = INNER_X + INNER_W;
@@ -477,7 +510,7 @@ function pushPosterHead(out: string[], t: (typeof THEMES)['paper'], lines: HeadL
   }
 
   // Right column: brand mark and name, the slogan under them, right-aligned before the QR.
-  const brandRight = qr ? QR_X - QR_GAP : right;
+  const brandRight = head.qr ? head.qr.x - QR_GAP : right;
   const brandW = textAdvance(copy.brand, s.brand, true);
   const rightW = Math.max(BRAND_MARK + BRAND_MARK_GAP + brandW, textAdvance(copy.slogan, s.slogan));
   const top = HEAD_TEXT_TOP;
@@ -500,16 +533,15 @@ function pushPosterHead(out: string[], t: (typeof THEMES)['paper'], lines: HeadL
   }
   const statsTop = top + s.repo * LINE_HEIGHT + s.lineGap;
   out.push(`<text class="hd-stats" x="${f(x)}" y="${f(lineBaseline(statsTop, s.meta))}" font-size="${f(z.stats)}" fill="${t.muted}">${esc(stats)}</text>`);
-  pushRule(out, t, x, HEAD_TOP + HEAD_H - s.rule, INNER_W, s.rule);
+  pushRule(out, t, x, HEAD_TOP + head.h - s.rule, INNER_W, s.rule);
 }
 
-/** The share-link QR in the poster head: a light box `QR_BOX` square at (`QR_X`, `QR_Y`) and the dark modules. */
-function pushQr(out: string[], link: string): void {
-  const matrix = qrMatrix(link);
-  const p = placeQr(matrix.length, QR_X, QR_Y, QR_BOX);
+/** The share-link QR in the poster head: the light box `box` square at (`x`, `y`) and the dark modules of `matrix`. */
+function pushQr(out: string[], link: string, matrix: boolean[][], box: { x: number; y: number; box: number }): void {
+  const p = placeQr(matrix.length, box.x, box.y, box.box);
   const q = tokens.palette.qr;
   out.push(`<g class="qr" data-link="${esc(link)}" shape-rendering="crispEdges">`);
-  out.push(`<rect x="${QR_X}" y="${QR_Y}" width="${QR_BOX}" height="${QR_BOX}" fill="${q.light}"/>`);
+  out.push(`<rect x="${box.x}" y="${box.y}" width="${box.box}" height="${box.box}" fill="${q.light}"/>`);
   out.push(`<path d="${qrPathData(matrix, p)}" fill="${q.dark}"/>`);
   out.push('</g>');
 }
@@ -552,9 +584,12 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const innerW = INNER_W;
   const date = art.lastCommit ? posterDate(art.lastCommit.date) : null;
   // The head keeps only the repository and brand columns; the legend goes to the band under the map (diff DF12).
-  pushPosterHead(out, t, headLines(net, input.report, copy), date, copy, art.shareLink !== null);
-  if (art.shareLink) pushQr(out, art.shareLink);
-  const mapTop = HEAD_TOP + HEAD_H + HEAD_GAP;
+  // A long link grows the QR box and the head with it (diff DF48).
+  const matrix = art.shareLink ? qrMatrix(art.shareLink) : null;
+  const head = headBox(matrix ? matrix.length : null);
+  pushPosterHead(out, t, headLines(net, input.report, copy), date, copy, head);
+  if (art.shareLink && matrix && head.qr) pushQr(out, art.shareLink, matrix, head.qr);
+  const mapTop = HEAD_TOP + head.h + HEAD_GAP;
   const panelInnerBottom = panelBottom - PANEL_PAD;
   const band = planBand(layout, innerW, cfg.showLegend, copy, (h) => Math.max(0, panelInnerBottom - h - BAND.mapGap - mapTop));
   const bandTop = panelInnerBottom - (band?.height ?? 0);
@@ -591,7 +626,16 @@ export function renderArt(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConf
   return renderSvg(input.layout, { ...cfg, theme: art.theme }, input.report, { aspect: art.aspect, hitAreas: false, frame: input.frame ?? null, copy: imageCopies[art.lang ?? 'en'] });
 }
 
-/** Where the QR sits on the poster for a link of `count` modules per side (tests and QA read the path back with it). */
-export function posterQrPlacement(count: number) {
-  return placeQr(count, QR_X, QR_Y, QR_BOX);
+/**
+ * Where the QR sits on the poster for a link of `count` modules per side (tests and QA read the path back with it):
+ * the modules' placement and the box they sit in, which grows with `count` past version 4 (diff DF48).
+ */
+export function posterQrPlacement(count: number): QrPlacement & { box: { x: number; y: number; size: number } } {
+  const qr = headBox(count).qr!;
+  return { ...placeQr(count, qr.x, qr.y, qr.box), box: { x: qr.x, y: qr.y, size: qr.box } };
+}
+
+/** The poster head's height with both rules, for a QR of `count` modules per side or none (tests read it, diff DF48). */
+export function posterHeadHeight(count: number | null): number {
+  return headBox(count).h;
 }

@@ -238,9 +238,9 @@ describe('share-link QR on the poster (M5, uqr, OPEN D24)', () => {
       expect(p.y - box[1]).toBeGreaterThanOrEqual(QR_QUIET * p.module);
       expect(box[1] + box[3] - (p.y + n * p.module)).toBeGreaterThanOrEqual(QR_QUIET * p.module);
       // The PNG is the poster at 2x (2400x3600), so a module of 2 units is 4 px, the floor RISKS K14 sets. Diff DF45
-      // shrinks the QR box to 28 Figma units (88): a link of version 4 (33 modules, 62 bytes) or less keeps 2-unit
-      // modules; the longest link (61 modules) gets 1-unit modules, 2 px in the PNG, under that floor (reported).
-      expect(p.module * PNG_SCALE).toBeGreaterThanOrEqual(n <= 33 ? 4 : 2);
+      // shrinks the QR box to 28 Figma units (88), which holds a link of version 4 (33 modules, 62 bytes) at 2-unit
+      // modules; since diff DF48 a longer link grows the box instead, so the longest (61 modules) keeps 2 units too.
+      expect(p.module * PNG_SCALE).toBeGreaterThanOrEqual(4);
     });
   }
 
