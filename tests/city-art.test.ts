@@ -4,14 +4,14 @@
 // nearest city in the poster's Complexity cell (M5 `src/render/poster.ts`). The DOM of the row is read by
 // tests/browser/s29.slow.ts.
 import { describe, expect, it } from 'vitest';
-import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
+import { CITY_ART, CITY_SKETCHES, cityArt, cityInterchanges, cityPicture, cityTemplate, cityTermini, type CityLine, type Pt } from '../src/design/city-art';
 import { CITY_IDS, screenCopy, type CityId, type MetroRelation } from '../src/design/copy';
 import { tokens } from '../src/design/tokens';
 import { CITY_ROWS, type IdentityResult } from '../src/identity';
 import type { RawGraph } from '../src/ir/types';
 import { drawMap } from '../src/pipeline/draw';
 import { createEngine } from '../src/pipeline/engine';
-import { renderArt } from '../src/render/poster';
+import { POSTER_CITY_UNIT, renderArt } from '../src/render/poster';
 import type { CollectStats, CollectedSources } from '../src/source/github';
 import { complexityRow, identityCard } from '../src/ui/card';
 import type { Collection } from '../src/ui/collect';
@@ -66,30 +66,31 @@ describe('DF4 complexity heading, DF22 complexity card (Korean and English)', ()
       degree: 'somewhat',
       urban: 'Single City',
       scale: 'Town',
-      complexity: { g: gValue, nearest, relation, position: 0 },
+      // DF40: the card counts the stations and lines G was counted on.
+      complexity: { g: gValue, parts: { S: 80, L: 12 }, nearest, relation, position: 0 },
     }) as unknown as IdentityResult;
   const item = (id: IdentityResult, c = ko) => identityCard(id, c, 'owner/name')[4];
   /** Diff DF22: the G and its sign line moved to the complexity card, the fourth of the grid. */
   const score = (id: IdentityResult, c = ko) => identityCard(id, c, 'owner/name')[3];
 
-  it('writes 「이 저장소는 "도시 지하철"만큼 복잡해요」 in Korean, and 「복잡도」 with the G and the sign line on the card before it', () => {
-    expect(item(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 "오사카 지하철"만큼 복잡해요', glosses: [] });
-    expect(item(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 홍콩 지하철보다 단순해요', glosses: [] });
-    expect(item(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 뉴욕 지하철보다 복잡해요', glosses: [] });
+  it('writes 「이 저장소는 "도시"만큼 복잡해요」 in Korean (DF38), and 「복잡도」 with the G, its counts (DF40) and the sign line on the card before it', () => {
+    expect(item(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 "오사카"만큼 복잡해요', glosses: [] });
+    expect(item(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 홍콩보다 단순해요', glosses: [] });
+    expect(item(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'comparison', name: '복잡도', value: '이 저장소는 뉴욕보다 복잡해요', glosses: [] });
     // Osaka's G is 25.35: within 5% the sign is `=`, below it `≤`, above it `≥` (diff DF5).
-    expect(score(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '25', glosses: ['= 오사카 지하철'] });
-    expect(score(idWith(22, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '22', glosses: ['≤ 오사카 지하철'] });
-    expect(score(idWith(27, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '27', glosses: ['≥ 오사카 지하철'] });
-    expect(score(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'complexity', name: '복잡도', value: '8', glosses: ['< 홍콩 지하철'] });
-    expect(score(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'complexity', name: '복잡도', value: '124', glosses: ['> 뉴욕 지하철'] });
+    expect(score(idWith(25.4, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '25: 역 80개, 노선 12개', glosses: ['= 오사카'] });
+    expect(score(idWith(22, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '22: 역 80개, 노선 12개', glosses: ['≤ 오사카'] });
+    expect(score(idWith(27, 'osaka', 'like'))).toEqual({ slot: 'complexity', name: '복잡도', value: '27: 역 80개, 노선 12개', glosses: ['≥ 오사카'] });
+    expect(score(idWith(7.676, 'hong-kong', 'simpler'))).toEqual({ slot: 'complexity', name: '복잡도', value: '8: 역 80개, 노선 12개', glosses: ['< 홍콩'] });
+    expect(score(idWith(123.5, 'new-york', 'more'))).toEqual({ slot: 'complexity', name: '복잡도', value: '124: 역 80개, 노선 12개', glosses: ['> 뉴욕'] });
   });
 
   it('writes the same in English', () => {
     expect(item(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'comparison', name: 'Complexity', value: 'This repository is as complex as the Osaka Metro', glosses: [] });
     expect(item(idWith(7.676, 'hong-kong', 'simpler'), en).value).toBe('This repository is simpler than the Hong Kong MTR');
     expect(item(idWith(123.5, 'new-york', 'more'), en).value).toBe('This repository is more complex than the New York City Subway');
-    expect(score(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '25', glosses: ['= Osaka Metro'] });
-    expect(score(idWith(1234.4, 'new-york', 'more'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '1,234', glosses: ['> New York City Subway'] });
+    expect(score(idWith(25.4, 'osaka', 'like'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '25: 80 stations, 12 lines', glosses: ['= Osaka Metro'] });
+    expect(score(idWith(1234.4, 'new-york', 'more'), en)).toEqual({ slot: 'complexity', name: 'Complexity', value: '1,234: 80 stations, 12 lines', glosses: ['> New York City Subway'] });
   });
 
   it('names every city under its drawing and gives the mark under the map a spoken name', () => {
@@ -209,7 +210,9 @@ describe('DF4 poster Complexity cell: the nearest city drawing in the picture sl
     for (const theme of ['paper', 'night'] as const) {
       it(`${repo} ${theme}: holds ${nearest}'s drawing once, left of the text and inside the cell`, () => {
         const block = cell(poster(view, theme));
-        expect(block).toContain(cityArt(nearest, theme));
+        // DF36: the city in the Identity picture style, the same in both themes, not the theme's drawing.
+        expect(block).toContain(cityPicture(nearest, POSTER_CITY_UNIT));
+        expect(block).not.toContain(cityArt(nearest, theme));
         expect(block.split('data-city="').length - 1).toBe(1);
         expect(block).not.toMatch(/strip-card|strip-mark/);
         const [, x, y, k] = /<g class="city" transform="translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)">/.exec(block)!.map(Number);

@@ -5,13 +5,13 @@ import { localeNames, screenCopy, type CityId, type Locale, type ScreenCopy } fr
 import { pictureFor } from '../design/pictures';
 import { progressShare, resultCounts, type AppState, type DialogState, type MapView, type Progress } from './state';
 import { complexityRow, identityCard, typePicture, type CardItem, type CardSlot } from './card';
-import { pictureSvg } from './picture';
+import { cardCityPicture, pictureSvg } from './picture';
 import { cityArt } from '../design/city-art';
 import { APP_VERSION } from './version';
 import { tokens } from '../design/tokens';
 import { renderStripCard } from '../render/strip';
 import { exampleSlot } from './examples';
-import { keepNodes } from './keep';
+import { keepNodes, phraseNodes } from './keep';
 import { lineFocus, lineKeyAt, touchLatch } from './highlight';
 import { attachZoom, keepsZoom, MAX_ZOOM, ZOOM_STEP, type Zoom, type ZoomControl } from './zoom';
 import { LINES_RANGE, STATIONS_RANGE, controlsOf, ncsShown, treeRows, type ControlsState, type MapTheme, type TreeCheck, type TreeRow } from './controls';
@@ -538,12 +538,15 @@ function zoomBar(zoom: ZoomControl, c: ScreenCopy): HTMLElement {
   return h('div', { class: 'map-zoom', role: 'group', 'aria-label': c.map.zoom, 'data-key': 'map-zoom' }, zoomIn, zoomOut, fit);
 }
 
-/** Pictures of the four grid cards (DF22): the complexity card shows the nearest city's drawing, as the poster cell does. */
-const PICTURES: Record<Exclude<CardSlot, 'comparison'>, (view: MapView, theme: MapTheme) => string> = {
+/**
+ * Pictures of the four grid cards (DF22): the complexity card shows the nearest city's drawing, as the poster cell
+ * does, in the picture style of the other three (diff DF36), whatever the map theme.
+ */
+const PICTURES: Record<Exclude<CardSlot, 'comparison'>, (view: MapView) => string> = {
   type: (v) => pictureSvg(pictureFor('type', typePicture(v.identity))),
   urban: (v) => pictureSvg(pictureFor('urban', v.identity.urban)),
   scale: (v) => pictureSvg(pictureFor('scale', v.identity.scale)),
-  complexity: (v, theme) => cityArt(v.identity.complexity.nearest, theme),
+  complexity: (v) => cardCityPicture(v.identity.complexity.nearest),
 };
 
 /** A drawing of the complexity row, hidden from screen readers: the name under it says what it is. */
@@ -595,19 +598,21 @@ function complexityItem(item: CardItem, view: MapView, theme: MapTheme, c: Scree
 /**
  * The identity card (DF22): type, city, scale and complexity in a grid (2×2 from 1024px, one column under it), each a
  * picture and its texts, then the comparison card at full width. A gloss line never breaks inside a type name (diff
- * DF27, `keepNodes`); the value is the name alone, so where it is wider than the column it still breaks inside.
+ * DF27, `keepNodes`); the value is the name alone, so where it is wider than the column it still breaks inside. The
+ * complexity value breaks between its units, never between a count and its noun (diff DF40, `phraseNodes`).
  */
 function identitySection(view: MapView, c: ScreenCopy, theme: MapTheme): HTMLElement {
   const repo = `${view.owner}/${view.name}`;
   const items = identityCard(view.identity, c, repo);
   const card = (item: CardItem, slot: Exclude<CardSlot, 'comparison'>) => {
     const pic = h('div', { class: slot === 'complexity' ? 'pic pic-city' : 'pic' });
-    pic.append(svgElement(PICTURES[slot](view, theme)));
+    pic.append(svgElement(PICTURES[slot](view)));
+    const value = slot === 'complexity' ? phraseNodes(item.value) : [item.value];
     return h(
       'div',
       { class: 'id-item', 'data-slot': slot },
       h('div', { class: 'pic-slot' }, pic),
-      h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, item.value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, ...keepNodes(g)))),
+      h('div', { class: 'id-text' }, h('p', { class: 'id-name' }, item.name), h('p', { class: 'id-value' }, ...value), ...item.glosses.map((g) => h('p', { class: 'id-gloss' }, ...keepNodes(g)))),
     );
   };
   return h(
@@ -914,8 +919,12 @@ function controlErrorText(e: NonNullable<ControlsState['error']>, c: ScreenCopy)
   return c.errors['all-excluded'];
 }
 
-/** Label and segment (Figma 라벨 세그먼트 41:168): one pressed button. */
-function labeledSegment<T extends string>(label: string, key: string, options: [T, string][], pressed: T, pick: (v: T) => void): HTMLElement {
+/**
+ * Label and segment (Figma 라벨 세그먼트 41:168): one pressed button. With `icons` a choice shows its icon alone and
+ * its text becomes the button's tooltip and accessible name (diff DF41, the theme's sun and moon); every choice keeps
+ * the same box, so the buttons are equally wide.
+ */
+function labeledSegment<T extends string>(label: string, key: string, options: [T, string][], pressed: T, pick: (v: T) => void, icons?: Partial<Record<T, string>>): HTMLElement {
   return h(
     'div',
     { class: 'control' },
@@ -923,12 +932,17 @@ function labeledSegment<T extends string>(label: string, key: string, options: [
     h(
       'div',
       { class: 'segment segment-control', role: 'group', 'aria-labelledby': `${key}-label` },
-      ...options.map(([v, text]) =>
-        h('button', { type: 'button', 'aria-pressed': String(v === pressed), 'data-key': `${key}-${v}`, onclick: () => v !== pressed && pick(v) }, text),
-      ),
+      ...options.map(([v, text]) => {
+        const glyph = icons?.[v];
+        const named = glyph ? { class: 'segment-icon', 'aria-label': text, title: text } : {};
+        return h('button', { type: 'button', ...named, 'aria-pressed': String(v === pressed), 'data-key': `${key}-${v}`, onclick: () => v !== pressed && pick(v) }, glyph ? icon(glyph) : text);
+      }),
     ),
   );
 }
+
+/** DF41: the theme buttons' icons, in `src/ui/assets`. */
+const THEME_ICONS: Record<MapTheme, string> = { paper: 'sun', night: 'moon' };
 
 /** Name, value and bar (Figma 슬라이더 41:158). Dragging shows the value; letting go redraws once. */
 function slider(label: string, key: string, value: number, range: { min: number; max: number }, commit: (v: number) => void): HTMLElement {
@@ -1057,7 +1071,7 @@ function controlsPanel(s: AppState, c: ScreenCopy, on: Handlers): HTMLElement | 
         h(
           'div',
           { class: 'control-row' },
-          labeledSegment(c.controls.theme, 'theme', (['paper', 'night'] as MapTheme[]).map((t) => [t, c.controls.themes[t]]), ctl.theme, (t) => on.theme(t)),
+          labeledSegment(c.controls.theme, 'theme', (['paper', 'night'] as MapTheme[]).map((t) => [t, c.controls.themes[t]]), ctl.theme, (t) => on.theme(t), THEME_ICONS),
           labeledSegment(c.controls.aspect, 'aspect', (['auto', 'landscape', 'square'] as MapAspect[]).map((a) => [a, c.download.aspects[a]]), ctl.aspect, (a) => on.aspect(a)),
         ),
       ),

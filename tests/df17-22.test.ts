@@ -154,15 +154,17 @@ describe('DF17: four cards under the example, as the poster cells', () => {
         cards.forEach((c) => expect(c.text.notes).toHaveLength(1));
         expect(cards[0].text.notes).toEqual([copy.typeLine(id.archetype.primary!, id.archetype.secondary ?? null)]);
         const c = id.complexity;
-        expect(cards[3].text.value).toBe(copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation)));
+        // DF40 with DF22: the poster cell's value is the score card's, the sign line its one note.
+        expect(cards[3].text.value).toBe(copy.score(c.g, c.parts.S, c.parts.L));
+        expect(cards[3].text.notes).toEqual([copy.compare(c.nearest, complexitySign(c.g, cityG(c.nearest), c.relation))]);
         expect(cards[3].picture).toContain(`data-city="${c.nearest}"`);
         for (const card of cards.slice(0, 3)) expect(card.picture.startsWith('<svg')).toBe(true);
       }
     });
 
-  it('says 「< 홍콩 지하철」 and 「< Hong Kong MTR」 for the examples, simpler than every comparison city', () => {
-    expect(exampleCards(EXAMPLE_MAPS[0], 'ko')[3].text.value).toBe('< 홍콩 지하철');
-    expect(exampleCards(EXAMPLE_MAPS[0], 'en')[3].text.value).toBe('< Hong Kong MTR');
+  it('says 「< 홍콩」 (DF38) and 「< Hong Kong MTR」 under the score (DF40) for the examples, simpler than every comparison city', () => {
+    expect(exampleCards(EXAMPLE_MAPS[0], 'ko')[3].text).toEqual({ slot: '복잡도', value: '7: 역 14개, 노선 5개', notes: ['< 홍콩'] });
+    expect(exampleCards(EXAMPLE_MAPS[0], 'en')[3].text).toEqual({ slot: 'Complexity', value: '7: 14 stations, 5 lines', notes: ['< Hong Kong MTR'] });
     expect(CITY_IDS).toContain('hong-kong');
   });
 });

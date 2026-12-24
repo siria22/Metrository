@@ -174,7 +174,8 @@ async function main(): Promise<number> {
         for (const [sel, ok] of Object.entries(r.panelInside ?? {})) check(ok, `${name}: controls panel ${sel} inside the width`);
         check(r.advancedOutside?.length === 0 && r.advancedScrollWidth <= r.advancedClientWidth, `${name}: advanced settings inside the width (${r.advancedOutside?.slice(0, 5)})`);
         for (const [sel, ok] of Object.entries(r.advancedInside ?? {})) check(ok, `${name}: advanced ${sel} inside the width`);
-        check(r.mapBg === '#F6F3EC', `${name}: map keeps the paper theme (${r.mapBg})`);
+        // DF41: the day theme (id paper) takes color/bg/primary/subtle.
+        check(r.mapBg === '#F1EFFF', `${name}: map keeps the day theme (${r.mapBg})`);
       }
       if (dark) {
         check(r.page?.dark === true, `${name}: browser reports dark mode`);

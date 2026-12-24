@@ -3,7 +3,8 @@
 // modes Light and Dark (ia.json figma.ds). Names follow the Figma variable names: `space/4` is `--space-4`.
 // Colours are #RRGGBB strings, radius and space are px numbers.
 // The map palette (line colours and the paper and night map themes) follows OPEN D2 (S12): v1's twelve hues in
-// v1's order, one set per map theme, each colour at least 3:1 against its theme background.
+// v1's order, one set per map theme, each colour at least 3:1 against its theme background. Diff DF41 renamed the paper
+// theme 「낮 테마」 (Day theme) on screen and gave it the Identity picture background; its id stays `paper`.
 // The dark set (style B) applies only under `prefers-color-scheme: dark` (PRD R31, AC7-2): see `themeCss`.
 
 const light = {
@@ -106,6 +107,8 @@ export interface MapTheme {
   readonly passage: string;
   readonly city: string;
   readonly rail: string;
+  /** Water (rivers, harbours) in the comparison city drawings (diff DF37): a pale blue, under the lines in weight. */
+  readonly water: string;
 }
 
 export type MapThemeName = 'paper' | 'night';
@@ -119,6 +122,8 @@ export interface IdentityPictureColors {
   readonly tile: string;
   /** City area behind the lines. */
   readonly region: string;
+  /** Water in the city drawing of the Complexity slot (diff DF36, DF37). */
+  readonly water: string;
   /** Intercity rail between two city areas. */
   readonly rail: string;
   readonly station: string;
@@ -141,22 +146,29 @@ export interface Palette {
   readonly identity: IdentityPictureColors;
 }
 
+/**
+ * Diff DF37: the water of the city drawings on the day background, which the Identity picture tile shares (DF41): a
+ * pale blue, 1.24:1 on #F1EFFF, far under the 3:1 of the lines.
+ */
+const DAY_WATER = '#C6DCF4';
+
 const palette: Palette = {
   // OPEN D2 (S12). Hues stay v1's in v1's order. Paper deepens green, orange, teal, ochre and lime to reach 3:1 on
   // the paper background; night keeps v1's bright tones and lightens the navy. v1's grey (slot 10) read as an
-  // intercity rail, so both sets use an azure there.
+  // intercity rail, so both sets use an azure there. Diff DF41's day background (#F1EFFF) is a little darker than the
+  // old paper, so orange, teal, ochre, azure and lime are deepened once more, each by under 2%, back to 3:1.
   lines: [
     '#E3242B',
     '#0067B1',
     '#00873F',
-    '#CF7704',
+    '#CC7504',
     '#8E44AD',
-    '#0E9BAA',
-    '#AB8903',
+    '#0E99A8',
+    '#A98703',
     '#9B5523',
     '#E6007E',
-    '#0295DA',
-    '#679B05',
+    '#0292D6',
+    '#669905',
     '#1B2F8F',
   ],
   nightLines: [
@@ -174,8 +186,10 @@ const palette: Palette = {
     '#6A6CD6',
   ],
   map: {
-    paper: { bg: '#F6F3EC', ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#ECE7DC', rail: '#8A8A90' },
-    night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090' },
+    // DF41: the day theme's background is the Identity picture tile's (`color/bg/primary/subtle`), and its city area a
+    // shade of the same lavender at the old paper's step (1.11:1). DF37: water is a pale blue in both themes.
+    paper: { bg: light['color/bg/primary/subtle'], ink: '#1D1D1F', muted: '#6B6B70', station: '#FFFFFF', passage: '#1D1D1F', city: '#E6E3F7', rail: '#8A8A90', water: DAY_WATER },
+    night: { bg: '#13151D', ink: '#ECEFF4', muted: '#9AA0AE', station: '#FFFFFF', passage: '#ECEFF4', city: '#1C1F2A', rail: '#7A8090', water: '#1F3550' },
   },
   qr: { dark: '#1D1D1F', light: '#FFFFFF' },
   // Figma Assets 72:1240-72:1243. Tile, region, bar and tick are light UI tokens; the line greens, ambers
@@ -183,6 +197,7 @@ const palette: Palette = {
   identity: {
     tile: light['color/bg/primary/subtle'],
     region: light['color/border/default'],
+    water: DAY_WATER,
     rail: '#8A8A90',
     station: '#FFFFFF',
     stationStroke: '#484B57',

@@ -3,10 +3,14 @@
 // rectangles), never traced from an official map, and carries no text, logo or line name. Lines run at 0, 45 and 90
 // degrees with round joins; stations are white dots ringed in ink; an interchange ring sits wherever two lines meet.
 // Colours are slots (`{bg}`, `{line2}`) filled from the token file by `fillStrip`, so one drawing serves every map
-// theme. No DOM: the screen card and the poster use the same strings.
+// theme: the comparison row beside the repository's own map (`cityArt`). The Complexity slot of the screen card, the
+// poster and the first screen's example cards draws the same sketch in the Identity picture style instead (diff DF36,
+// `cityPicture`). Water is a pale blue band under the lines (diff DF37). No DOM: the screen and the poster use the
+// same strings.
 import type { CityId } from './copy';
+import { PICTURE_INTERCHANGE, PICTURE_LINE_WIDTH, PICTURE_STATION, type PictureInk } from './pictures';
 import { fillStrip } from './strip';
-import type { MapThemeName } from './tokens';
+import { tokens, type MapThemeName } from './tokens';
 
 /** One shared drawing size, so the screen row and the poster cell line every city up: 132 × 72, the strip card's. */
 export const CITY_ART = Object.freeze({ width: 132, height: 72 });
@@ -34,7 +38,7 @@ export interface CityLine {
   readonly loop?: boolean;
 }
 
-/** Water or land behind the lines, in the theme's city-area colour: a band along `pts`, or a filled `area`. */
+/** Water behind the lines, in the theme's water colour (diff DF37): a band along `pts`, or a filled `area`. */
 export interface CityWater {
   readonly pts: readonly Pt[];
   readonly width?: number;
@@ -304,10 +308,7 @@ export function cityTemplate(id: CityId): string {
   const { width: W, height: H } = CITY_ART;
   const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-city="${id}">`];
   out.push(`<rect width="${W}" height="${H}" rx="${RADIUS}" fill="{bg}"/>`);
-  for (const w of s.water) {
-    if (w.area) out.push(`<path d="${d(w.pts, true)}" fill="{city}"/>`);
-    else out.push(`<path d="${d(w.pts)}" fill="none" stroke="{city}" stroke-width="${w.width ?? WATER_W}" stroke-linejoin="round"/>`);
-  }
+  out.push(...waterPaths(s, '{water}'));
   for (const l of s.lines) out.push(`<path d="${d(l.pts, l.loop)}" fill="none" stroke="{${l.ink}}" stroke-width="${LINE_W}" stroke-linecap="round" stroke-linejoin="round"/>`);
   const inter = cityInterchanges(s);
   for (const p of inter) out.push(`<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${INTERCHANGE_R}" fill="{station}" stroke="{ink}" stroke-width="${INTERCHANGE_RING}"/>`);
@@ -319,4 +320,64 @@ export function cityTemplate(id: CityId): string {
 /** A city's drawing in the colours of map theme `theme` (paper by default). */
 export function cityArt(id: CityId, theme: MapThemeName = 'paper'): string {
   return fillStrip(cityTemplate(id), theme);
+}
+
+/** The water of a sketch in colour `fill`: bands and areas keep their shapes and places in every style (diff DF37). */
+function waterPaths(s: CitySketch, fill: string): string[] {
+  return s.water.map((w) =>
+    w.area ? `<path d="${d(w.pts, true)}" fill="${fill}"/>` : `<path d="${d(w.pts)}" fill="none" stroke="${fill}" stroke-width="${w.width ?? WATER_W}" stroke-linejoin="round"/>`,
+  );
+}
+
+/**
+ * Diff DF36: the Identity picture ink that draws each line colour of a sketch, the nearest of the four picture inks
+ * by hue: red, orange, ochre and brown go amber; purple, magenta, navy and the ink line indigo; teal and azure blue;
+ * lime green. The muted grey line takes the pictures' rail grey.
+ */
+const PICTURE_INKS: Readonly<Record<string, PictureInk | 'rail'>> = Object.freeze({
+  line0: 'amber',
+  line1: 'blue',
+  line2: 'green',
+  line3: 'amber',
+  line4: 'indigo',
+  line5: 'blue',
+  line6: 'amber',
+  line7: 'amber',
+  line8: 'indigo',
+  line9: 'blue',
+  line10: 'green',
+  line11: 'indigo',
+  ink: 'indigo',
+  muted: 'rail',
+});
+
+/** Sizes to two decimals: a picture unit under 1 shrinks the marks to fractions the one-decimal `n` would round off. */
+const n2 = (v: number) => String(Math.round(v * 100) / 100);
+
+/**
+ * Diff DF36: a city's drawing in the Identity picture style, for the Complexity slot of the screen card, the poster and
+ * the first screen's example cards: the picture tile's background (no rounded corners), the four picture inks, the
+ * picture line width and the picture station marks (white with a dark rim, interchanges larger), and DF37's water.
+ * `unit` is the length of one picture tile unit in drawing units where the drawing is shown next to the pictures, so
+ * lines and marks come out as wide on screen as theirs. Same in both map themes, like the pictures. Same sketch and
+ * unit, same string.
+ */
+export function cityPicture(id: CityId, unit: number): string {
+  const s = CITY_SKETCHES[id];
+  const c = tokens.palette.identity;
+  const ink = (i: CityInk) => {
+    const p = PICTURE_INKS[i] ?? 'indigo';
+    return p === 'rail' ? c.rail : c.lines[p];
+  };
+  const { width: W, height: H } = CITY_ART;
+  const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-city="${id}">`];
+  out.push(`<rect width="${W}" height="${H}" fill="${c.tile}"/>`);
+  out.push(...waterPaths(s, c.water));
+  for (const l of s.lines) out.push(`<path d="${d(l.pts, l.loop)}" fill="none" stroke="${ink(l.ink)}" stroke-width="${n2(PICTURE_LINE_WIDTH * unit)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  const mark = (p: Pt, m: { r: number; w: number }) => `<circle cx="${n(p[0])}" cy="${n(p[1])}" r="${n2(m.r * unit)}" fill="${c.station}" stroke="${c.stationStroke}" stroke-width="${n2(m.w * unit)}"/>`;
+  const inter = cityInterchanges(s);
+  for (const p of inter) out.push(mark(p, PICTURE_INTERCHANGE));
+  for (const p of cityTermini(s, inter)) out.push(mark(p, PICTURE_STATION));
+  out.push('</svg>');
+  return out.join('');
 }

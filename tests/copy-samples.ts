@@ -46,7 +46,7 @@ export const SAMPLES: Record<string, unknown[][]> = {
   'identity.scaleGloss': [['Town']],
   'identity.closeToShape': SHAPE_SAMPLES,
   'identity.compare': [['osaka', 'like'], ['hong-kong', 'simpler'], ['new-york', 'more']],
-  'identity.score': [[24.448], [1234.5]],
+  'identity.score': [[24.448, 80, 12], [1234.5, 4321, 1], [1, 1, 1]],
   'identity.sign': [['beijing', '='], ['osaka', '≤'], ['tokyo', '≥'], ['hong-kong', '<'], ['new-york', '>']],
   'growth.position': [[9, 12], [1, 1]],
   'growth.change': [[12, 3], [0, -2]],
@@ -69,6 +69,7 @@ export const SAMPLES: Record<string, unknown[][]> = {
   closeToShape: SHAPE_SAMPLES,
   urbanLine: [['Single City'], ['Archipelago']],
   scaleLine: [['Town'], ['Metropolis']],
+  score: [[24.448, 80, 12], [1234.5, 4321, 1]],
   compare: [['osaka', '='], ['seoul', '≤'], ['seoul', '≥'], ['hong-kong', '<'], ['new-york', '>']],
 };
 

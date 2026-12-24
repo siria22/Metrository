@@ -4,7 +4,8 @@
 // width, so 「노선들이 허브 하나에 몰린 Hub / City에 조금 가까워요」. Every type name the cell writes is checked: the six
 // types as the nearest one (Unclassified and classified, three degree words) and the two names of the mixed form
 // 「X에 Y 성격이 섞인 구조예요」, on the real poster code (no network). Since DF28 a classified cell (plain or mixed)
-// has one note, the structure sentence, the same at every degree word; an Unclassified one keeps its two.
+// has one note, the structure sentence, the same at every degree word. Since DF39 an Unclassified one has one note
+// too, the closeness with the nearest type's shape and no type name, so only the mixed form still writes names.
 import { describe, expect, it } from 'vitest';
 import { STRIP_G } from '../src/design/strip';
 import { imageCopies, type Locale } from '../src/design/copy';
@@ -90,10 +91,13 @@ function casesFor(nearest: (typeof ARCHETYPES)[number]): { name: string; kind: C
   return cases;
 }
 
-/** DF28: the notes a cell of each kind writes, from the copy file (a classified cell has no closeness line). */
+/**
+ * DF28: the notes a cell of each kind writes, from the copy file (a classified cell has no closeness line). DF39: an
+ * Unclassified cell writes the closeness line alone, with the nearest type's shape and no name.
+ */
 function notesFor(kind: CaseKind, id: PosterIdentity, lang: Locale): string[] {
   const copy = imageCopies[lang];
-  if (kind === 'Unclassified') return [copy.uniqueShape, copy.closeToShape(id.nearest, id.degree)];
+  if (kind === 'Unclassified') return [copy.closeToShape(id.nearest, id.degree)];
   return [copy.typeLine(id.archetype.primary!, id.archetype.secondary ?? null)];
 }
 
@@ -131,7 +135,7 @@ describe('DF26 the poster Type cell keeps a type name on one line, breaking befo
         for (const c of casesFor(nearest)) {
           const what = `${lang} ${nearest} ${c.name}`;
           const lines = checkCell(posterWith(c.id, lang), c.id, lang, what);
-          // DF28: one note under a classified type, plain or mixed, and no closeness line; two under an Unclassified one.
+          // DF28, DF39: one note under every type; no closeness line under a classified one, plain or mixed.
           expect(typeCell(c.id, imageCopies[lang]).notes, what).toEqual(notesFor(c.kind, c.id, lang));
           if (c.kind !== 'Unclassified') expect(lines.filter((l) => /가까워요|close to/i.test(l)), what).toEqual([]);
           if (c.kind === 'classified') classified.push(lines);
@@ -141,11 +145,15 @@ describe('DF26 the poster Type cell keeps a type name on one line, breaking befo
         expect(new Set(classified.map((l) => JSON.stringify(l))).size).toBe(1);
       });
 
-  it('breaks before the name where DF-J saw it split: 「Hub City에」 and 「Linear Town,」 start their line', () => {
+  it('DF39: where DF-J saw a name split, the Unclassified line now names no type; the mixed form breaks before its second name', () => {
     const ko = { ...honoId, archetype: { primary: null, secondary: null }, combined: 'Unclassified', nearest: 'Hub City', degree: 'somewhat' as const };
-    expect(typeLines(posterWith(ko, 'ko')).notes.map((n) => n.text)).toEqual(['독특한 모습을 띠고 있어요', '노선들이 허브 하나에 몰린', 'Hub City에 조금 가까워요']);
+    expect(typeLines(posterWith(ko, 'ko')).notes.map((n) => n.text)).toEqual(['노선들이 허브 하나에 몰린', '모양에 조금 가까워요']);
     const en = { ...ko, nearest: 'Linear Town' };
-    expect(typeLines(posterWith(en, 'en')).notes.map((n) => n.text)).toEqual(['A shape all its own', 'Somewhat close to', 'Linear Town, where stations', 'run in one long chain']);
+    expect(typeLines(posterWith(en, 'en')).notes.map((n) => n.text)).toEqual(['Somewhat close to a shape', 'where stations run in one long', 'chain']);
+    const archetype = { primary: 'Hub City', secondary: 'Modular Metropolis' };
+    const mixed = { ...honoId, archetype, combined: combinedName(archetype as never), nearest: 'Hub City', degree: 'fairly' as const };
+    expect(typeLines(posterWith(mixed, 'ko')).notes.map((n) => n.text)).toEqual(['Hub City에', 'Modular Metropolis 성격이', '섞인 구조예요']);
+    expect(typeLines(posterWith(mixed, 'en')).notes.map((n) => n.text)).toEqual(['Hub City with traits of', 'Modular Metropolis']);
   });
 
   for (const repo of FIXTURE_REPOS)

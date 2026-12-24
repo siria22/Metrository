@@ -145,7 +145,8 @@ describe('screen copy and image copy (M9, AC7-3 part, R24)', () => {
     expect(`${ko.map.notFound('vitejs/vitee')} ${ko.map.keptPrevious}`).toBe(
       'vitejs/vitee 저장소를 찾지 못했어요. 주소를 확인하거나, 비공개 저장소면 토큰 칸에 토큰을 넣어 주세요. 아래는 이전 노선도예요.',
     );
-    expect(ko.identity.unique).toBe('이 저장소는 독특한 모습을 띠고 있어요');
+    // DF39: the unique-shape line (DF7) is gone; an Unclassified type item says the nearest type's shape alone.
+    expect(ko.identity.closeToShape('Grid City', 'somewhat')).toBe('연결이 고르게 퍼진 모양에 조금 가까워요');
     expect(ko.export.pngFailed(2400, 3600)).toBe('PNG를 만들지 못했어요. 브라우저가 2400×3600 크기의 이미지를 처리하지 못했어요. SVG로 내려받거나 다시 시도해 주세요.');
     expect(screenCopy.en.map.folders('jsx', 3)).toBe('Folders on the jsx line: 3');
   });

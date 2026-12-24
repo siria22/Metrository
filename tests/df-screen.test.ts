@@ -136,19 +136,20 @@ describe('DF6, DF7: the type item names a type and never says unclassified', () 
     expect(lines(classified, 'en')).toEqual(['Type', 'Hub City', 'Lines gather at one hub']);
   });
 
-  it('unclassified: the nearest type, the unique-shape sentence and the closeness line with its shape, weak or not (DF25)', () => {
+  it('unclassified: the nearest type and one closeness line with its shape and no name, weak or not (DF39 over DF7, DF25)', () => {
     for (const weak of [true, false]) {
-      expect(lines(unclassified(weak), 'ko'), `weak ${weak}`).toEqual(['유형', 'Modular Metropolis', '이 저장소는 독특한 모습을 띠고 있어요', '단단히 묶인 부분 여러 개로 나뉜 Modular Metropolis에 조금 가까워요']);
-      expect(lines(unclassified(weak), 'en'), `weak ${weak}`).toEqual(['Type', 'Modular Metropolis', 'This repository has a shape all its own', 'Somewhat close to Modular Metropolis, where stations form several close-knit groups']);
+      expect(lines(unclassified(weak), 'ko'), `weak ${weak}`).toEqual(['유형', 'Modular Metropolis', '단단히 묶인 부분 여러 개로 나뉜 모양에 조금 가까워요']);
+      expect(lines(unclassified(weak), 'en'), `weak ${weak}`).toEqual(['Type', 'Modular Metropolis', 'Somewhat close to a shape where stations form several close-knit groups']);
     }
   });
 
-  it('writes the card sentences as COPY §3 card descriptions: one sentence, no period', () => {
-    for (const s of [screenCopy.ko.identity.unique, screenCopy.en.identity.unique]) {
+  it('writes the card sentences as COPY §3 card descriptions: one sentence, no period (DF39: the closeness line)', () => {
+    for (const s of [screenCopy.ko.identity.closeToShape('Grid City', 'fairly'), screenCopy.en.identity.closeToShape('Grid City', 'fairly')]) {
       expect(s).not.toMatch(/[.!?]$/);
       expect(s.split(/[.!?] /)).toHaveLength(1);
     }
-    expect(screenCopy.ko.identity.unique).toMatch(/요$/);
+    expect(screenCopy.ko.identity.closeToShape('Grid City', 'fairly')).toMatch(/요$/);
+    for (const lang of ['ko', 'en'] as const) expect(Object.keys(screenCopy[lang].identity)).not.toContain('unique');
   });
 
   it('no longer has the screen words for unclassified and the next-type line', () => {
@@ -174,7 +175,7 @@ describe('DF6, DF7: the type item names a type and never says unclassified', () 
         const [type] = identityCard(id, screenCopy[lang], repo);
         expect(type.value, `${repo} ${lang}`).toBe(id.nearest);
         expect(['미분류', 'Unclassified'], `${repo} ${lang}`).not.toContain(type.value);
-        expect(type.glosses, `${repo} ${lang}`).toEqual([screenCopy[lang].identity.unique, screenCopy[lang].identity.closeToShape(id.nearest, id.degree)]);
+        expect(type.glosses, `${repo} ${lang}`).toEqual([screenCopy[lang].identity.closeToShape(id.nearest, id.degree)]);
       }
     }
   });

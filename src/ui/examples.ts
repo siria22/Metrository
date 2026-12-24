@@ -10,7 +10,6 @@
 // follow the screen language. From 1024px the block is as tall as the column of text beside it. Diff DF23 took the
 // map image head off the top: where the map leaves room beside it, a list of the example's lines (colour and folder
 // name) stands at its left instead. Diff DF24 put that list in the paper's bottom-left corner.
-import { cityArt } from '../design/city-art';
 import { imageCopies, type Locale } from '../design/copy';
 import { EXAMPLE_LINE_COLORS, EXAMPLE_MAPS, EXAMPLE_SAMPLES, EXAMPLE_VIEW, type ExampleMap, type LabelSide } from '../design/examples';
 import { textAdvance } from '../design/font';
@@ -23,8 +22,8 @@ import { LABEL_FONT } from '../pipeline/layout';
 import { cellTexts, type CellIdentity, type CellText } from '../render/poster';
 import { FONT, INTERCHANGE_R, LINE_WIDTH, RING, STATION_R, THEMES, lineColor } from '../render/render';
 import { lineFocus, lineKeyAt, touchLatch, type LineFocus } from './highlight';
-import { keepNodes } from './keep';
-import { pictureSvg } from './picture';
+import { keepNodes, phraseNodes } from './keep';
+import { exampleCityPicture, pictureSvg } from './picture';
 
 /** Six seconds per example (PRD R6, AC1-4). */
 export const EXAMPLE_INTERVAL_MS = 6000;
@@ -381,7 +380,7 @@ export function exampleIdentity(ex: ExampleMap): CellIdentity {
 export interface ExampleCard {
   readonly slot: 'type' | 'urban' | 'scale' | 'complexity';
   readonly text: CellText;
-  /** SVG string: the Identity picture of the value, or for complexity the nearest city's drawing, as on the poster. */
+  /** SVG string: the Identity picture of the value, or for complexity the nearest city's drawing in the same style (DF36). */
   readonly picture: string;
 }
 
@@ -393,7 +392,7 @@ export function exampleCards(ex: ExampleMap, locale: Locale): ExampleCard[] {
     { slot: 'type', text: type, picture: pictureSvg(pictureFor('type', id.archetype.primary ?? id.nearest)) },
     { slot: 'urban', text: urban, picture: pictureSvg(pictureFor('urban', id.urban)) },
     { slot: 'scale', text: scale, picture: pictureSvg(pictureFor('scale', id.scale)) },
-    { slot: 'complexity', text: complexity, picture: cityArt(id.complexity.nearest, 'paper') },
+    { slot: 'complexity', text: complexity, picture: exampleCityPicture(id.complexity.nearest) },
   ];
 }
 
@@ -568,8 +567,10 @@ function cardNode(card: ExampleCard): HTMLElement {
     p.append(...parts);
     return p;
   };
-  // DF27: a note never breaks inside a type name, as the screen card's gloss lines.
-  text.append(line('example-slot', card.text.slot), line('example-value', card.text.value), ...card.text.notes.map((n) => line('example-note', ...keepNodes(n))));
+  // DF27: a note never breaks inside a type name, as the screen card's gloss lines. DF40: the complexity value breaks
+  // only between its units, as the screen card's.
+  const value = card.slot === 'complexity' ? phraseNodes(card.text.value) : [card.text.value];
+  text.append(line('example-slot', card.text.slot), line('example-value', ...value), ...card.text.notes.map((n) => line('example-note', ...keepNodes(n))));
   node.append(pic, text);
   return node;
 }

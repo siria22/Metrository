@@ -44,6 +44,13 @@ body {
   white-space: nowrap;
 }
 
+/* DF40: a unit of the complexity value (the G, a count with its noun) moves to the next line whole, and breaks inside
+   only when it is wider than the line on its own (src/ui/keep.ts phraseNodes). */
+.phrase {
+  display: inline-block;
+  max-width: 100%;
+}
+
 h1,
 h2,
 p,
@@ -345,6 +352,15 @@ input {
   background: var(--color-bg-primary-subtle);
   color: var(--color-text-on-primary-subtle);
   font-weight: 700;
+}
+
+/* DF41: a choice drawn as an icon alone (the theme's sun and moon) takes the button's text colour; every icon is the
+   same size, so the buttons keep the same 64px box. */
+.segment button.segment-icon .icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  background: currentColor;
 }
 
 /* ---- SC1 first screen ---- */
@@ -983,6 +999,12 @@ input {
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-2);
+}
+
+/* DF35: the sentence stands two spacing steps further from the row of drawings, `space/4` in all (16px, 12px in the
+   dark set), at every width. */
+.id-complexity > .id-value {
+  margin-bottom: calc(var(--space-4) - var(--space-2));
 }
 
 /* DF4: four comparison cities and this repository's map in one row, simplest first, each picture as wide as the

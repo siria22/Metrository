@@ -1,8 +1,9 @@
 // Texts of the SC2 identity card (IA SC2.6 to SC2.9, Figma 아이덴티티 카드 173:4505): items of a name, a value and
 // gloss lines, from the M4 result. v3 (S29): no numbers in the type, city and scale items (PRD R13 to R15, AC3-1).
-// Ledger diff DF22: the complexity score is a card of its own like the poster's Complexity cell (the G as its value,
-// the sign line under it), and the comparison with real metros over a row of four city drawings around this
-// repository's map (R16, R19, R20, AC3-2, diff DF4) is a fifth, full-width card under the 2×2 grid.
+// Ledger diff DF22: the complexity score is a card of its own like the poster's Complexity cell (the G with the
+// stations and lines it counted as its value, diff DF40, the sign line under it), and the comparison with real metros
+// over a row of four city drawings around this repository's map (R16, R19, R20, AC3-2, diff DF4) is a fifth,
+// full-width card under the 2×2 grid.
 import type { ScreenCopy } from '../design/copy';
 import { CITY_ROWS, cityG, complexitySign, type CityId, type CityRow, type IdentityResult } from '../identity';
 
@@ -23,24 +24,24 @@ export const typePicture = (id: IdentityResult): string => id.archetype.primary 
  * Type, city, scale, complexity and comparison, in screen order (DF22). `_repo` (`owner/name`) is no longer read:
  * since DF4 the comparison heading says 「이 저장소는」 (This repository).
  * The type item's value is a type name, the nearest one when none fits (DF6). Its lines follow the poster Type cell's
- * rule (diff DF25, DF28): a classified type has one line, its structure sentence (COPY §6), since a closeness line
- * would repeat the value; when none fits, the unique-shape sentence (DF7), then the nearest type with its shape and a
- * degree word (조금, 꽤, 상당히), no similarity percent. There is no next-type line (DF7).
- * The complexity item is the poster's Complexity cell on screen (DF22): its value is the G as a whole number and its
- * gloss the sign line against the nearest metro (`complexitySign`, diff DF5). The comparison item's value is the
- * heading against the nearest city; it has no gloss, and the view draws its row of drawings and source line.
+ * rule (diff DF25, DF28, DF39): a classified type has one line, its structure sentence (COPY §6), since a closeness
+ * line would repeat the value; when none fits, one line too, the nearest type's shape with a degree word (조금, 꽤,
+ * 상당히) and without the type's name, which the value already says, and no similarity percent. DF39 dropped the
+ * unique-shape line (DF7), which read against the value. There is no next-type line (DF7).
+ * The complexity item is the poster's Complexity cell on screen (DF22): its value is the G as a whole number with the
+ * stations and lines of the network G counted (DF40, `parts` S and L), and its gloss the sign line against the
+ * nearest metro (`complexitySign`, diff DF5). The comparison item's value is the heading against the nearest city; it
+ * has no gloss, and the view draws its row of drawings and source line.
  */
 export function identityCard(id: IdentityResult, c: ScreenCopy, _repo?: string): CardItem[] {
   const primary = id.archetype.primary;
-  const typeGlosses = primary
-    ? [c.identity.typeGloss(primary, id.archetype.secondary)]
-    : [c.identity.unique, c.identity.closeToShape(id.nearest, id.degree)];
+  const typeGlosses = primary ? [c.identity.typeGloss(primary, id.archetype.secondary)] : [c.identity.closeToShape(id.nearest, id.degree)];
   const cx = id.complexity;
   return [
     { slot: 'type', name: c.identity.type, value: primary ? id.combined : id.nearest, glosses: typeGlosses.filter(Boolean) },
     { slot: 'urban', name: c.identity.urban, value: id.urban, glosses: [c.identity.urbanGloss(id.urban)].filter(Boolean) },
     { slot: 'scale', name: c.identity.scale, value: id.scale, glosses: [c.identity.scaleGloss(id.scale)].filter(Boolean) },
-    { slot: 'complexity', name: c.identity.complexity, value: c.identity.score(cx.g), glosses: [c.identity.sign(cx.nearest, complexitySign(cx.g, cityG(cx.nearest), cx.relation))] },
+    { slot: 'complexity', name: c.identity.complexity, value: c.identity.score(cx.g, cx.parts.S, cx.parts.L), glosses: [c.identity.sign(cx.nearest, complexitySign(cx.g, cityG(cx.nearest), cx.relation))] },
     { slot: 'comparison', name: c.identity.complexity, value: c.identity.compare(cx.nearest, cx.relation), glosses: [] },
   ];
 }
