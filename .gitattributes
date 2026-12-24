@@ -1,0 +1,2 @@
+# Shell scripts keep LF so bash in Git Bash on Windows can run them (core.autocrlf would give CRLF).
+*.sh text eol=lf
