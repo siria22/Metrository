@@ -162,9 +162,9 @@ describe('DF17: four cards under the example, as the poster cells', () => {
       }
     });
 
-  it('says 「< 홍콩」 (DF38) and 「< Hong Kong MTR」 under the score (DF40) for the examples, simpler than every comparison city', () => {
-    expect(exampleCards(EXAMPLE_MAPS[0], 'ko')[3].text).toEqual({ slot: '복잡도', value: '7: 역 14개, 노선 5개', notes: ['< 홍콩'] });
-    expect(exampleCards(EXAMPLE_MAPS[0], 'en')[3].text).toEqual({ slot: 'Complexity', value: '7: 14 stations, 5 lines', notes: ['< Hong Kong MTR'] });
+  it('says 「"홍콩"보다 단순함」 (DF38, DF47) and 「Simpler than the Hong Kong MTR」 under the score (DF40) for the examples, simpler than every comparison city', () => {
+    expect(exampleCards(EXAMPLE_MAPS[0], 'ko')[3].text).toEqual({ slot: '복잡도', value: '7: 역 14개, 노선 5개', notes: ['"홍콩"보다 단순함'] });
+    expect(exampleCards(EXAMPLE_MAPS[0], 'en')[3].text).toEqual({ slot: 'Complexity', value: '7: 14 stations, 5 lines', notes: ['Simpler than the Hong Kong MTR'] });
     expect(CITY_IDS).toContain('hong-kong');
   });
 });

@@ -94,14 +94,15 @@ describe('comparison sentences, metro names and the source line (R16, R18, R19, 
     expect(ko.identity.compare('new-york', 'more')).toBe('이 저장소는 뉴욕보다 복잡해요');
     expect(en.identity.compare('osaka', 'like')).toBe('This repository is as complex as the Osaka Metro');
     // diff DF5: the poster writes a sign and the metro name, without "the".
-    expect(imageCopy.compare('osaka', '=')).toBe('= Osaka Metro');
-    expect(imageCopy.compare('seoul', '≤')).toBe('≤ Seoul Metro');
-    expect(imageCopy.compare('seoul', '≥')).toBe('≥ Seoul Metro');
-    expect(imageCopy.compare('hong-kong', '<')).toBe('< Hong Kong MTR');
-    expect(imageCopy.compare('new-york', '>')).toBe('> New York City Subway');
-    expect(imageCopies.ko.compare('seoul', '=')).toBe('= 서울');
-    expect(imageCopies.ko.compare('hong-kong', '<')).toBe('< 홍콩');
-    expect(imageCopies.ko.compare('new-york', '>')).toBe('> 뉴욕');
+    // Diff DF47: the poster note says the sign in words.
+    expect(imageCopy.compare('osaka', '=')).toBe('As complex as the Osaka Metro');
+    expect(imageCopy.compare('seoul', '≤')).toBe('A bit simpler than the Seoul Metro');
+    expect(imageCopy.compare('seoul', '≥')).toBe('A bit more complex than the Seoul Metro');
+    expect(imageCopy.compare('hong-kong', '<')).toBe('Simpler than the Hong Kong MTR');
+    expect(imageCopy.compare('new-york', '>')).toBe('More complex than the New York City Subway');
+    expect(imageCopies.ko.compare('seoul', '=')).toBe('"서울"만큼 복잡함');
+    expect(imageCopies.ko.compare('hong-kong', '<')).toBe('"홍콩"보다 단순함');
+    expect(imageCopies.ko.compare('new-york', '>')).toBe('"뉴욕"보다 복잡함');
     // DF40 with DF22: the sign line is the Complexity cell's note, so the old note line is gone.
     expect('measuredAgainst' in imageCopy || 'measuredAgainst' in imageCopies.ko).toBe(false);
     expect('stripCaption' in ko.identity || 'stripCaption' in en.identity).toBe(false);

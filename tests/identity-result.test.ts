@@ -255,8 +255,8 @@ describe('poster Type cell (PRD AC4-1, R23; SYSTEM §4-5)', () => {
     const posters = [...REPOS.flatMap((repo) => [posterOf(repo), posterOf(repo, 'ko')]), ...every];
     for (const [k, svg] of posters.entries()) {
       const repo = `poster ${k}`;
-      // The cells end above the scan line.
-      const scan = /<text class="scan" x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/.exec(svg)!;
+      // The cells end above the source line (diff DF45: no scan line; the source line moved under the cells).
+      const scan = /<text class="source" x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/.exec(svg)!;
       const bottoms = cellBlocks(svg).map((b) => /^data-slot="\w+">\n<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/.exec(b)!.slice(1).map(Number));
       expect(Math.max(...bottoms.map(([y, hgt]) => y + hgt)), repo).toBeLessThan(Number(scan[1]) - Number(scan[2]));
       for (const block of cellBlocks(svg)) {

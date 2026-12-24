@@ -118,11 +118,12 @@ describe('image language (diff DF11)', () => {
   it('writes the image in the dialog language: a Korean screen gives the Korean poster, a pick of English the English one', async () => {
     const d = await openedWith(ky, '2026-12-19T09:00:00Z', 'ko');
     const ko = texts(renderArt(artInput(ky), artOptions(d, shareLink(ky, PAGE))));
-    expect(ko).toContain('마지막 커밋 2026-12-19');
-    expect(ko).toContain(imageCopies.ko.scanHint);
+    // Diff DF46: the date alone, in both languages; DF45: no scan line.
+    expect(ko).toContain('2026-12-19');
+    expect(ko.some((t) => t.startsWith('파일 '))).toBe(true);
     expect(ko).toContain(imageCopies.ko.slots.type);
     const en = texts(renderArt(artInput(ky), artOptions({ ...d, lang: 'en' }, shareLink(ky, PAGE))));
-    expect(en).toContain('Last commit 2026-12-19');
+    expect(en).toContain('2026-12-19');
     expect(en.filter((t) => HANGUL.test(t))).toEqual([]);
   });
 });
@@ -134,10 +135,10 @@ describe('AC6-1 default export (poster SVG and PNG, QR = share link), English sc
       const link = shareLink(view, PAGE);
       expect(link).toBe(`https://example.github.io/metrository/?repo=${repo}`);
       const svg = renderArt(artInput(view), artOptions(d, link));
-      // Poster: repository name, last commit date, four Identity cells, QR (R23).
+      // Poster: repository name, last commit date (the bare date since diff DF46), four Identity cells, QR (R23).
       const all = texts(svg);
       expect(all).toContain(repo);
-      expect(all).toContain('Last commit 2026-12-19');
+      expect(all).toContain('2026-12-19');
       expect(['Type', 'City', 'Scale', 'Complexity'].every((slot) => all.includes(slot))).toBe(true);
       expect(svg.match(/<g class="cell" /g)).toHaveLength(4);
       // The English image has no Hangul in its text elements (R24 for the English image; diff DF11).
@@ -160,8 +161,8 @@ describe('private repository (AC1-2 dialog part, R23, R30)', () => {
     const svg = renderArt(artInput(kyPrivate), artOptions(d, null));
     expect(svg).not.toContain('class="qr"');
     expect(svg).not.toContain('?repo=');
-    expect(texts(svg)).not.toContain(imageCopies.ko.scanHint);
-    expect(texts(svg)).toContain('마지막 커밋 2026-12-19');
+    // Diff DF45: no scan line on any poster; DF46: the date alone.
+    expect(texts(svg)).toContain('2026-12-19');
     expect(screenCopy.ko.download.privateReason).toContain('비공개 저장소');
     expect(screenCopy.ko.download.posterHelpPrivate).not.toContain('QR');
   });

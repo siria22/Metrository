@@ -143,7 +143,8 @@ describe('DF38: Korean names a comparison metro by its city alone', () => {
     expect(ko.identity.compare('hong-kong', 'simpler')).toBe('이 저장소는 홍콩보다 단순해요');
     expect(ko.identity.compare('new-york', 'more')).toBe('이 저장소는 뉴욕보다 복잡해요');
     expect(ko.identity.sign('osaka', '≤')).toBe('≤ 오사카');
-    expect(imageCopies.ko.compare('osaka', '≤')).toBe('≤ 오사카');
+    // Diff DF47: the poster note says the sign in words; the screen card keeps the sign line above.
+    expect(imageCopies.ko.compare('osaka', '≤')).toBe('"오사카"보다 조금 단순함');
     for (const id of CITY_IDS) {
       expect(ko.identity.metros[id], id).toBe(ko.identity.cities[id]);
       expect(ko.identity.metros[id], id).not.toContain('지하철');
@@ -153,7 +154,7 @@ describe('DF38: Korean names a comparison metro by its city alone', () => {
   it('keeps the English metro names', () => {
     expect(en.identity.compare('osaka', 'like')).toBe('This repository is as complex as the Osaka Metro');
     expect(en.identity.sign('hong-kong', '<')).toBe('< Hong Kong MTR');
-    expect(imageCopies.en.compare('osaka', '=')).toBe('= Osaka Metro');
+    expect(imageCopies.en.compare('osaka', '=')).toBe('As complex as the Osaka Metro');
   });
 });
 

@@ -215,8 +215,9 @@ describe('download dialog state (SC5, R23, R30)', () => {
     expect(asked).toEqual(['sindresorhus/ky:']);
     const d = store.get().dialog!;
     expect(d.lastCommit).toEqual({ date: '2026-12-19T10:00:00Z' });
-    expect(renderArt(artInput(kyView), artOptions(d, null))).toContain('마지막 커밋 2026-12-19');
-    expect(renderArt(artInput(kyView), artOptions({ ...d, lang: 'en' }, null))).toContain('Last commit 2026-12-19');
+    // Diff DF46: the bare date in both image languages.
+    expect(renderArt(artInput(kyView), artOptions(d, null))).toContain('>2026-12-19</text>');
+    expect(renderArt(artInput(kyView), artOptions({ ...d, lang: 'en' }, null))).toContain('>2026-12-19</text>');
   });
 
   it('settles the date as none when the last-commit reader throws', async () => {

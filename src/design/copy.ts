@@ -769,6 +769,13 @@ export const localeNames: Record<Locale, string> = { ko: '한국어', en: 'Engli
  */
 export type ComplexitySign = '=' | '≤' | '≥' | '<' | '>';
 
+/**
+ * Diff DF47 (Sirius 2026-12-24, 「포스터만 말로」): the poster Complexity cell's note says the sign in words. Korean
+ * follows the quoted city name (「"오사카"만큼 복잡함」), English comes before `the` and the metro's name.
+ */
+const COMPARE_KO: Record<ComplexitySign, string> = { '=': '만큼 복잡함', '≤': '보다 조금 단순함', '≥': '보다 조금 복잡함', '<': '보다 단순함', '>': '보다 복잡함' };
+const COMPARE_EN: Record<ComplexitySign, string> = { '=': 'As complex as', '≤': 'A bit simpler than', '≥': 'A bit more complex than', '<': 'Simpler than', '>': 'More complex than' };
+
 /** Text inside the exported image, English (PRD R24 as v2 wrote it; diff DF11 adds the Korean image below). */
 export const imageCopy = {
   brand: 'Metrository',
@@ -779,10 +786,8 @@ export const imageCopy = {
   /** Notation rows of the legend under the line rows (PRD R12; OPEN D1, D4). */
   keys: { interchange: 'Interchange', passage: 'Transfer passage', intercity: 'Intercity rail' },
   stats: (files: number, stations: number, lines: number) => `${plural(files, 'file')}, ${plural(stations, 'station')}, ${plural(lines, 'line')}`,
-  lastCommit: (date: string) => `Last commit ${date}`,
   /** Names of the four Identity slots on the poster. */
   slots: { type: 'Type', urban: 'City', scale: 'Scale', complexity: 'Complexity' },
-  scanHint: 'Scan to open the live map.',
   /**
    * S21 (v3): the poster cells in English (PRD R30, AC7-1; OPEN D5, YT-18). DF25, DF28, DF39: the Type cell's lines, as
    * the screen card writes them (`identity.typeGloss`, `identity.closeToShape`).
@@ -797,8 +802,11 @@ export const imageCopy = {
    * the network it counted, `22: 80 stations, 12 lines`.
    */
   score: scoreEn,
-  /** Note line of the Complexity cell, the score card's sign line (diff DF5, DF22): the sign and the nearest metro, `= Osaka Metro`. */
-  compare: (city: CityId, sign: ComplexitySign) => `${sign} ${metroEn[city]}`,
+  /**
+   * Note line of the Complexity cell (diff DF47 over DF5, DF22): the relation the sign stands for, in words, with the
+   * nearest metro, `As complex as the Osaka Metro`. The screen's score card keeps the sign (`identity.sign`).
+   */
+  compare: (city: CityId, sign: ComplexitySign) => `${COMPARE_EN[sign]} the ${metroEn[city]}`,
   /** Source line on the poster (RISKS K3, decision ledger RC7); its head is the screen's `identity.metroSource` head (diff DF15). */
   metroSource: `Comparison data: ${CITY_SOURCE}, data from 2009`,
 };
@@ -816,15 +824,13 @@ const imageCopyKo: ImageCopy = {
   lineName: imageCopy.lineName,
   keys: { interchange: '환승역', passage: '환승 통로', intercity: '광역 철도' },
   stats: (files, stations, lines) => `파일 ${num(files)}개, 역 ${num(stations)}개, 노선 ${num(lines)}개`,
-  lastCommit: (date) => `마지막 커밋 ${date}`,
   slots: { type: '유형', urban: '도시 구성', scale: '규모', complexity: '복잡도' },
-  scanHint: '스캔하면 이 저장소의 노선도를 열 수 있어요.',
   typeLine: typeGlossKo,
   closeToShape: closeToShapeKo,
   urbanLine: (urban) => URBAN_KO[urban] ?? '',
   scaleLine: (scale) => SCALE_KO[scale] ?? '',
   score: scoreKo,
-  compare: (city, sign) => `${sign} ${metroKo[city]}`,
+  compare: (city, sign) => `"${metroKo[city]}"${COMPARE_KO[sign]}`,
   metroSource: `비교 자료: ${CITY_SOURCE}, 2009년 자료`,
 };
 

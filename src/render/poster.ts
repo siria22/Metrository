@@ -1,7 +1,8 @@
 // Downloaded image (SYSTEM §2 M5, §4-6; PRD R23, R24, R28, R29, R30): the portrait 2:3 poster, or the map alone.
-// Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800: the map image (Figma 152:889
-// with the last commit date) at the full width inside the poster padding, four small Identity cells with a note line
-// each (diff DF28, DF39), then only the QR and its scan line. Since v3 the Lines legend sits in a low band under the map (diff DF12,
+// Layout follows the Figma poster frame 153:2138 (384x576), scaled 3.125x to 1200x1800, as Sirius edited it in frame
+// 226:1135 (diff DF44-DF46): the map image at the full width inside the poster padding, its head holding the share-link
+// QR at the right and the last commit date above it, four small Identity cells with a note line each (diff DF28, DF39),
+// and the metro data source line under them. Since v3 the Lines legend sits in a low band under the map (diff DF12,
 // DF16) and solid rules wrap the head and that band (diff DF3). Text comes from `imageCopies` in the chosen image language
 // (diff DF11), colours from the token file only.
 import { CITY_TILE_FIT, cityArtContent } from '../design/city-art';
@@ -31,11 +32,11 @@ import {
   legendLastBaseline,
   lineBaseline,
   lineLabels,
-  pushHead,
   pushLegend,
   pushMapBody,
   pushRule,
   renderSvg,
+  type HeadLine,
   type HeadStyle,
   type LegendRows,
   type MapAspect,
@@ -52,7 +53,7 @@ export interface ArtOptions {
   poster: boolean;
   /** `?repo=` link of a public repository; null for a private one, and then the poster has no QR. */
   shareLink: string | null;
-  /** Last commit of the default branch (SYSTEM §1 LastCommit); null leaves the date line out. */
+  /** Last commit of the default branch (SYSTEM §1 LastCommit); null leaves the date out. */
   lastCommit: { date: string } | null;
   /** Image language of every text in the image (diff DF11); English when absent. */
   lang?: Locale;
@@ -96,7 +97,7 @@ export const POSTER_SIZE = Object.freeze({ width: 1200, height: 1800 });
 const K = POSTER_SIZE.width / 384;
 const u = (figma: number) => figma * K;
 
-// Poster grid (Figma 153:2138): padding 16, gap 10 between the map image, the Identity cells and the tail.
+// Poster grid (Figma 153:2138): padding 16, gap 10 between the map image and the Identity cells.
 const PAD = u(16);
 const CONTENT_W = POSTER_SIZE.width - 2 * PAD;
 const SECTION_GAP = u(10);
@@ -136,15 +137,20 @@ const BAND = Object.freeze({
   rows: Object.freeze({ first: 23, step: 20, keyGap: 4, shareKeys: true }) satisfies LegendRows,
 });
 
-/** Size of the metro data source line at the foot of the map image (RISKS K3, decision ledger RC7). */
+/**
+ * The metro data source line (RISKS K3, decision ledger RC7): under the Identity cells, right-aligned to their right
+ * edge, `SOURCE_GAP` below them, its line box ending at the poster padding (diff DF45 frees the tail it shared).
+ */
 const SOURCE_SIZE = u(5);
+const SOURCE_GAP = u(4);
 /** Largest map scale on the poster, so a small map does not blow its labels up. */
 const MAP_MAX_SCALE = 2;
 /** Margin around the map inside the map area, in map units (the layout bounds already hold the labels). */
 const MAP_MARGIN = 8;
 
 // Identity cells (Figma 153:2399 and its row): 173 wide, gap 6, padding 6, corner 3, picture slot 36x28 (48x28 for
-// the city drawing, DF4), then the slot name (Poster/Label 8), the value (Poster/Value 10 bold) and the notes (Poster/Note 8).
+// the city drawing, DF4), then the slot name, the value (bold) and the notes, at 6, 8 and 6 since diff DF44 (Figma
+// 226:1135; 8, 10 and 8 before).
 const CELL_GAP = u(6);
 const CELL_W = (CONTENT_W - CELL_GAP) / 2;
 const CELL_PAD = u(6);
@@ -160,18 +166,38 @@ const STRIP_W = u(48);
 /** Diff DF43: the picture tiles' corner radius, the strip cards' `radius/xs` in poster units, as the cells' own. */
 const PIC_RADIUS = u(tokens.light['radius/xs']);
 const SLOT_GAP = u(6);
-const LABEL_SIZE = u(8);
-const VALUE_SIZE = u(10);
-const NOTE_SIZE = u(8);
+const LABEL_SIZE = u(6);
+const VALUE_SIZE = u(8);
+const NOTE_SIZE = u(6);
 const LINE_HEIGHT = 1.5;
 
-// Tail (Figma 153:2427): the scan line, then the QR box (pattern 48 and padding 4, quiet zone included) at the right.
-/** Integers so modules land on whole units. */
-const QR_BOX = Math.round(u(56));
-const QR_X = Math.round(PAD + CONTENT_W - QR_BOX);
-const QR_Y = Math.round(POSTER_SIZE.height - PAD - QR_BOX);
-const SCAN_SIZE = u(12);
-const TAIL_GAP = u(8);
+/** Left edge and width of the map image's inside: its head, map and legend band. */
+const INNER_X = PAD + PANEL_PAD;
+const INNER_W = CONTENT_W - 2 * PANEL_PAD;
+/** Top of the head's first rule. */
+const HEAD_TOP = PAD + PANEL_PAD;
+
+/**
+ * The poster head (diff DF44-DF46, Figma 226:1135). Left: the repository name with the branch in parentheses on its
+ * baseline, `BRANCH_GAP` after it, then the stats line. Right: the brand mark and `Metrository` over the slogan,
+ * right-aligned `QR_GAP` before the QR, which ends at the head's right edge. The last commit date sits right-aligned
+ * above the head, in the middle of the panel's top padding. No scan line and no tail.
+ */
+const BRANCH_GAP = u(3);
+const BRAND_MARK = u(7);
+const BRAND_MARK_GAP = u(2);
+const QR_GAP = u(5);
+/** QR box 28 (the pattern and its quiet zone); integers so modules land on whole units. */
+const QR_BOX = Math.round(u(28));
+const QR_X = Math.round(INNER_X + INNER_W - QR_BOX);
+/** Top of the head's text, under the first rule. */
+const HEAD_TEXT_TOP = HEAD_TOP + POSTER_HEAD.rule + POSTER_HEAD.ruleGap;
+/** Height of the head's text: the left column (two lines), as tall as the QR or taller. */
+const HEAD_TEXT_H = Math.max((POSTER_HEAD.repo + POSTER_HEAD.meta) * LINE_HEIGHT + POSTER_HEAD.lineGap, QR_BOX);
+/** The QR in the middle of the head's text height. */
+const QR_Y = Math.round(HEAD_TEXT_TOP + (HEAD_TEXT_H - QR_BOX) / 2);
+/** The whole head, both rules included: the map starts `HEAD_GAP` under it. */
+const HEAD_H = POSTER_HEAD.rule + POSTER_HEAD.ruleGap + HEAD_TEXT_H + POSTER_HEAD.ruleGap + POSTER_HEAD.rule;
 
 /** Page, cell and text colours of the poster around the map image (Figma: the UI tokens of the theme's mode). */
 const POSTER_INK = {
@@ -410,11 +436,90 @@ function pushLegendBand(out: string[], net: MetroLayout['network'], t: (typeof T
 const DEFAULT_RENDER: Pick<RenderConfig, 'showLabels' | 'showLegend'> = { showLabels: true, showLegend: true };
 
 /**
- * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch, last commit and stats
- * on the left, `Metrository` and the slogan on the right, between two rules) at the full width inside the poster
- * padding, the Lines legend band under the map (diff DF3, DF12), the four Identity cells (Type, City, Scale,
- * Complexity) with their note lines, and at the foot only the scan line and the share-link QR. No QR and no scan line
- * when `shareLink` is null, no date line when `lastCommit` is null. Text is in `art.lang` (diff DF11).
+ * The brand mark (`public/favicon.svg`, 256 square) at (x, y), `BRAND_MARK` wide (diff DF45). A `<g>`, never a nested
+ * svg (diff DF42); colours from `tokens.palette.brand`.
+ */
+function pushBrandMark(out: string[], x: number, y: number): void {
+  const b = tokens.palette.brand;
+  const line = (d: string, c: string) => `<path d="${d}" stroke="${c}" stroke-width="28" stroke-linecap="round" fill="none"/>`;
+  out.push(`<g class="hd-mark" transform="translate(${f(x)} ${f(y)}) scale(${Math.round((BRAND_MARK / 256) * 100000) / 100000})">`);
+  out.push(`<rect width="256" height="256" rx="48" fill="${b.base}"/>`);
+  out.push(line('M48 128H208', b.blue) + line('M128 48V208', b.mint) + line('M68 188L188 68', b.yellow));
+  out.push(`<circle cx="128" cy="128" r="32" fill="${b.base}" stroke="${b.ring}" stroke-width="16"/>`);
+  out.push('</g>');
+}
+
+/** The poster's head text sizes: the repository line's two sizes and the stats line's, shrunk to `width` when too long. */
+function headSizes(lines: HeadLine[], width: number): { repo: number; branch: number; stats: number } {
+  const s = POSTER_HEAD;
+  const repo = lines.find((l) => l.cls === 'hd-repo')!.text;
+  const branch = lines.find((l) => l.cls === 'hd-branch')?.text;
+  const stats = lines.find((l) => l.cls === 'hd-stats')!.text;
+  const full = textAdvance(repo, s.repo, true) + (branch ? BRANCH_GAP + textAdvance(`(${branch})`, s.meta) : 0);
+  const k = full > width ? width / full : 1;
+  return { repo: s.repo * k, branch: s.meta * k, stats: fitSize(stats, s.meta, width, false) };
+}
+
+/**
+ * The poster head (diff DF44-DF46, Figma 226:1135) between its two rules at (x, top, width): the repository name and
+ * the branch in parentheses on one baseline over the stats line, at the left; the brand mark and `Metrository` over the
+ * slogan, right-aligned before the share-link QR (or to the right edge when there is no QR); the last commit date
+ * above the first rule, right-aligned. Its height is `HEAD_H` whatever the text, so the QR keeps its place.
+ */
+function pushPosterHead(out: string[], t: (typeof THEMES)['paper'], lines: HeadLine[], date: string | null, copy: ImageCopy, qr: boolean): void {
+  const s = POSTER_HEAD;
+  const x = INNER_X;
+  const right = INNER_X + INNER_W;
+  pushRule(out, t, x, HEAD_TOP, INNER_W, s.rule);
+  if (date) {
+    const dateTop = PAD + (PANEL_PAD - s.meta * LINE_HEIGHT) / 2;
+    out.push(`<text class="hd-date" x="${f(right)}" y="${f(lineBaseline(dateTop, s.meta))}" font-size="${f(s.meta)}" text-anchor="end" fill="${t.muted}">${esc(date)}</text>`);
+  }
+
+  // Right column: brand mark and name, the slogan under them, right-aligned before the QR.
+  const brandRight = qr ? QR_X - QR_GAP : right;
+  const brandW = textAdvance(copy.brand, s.brand, true);
+  const rightW = Math.max(BRAND_MARK + BRAND_MARK_GAP + brandW, textAdvance(copy.slogan, s.slogan));
+  const top = HEAD_TEXT_TOP;
+  pushBrandMark(out, brandRight - brandW - BRAND_MARK_GAP - BRAND_MARK, top + (s.brand * LINE_HEIGHT - BRAND_MARK) / 2);
+  out.push(`<text class="hd-brand" x="${f(brandRight)}" y="${f(lineBaseline(top, s.brand))}" font-size="${f(s.brand)}" font-weight="700" text-anchor="end" fill="${t.ink}">${esc(copy.brand)}</text>`);
+  const sloganTop = top + s.brand * LINE_HEIGHT + s.lineGap;
+  out.push(`<text class="hd-slogan" x="${f(brandRight)}" y="${f(lineBaseline(sloganTop, s.slogan))}" font-size="${f(s.slogan)}" text-anchor="end" fill="${t.muted}">${esc(copy.slogan)}</text>`);
+
+  // Left column: the repository line (name, then the branch on its baseline), then the stats line. Line boxes keep
+  // their sizes when a long name shrinks, so the head keeps its height.
+  const z = headSizes(lines, Math.max(0, brandRight - rightW - s.colGap - x));
+  const repo = lines.find((l) => l.cls === 'hd-repo')!.text;
+  const branch = lines.find((l) => l.cls === 'hd-branch')?.text;
+  const stats = lines.find((l) => l.cls === 'hd-stats')!.text;
+  const repoBase = lineBaseline(top, s.repo);
+  out.push(`<text class="hd-repo" x="${f(x)}" y="${f(repoBase)}" font-size="${f(z.repo)}" font-weight="700" fill="${t.ink}">${esc(repo)}</text>`);
+  if (branch) {
+    const bx = x + textAdvance(repo, z.repo, true) + BRANCH_GAP * (z.repo / s.repo);
+    out.push(`<text class="hd-branch" x="${f(bx)}" y="${f(repoBase)}" font-size="${f(z.branch)}" fill="${t.muted}">${esc(`(${branch})`)}</text>`);
+  }
+  const statsTop = top + s.repo * LINE_HEIGHT + s.lineGap;
+  out.push(`<text class="hd-stats" x="${f(x)}" y="${f(lineBaseline(statsTop, s.meta))}" font-size="${f(z.stats)}" fill="${t.muted}">${esc(stats)}</text>`);
+  pushRule(out, t, x, HEAD_TOP + HEAD_H - s.rule, INNER_W, s.rule);
+}
+
+/** The share-link QR in the poster head: a light box `QR_BOX` square at (`QR_X`, `QR_Y`) and the dark modules. */
+function pushQr(out: string[], link: string): void {
+  const matrix = qrMatrix(link);
+  const p = placeQr(matrix.length, QR_X, QR_Y, QR_BOX);
+  const q = tokens.palette.qr;
+  out.push(`<g class="qr" data-link="${esc(link)}" shape-rendering="crispEdges">`);
+  out.push(`<rect x="${QR_X}" y="${QR_Y}" width="${QR_BOX}" height="${QR_BOX}" fill="${q.light}"/>`);
+  out.push(`<path d="${qrPathData(matrix, p)}" fill="${q.dark}"/>`);
+  out.push('</g>');
+}
+
+/**
+ * The portrait 2:3 poster (PRD R28, R29, R30): the map image with its head (repository, branch and stats on the left,
+ * the brand, the slogan and the share-link QR on the right, between two rules, the last commit date above them; diff
+ * DF44-DF46) at the full width inside the poster padding, the Lines legend band under the map (diff DF3, DF12), the
+ * four Identity cells (Type, City, Scale, Complexity) with their note lines, and the metro data source line under
+ * them. No QR when `shareLink` is null, no date when `lastCommit` is null. Text is in `art.lang` (diff DF11).
  * Same input, same string.
  */
 export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderConfig, 'showLabels' | 'showLegend'> = DEFAULT_RENDER): string {
@@ -435,27 +540,27 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   const cells = cellTexts(identity, copy).map((text, i) => planCell(text, i === 3 ? STRIP_W : PIC_W, i === 0 ? ARCHETYPES : i === 3 ? scoreUnits(text.value) : []));
   const row1 = Math.max(cells[0].height, cells[1].height);
   const row2 = Math.max(cells[2].height, cells[3].height);
-  const cellsBottom = art.shareLink ? QR_Y - SECTION_GAP : H - PAD;
+  // The source line ends at the poster padding and the cells sit right above it (diff DF45: no tail).
+  const sourceTop = H - PAD - SOURCE_SIZE * LINE_HEIGHT;
+  const cellsBottom = sourceTop - SOURCE_GAP;
   const cellsTop = cellsBottom - row1 - CELL_GAP - row2;
 
-  // The map image: panel, head, map area, and the metro data source line at its foot.
+  // The map image: panel, head (with the QR, diff DF45), map area and legend band; the panel's bottom padding stays.
   const panelBottom = cellsTop - SECTION_GAP;
   out.push(`<rect class="poster-panel" x="${f(PAD)}" y="${f(PAD)}" width="${f(CONTENT_W)}" height="${f(panelBottom - PAD)}" rx="${f(PANEL_RADIUS)}" fill="${t.bg}"/>`);
-  const innerX = PAD + PANEL_PAD;
-  const innerW = CONTENT_W - 2 * PANEL_PAD;
+  const innerX = INNER_X;
+  const innerW = INNER_W;
   const date = art.lastCommit ? posterDate(art.lastCommit.date) : null;
   // The head keeps only the repository and brand columns; the legend goes to the band under the map (diff DF12).
-  const headH = pushHead(out, net, t, headLines(net, input.report, date, copy), POSTER_HEAD, innerX, PAD + PANEL_PAD, innerW, false, false, copy);
-  // The source line sits in the panel's bottom padding, so the map keeps the height (RISKS K3, decision ledger RC7).
-  const mapTop = PAD + PANEL_PAD + headH + HEAD_GAP;
+  pushPosterHead(out, t, headLines(net, input.report, copy), date, copy, art.shareLink !== null);
+  if (art.shareLink) pushQr(out, art.shareLink);
+  const mapTop = HEAD_TOP + HEAD_H + HEAD_GAP;
   const panelInnerBottom = panelBottom - PANEL_PAD;
   const band = planBand(layout, innerW, cfg.showLegend, copy, (h) => Math.max(0, panelInnerBottom - h - BAND.mapGap - mapTop));
   const bandTop = panelInnerBottom - (band?.height ?? 0);
   const mapBottom = band ? bandTop - BAND.mapGap : bandTop;
   pushPosterMap(out, layout, t, cfg.showLabels, innerX, mapTop, innerW, Math.max(0, mapBottom - mapTop));
   if (band) pushLegendBand(out, net, t, innerX, bandTop, innerW, copy, band);
-  const sourceTop = panelBottom - PANEL_PAD + (PANEL_PAD - SOURCE_SIZE * LINE_HEIGHT) / 2;
-  pushText(out, 'source', innerX, lineBaseline(sourceTop, SOURCE_SIZE), copy.metroSource, fitSize(copy.metroSource, SOURCE_SIZE, innerW, false), t.muted, false);
 
   // Identity: Type and City on the first row, Scale and Complexity on the second.
   const col2 = PAD + CELL_W + CELL_GAP;
@@ -469,19 +574,9 @@ export function renderPoster(input: ArtInput, art: ArtOptions, cfg: Pick<RenderC
   pushCell(out, ink, 'complexity', cells[3], col2, rowTop2, row2, (x, y) => pushCity(out, c.nearest, x, picTop(y)));
   out.push('</g>');
 
-  // Tail: for a public repository, the scan line and the QR of the share link; nothing else.
-  if (art.shareLink) {
-    const textW = QR_X - TAIL_GAP - PAD;
-    const top = QR_Y + (QR_BOX - SCAN_SIZE * LINE_HEIGHT) / 2;
-    pushText(out, 'scan', PAD, lineBaseline(top, SCAN_SIZE), copy.scanHint, fitSize(copy.scanHint, SCAN_SIZE, textW, false), ink['color/text/secondary'], false);
-    const matrix = qrMatrix(art.shareLink);
-    const p = placeQr(matrix.length, QR_X, QR_Y, QR_BOX);
-    const q = tokens.palette.qr;
-    out.push(`<g class="qr" data-link="${esc(art.shareLink)}" shape-rendering="crispEdges">`);
-    out.push(`<rect x="${QR_X}" y="${QR_Y}" width="${QR_BOX}" height="${QR_BOX}" fill="${q.light}"/>`);
-    out.push(`<path d="${qrPathData(matrix, p)}" fill="${q.dark}"/>`);
-    out.push('</g>');
-  }
+  // The metro data source line under the cells, right-aligned to their right edge (diff DF45).
+  const source = copy.metroSource;
+  out.push(`<text class="source" x="${f(PAD + CONTENT_W)}" y="${f(lineBaseline(sourceTop, SOURCE_SIZE))}" font-size="${f(fitSize(source, SOURCE_SIZE, CONTENT_W, false))}" text-anchor="end" fill="${ink['color/text/secondary']}">${esc(source)}</text>`);
   out.push('</svg>');
   return out.join('\n');
 }
